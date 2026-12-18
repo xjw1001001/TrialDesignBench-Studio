@@ -80,6 +80,7 @@ export type Review = {
   time: string
 }
 export type Studio = {
+  practice?: boolean
   projects: Project[]
   trials: Trial[]
   decisions: Decision[]

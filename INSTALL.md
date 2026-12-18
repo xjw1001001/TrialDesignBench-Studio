@@ -31,6 +31,10 @@ python scripts/dev.py --check
 
 If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` for each Python command and `npm.cmd` for npm. The check runs the real Python compiler and scorer against a temporary workshop and expects 87.5%. It starts no listening server.
 
+## Explore a disagreement first
+
+Run `python scripts/dev.py --walkthrough` and open the [practice feedback queue](http://127.0.0.1:8767/#feedback). Two fictional agents answer the same questions. A sample reviewer and judge disagree about the explanation of the day 30 boundary. Expand **Source evidence**, compare their verdicts and decide what you would change. Use **Evaluation lab** to compare both attempts. The practice service stores data separately and discards edits on shutdown.
+
 ## Try a complete synthetic case
 
 ```shell
@@ -69,4 +73,4 @@ python -B -m unittest discover -s tests -p "backend*.py"
 python -B scripts/dev.py --check
 ```
 
-These are the automated checks for a fresh checkout. Browser smoke scripts require separate browser tooling and some require a local document. They are outside this default check. A failed native build usually means the pinned TrialDesignBench package is missing from the active Python environment. Confirm that the Python interpreter used to launch Studio is the one that installed `requirements-dev.txt`.
+GitHub Actions also runs `node tests/feedback_smoke.cjs` and `node tests/lab_smoke.cjs` with Chrome installed. They exercise a complete review and retest, compare paired ratings, and check desktop and mobile layouts using only synthetic data. Other browser scripts can require a local source document. If a native build fails, confirm that the Python interpreter used to launch Studio is the one that installed `requirements-dev.txt`.

@@ -103,6 +103,24 @@ class FeedbackTest(unittest.TestCase):
                 del data["feedback"]
                 Studio.model_validate(data)
 
+    def test_cannot_skip_review_or_close_a_revision_on_old_wording(self):
+        for mutate in (
+            lambda logs, card: logs[1].update(before="Unrelated criterion"),
+            lambda logs, card: logs[1].update(after="Correct day"),
+            lambda logs, card: logs[2].pop("retestId"),
+            lambda logs, card: logs[3].update(kind="note"),
+            lambda logs, card: logs[0].update(kind="reopen"),
+            lambda logs, card: logs[0].update(retestId="later"),
+            lambda logs, card: card.update(time="2026-12-17T09:02:00Z"),
+            lambda logs, card: card["links"][0].update(revision=1),
+            lambda logs, card: card["links"][0]["criteria"][0].update(text="Correct day"),
+        ):
+            with self.subTest(change=mutate):
+                data = workshop()
+                mutate(data["feedback"], data["calibrations"][1])
+                with self.assertRaises(ValidationError):
+                    Studio.model_validate(data)
+
     def test_manual_feedback_accepted_but_simulations_excluded(self):
         data = workshop()
         data["feedback"] = [dict(data["feedback"][0], reportId="later")]

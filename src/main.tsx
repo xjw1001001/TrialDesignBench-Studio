@@ -376,6 +376,17 @@ function App({ initial }: { initial: Snapshot }) {
             </div>
           )}
           <main className={editing ? 'editor-main' : 'content'} key={route + project.id}>
+            {data.practice === true && (
+              <div className="loop-banner">
+                <span>
+                  <b>Practice workspace</b> · The sample answers and ratings are fictional. Edits
+                  disappear when this server stops.
+                </span>
+                <a className="link" href="#feedback">
+                  View feedback
+                </a>
+              </div>
+            )}
             {page === 'trials' ? (
               <Library />
             ) : page === 'questions' ? (

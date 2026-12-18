@@ -350,23 +350,52 @@ def _check_feedback(extra: dict, cards: list[Scorecard]) -> None:
     # criterion positions can change when the next task is compiled.
     reports = {c.id: c for c in cards if c.mode != "simulation"}
     indexed = {}
+    snapshots = {}
     for card in reports.values():
         for q in card.links:
             for c in q.criteria:
                 key = (card.id, q.questionId, c.criterionId)
                 scope = (card.projectId, card.trialId, q.decisionId)
                 indexed[key] = scope if key not in indexed and c.question == q.question else None
+                snapshots[key] = (q.revision, c.text.strip())
 
+    closed = set()
+    revised = {}
     for event in events:
-        target = indexed.get((event.reportId, event.questionId, event.criterionId))
+        key = (event.reportId, event.questionId, event.criterionId)
+        target = indexed.get(key)
         if not target:
             raise ValueError("Feedback needs a unique question and criterion on a non-simulation scorecard")
+        if (key in closed) != (event.kind == "reopen"):
+            raise ValueError("Feedback is append-only. Reopen a resolved finding before adding notes.")
+        if event.kind == "reopen":
+            closed.remove(key)
+        if event.kind == "revision":
+            if (event.before != snapshots[key][1] or not event.after or not event.after.strip()
+                    or event.before == event.after.strip()):
+                raise ValueError("A revision must identify the original and changed wording")
+            revised[key] = _iso_time(event.time)
+        elif event.before is not None or event.after is not None or event.agent is not None:
+            raise ValueError("Only a revision can contain changed wording or an authoring model")
+        if event.kind == "resolve":
+            if key in revised and not event.retestId:
+                raise ValueError("A revision requires a follow-up scorecard before resolution")
+            closed.add(key)
+        elif event.retestId:
+            raise ValueError("Link a follow-up when resolving a finding")
         if event.retestId is None:
             continue
-        if indexed.get((event.retestId, event.questionId, event.criterionId)) != target:
+        followup = (event.retestId, event.questionId, event.criterionId)
+        if indexed.get(followup) != target:
             raise ValueError("Retest must match the original project, trial, decision, question and criterion")
-        if _iso_time(reports[event.retestId].time) <= _iso_time(reports[event.reportId].time):
+        scored = _iso_time(reports[event.retestId].time)
+        if scored <= _iso_time(reports[event.reportId].time):
             raise ValueError("A retest must be scored later than the original scorecard")
+        version, text = snapshots[followup]
+        base_version, original = snapshots[key]
+        if version < base_version or (key in revised and (
+                scored <= revised[key] or version == base_version or text == original)):
+            raise ValueError("Retest the revised wording on a later version before resolution")
 
 
 def _check_ai(extra: dict, projects: dict, cards: list[Scorecard]) -> None:

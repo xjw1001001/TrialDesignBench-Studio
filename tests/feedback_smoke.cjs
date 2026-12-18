@@ -56,10 +56,47 @@ async function exercise(browser, child, base) {
   })
   page.setDefaultTimeout(12000)
   const errors = []
+  let preview, confirmed
   page.on('pageerror', (error) => errors.push(error.message))
-  await page.context().route('**/*', (route) => {
+  await page.context().route('**/*', async (route) => {
     const req = route.request()
     const url = new URL(req.url())
+    // Exercise the real preview validator but intercept the paid step in the browser.
+    // The test service never receives a model call or any account credentials.
+    if (url.origin === base && req.method() === 'POST' && child.exitCode === null) {
+      if (url.pathname === '/api/ai/preview') {
+        const res = await route.fetch({ maxRedirects: 0 })
+        if (!res.ok()) return route.fulfill({ response: res })
+        preview = await res.json()
+        preview.status = {
+          ...preview.status,
+          ready: true,
+          kind: 'compatible',
+          host: 'fixture.test',
+          busy: false,
+          count: 0,
+          ceiling: 1,
+        }
+        preview.model = 'example-author'
+        return route.fulfill({ json: preview })
+      }
+      if (url.pathname === '/api/ai/run') {
+        confirmed = req.postDataJSON()
+        const item = {
+          quotes: [{ sourceIndex: 0, quote: confirmed.payload.evidence[0] }],
+          question: {
+            evidenceIndex: 0,
+            criteria: [{ text: revised, dimension: '', importance: 'Low' }],
+          },
+        }
+        return route.fulfill({
+          json: {
+            value: { drafts: [item] },
+            receipt: { model: 'example-author', id: 'demo', time: new Date().toISOString() },
+          },
+        })
+      }
+    }
     const allowed =
       req.method() === 'GET' ||
       (req.method() === 'PUT' && url.pathname === '/api/state') ||
@@ -79,9 +116,18 @@ async function exercise(browser, child, base) {
   }
   const initial = await state()
   assert.equal(initial.version, 1)
-  assert.deepEqual(initial.data.projects.map((p) => p.id), ['synthetic-workshop'])
-  assert.deepEqual(initial.data.trials.map((t) => [t.id, t.name]), [['synthetic-visit', 'VISIT-01']])
-  assert.deepEqual(initial.data.decisions.map((d) => d.id), ['window', 'tie'])
+  assert.deepEqual(
+    initial.data.projects.map((p) => p.id),
+    ['synthetic-workshop'],
+  )
+  assert.deepEqual(
+    initial.data.trials.map((t) => [t.id, t.name]),
+    [['synthetic-visit', 'VISIT-01']],
+  )
+  assert.deepEqual(
+    initial.data.decisions.map((d) => d.id),
+    ['window', 'tie'],
+  )
   assert.equal(initial.data.calibrations?.length || 0, 0)
   const original = decision(initial.data)
   const criterion = original.questions[0].criteria.find((c) => c.importance === 'Low')
@@ -139,18 +185,42 @@ async function exercise(browser, child, base) {
     assert.equal(noted.feedback[0].note, note)
     await button('Revise criterion').click()
     assert.equal(await field.inputValue(), note)
-    await page.getByLabel('Revised criterion').fill(revised)
+    await button('Ask AI for a revision').click()
+    await button('Send 1 request').waitFor()
+    assert.equal(confirmed, undefined)
+    const payload = JSON.parse(preview.content)
+    assert.ok(payload.text.includes(note))
+    assert.ok(!payload.text.includes(original.questions[0].referenceAnswer))
+    assert.deepEqual(
+      payload.evidence,
+      original.evidence.map((e) => e.quote),
+    )
+    await button('Send 1 request').click()
+    const candidate = page.getByRole('button', { name: /Use wording/ })
+    await candidate.waitFor()
+    assert.equal(confirmed.operation, 'compose')
+    assert.equal(confirmed.ticket, preview.ticket)
+    assert.deepEqual(confirmed.payload, payload)
+    assert.equal(confirmed.confirm, true)
+    assert.equal(await page.getByLabel('Revised criterion').inputValue(), criterion.text)
+    await candidate.click()
+    assert.equal(await page.getByLabel('Revised criterion').inputValue(), revised)
+    assert.equal(decision((await state()).data).status, 'approved')
     const draft = await save('Create revision')
     const edited = decision(draft)
     await page.waitForURL(base + '/#decision/window/questions/q-window')
     assert.equal(edited.status, 'draft')
     assert.equal(edited.revision, 2)
     assert.deepEqual(edited.history, original.history)
-    assert.deepEqual(edited.questions[0].criteria, original.questions[0].criteria.map((c) =>
-      c.id === criterion.id ? { ...c, text: revised } : c,
-    ))
+    assert.deepEqual(
+      edited.questions[0].criteria,
+      original.questions[0].criteria.map((c) =>
+        c.id === criterion.id ? { ...c, text: revised } : c,
+      ),
+    )
     assert.equal(draft.feedback[1].before, criterion.text)
     assert.equal(draft.feedback[1].after, revised)
+    assert.equal(draft.feedback[1].agent, 'example-author')
     await button('Submit for review').click()
     assert.equal(decision(await save('Confirm submission')).status, 'review')
     await button('Switch profile').waitFor()
@@ -161,8 +231,15 @@ async function exercise(browser, child, base) {
     await button('Approve').click()
     const approved = await save('Confirm approval')
     assert.equal(decision(approved).status, 'approved')
-    assert.ok(approved.reviews.some((r) => r.decisionId === edited.id && r.revision === 2 &&
-      r.reviewer === reviewer && r.action === 'approved'))
+    assert.ok(
+      approved.reviews.some(
+        (r) =>
+          r.decisionId === edited.id &&
+          r.revision === 2 &&
+          r.reviewer === reviewer &&
+          r.action === 'approved',
+      ),
+    )
     await link('Build or export this trial').click()
     const second = await score(2)
     assert.equal(second.instructionHash, first.instructionHash)
@@ -171,7 +248,10 @@ async function exercise(browser, child, base) {
     await field.fill(resolution)
     assert.ok(await button('Resolve').isDisabled(), 'A revised criterion needs a follow-up')
     await page.getByLabel('Follow-up scorecard').selectOption(second.id)
-    await page.locator('.loop-retest').getByText('Revised criterion · ' + revised).waitFor()
+    await page
+      .locator('.loop-retest')
+      .getByText('Revised criterion · ' + revised)
+      .waitFor()
     await save('Resolve')
     await page.reload()
     await button('Resolved · 1').click()
@@ -179,7 +259,10 @@ async function exercise(browser, child, base) {
     assert.equal(await page.locator('.loop-log a').getAttribute('href'), '#feedback/' + second.id)
     const final = (await state()).data
     assert.deepEqual(final.calibrations, [second, first])
-    assert.deepEqual(final.feedback.map((e) => e.kind), ['note', 'revision', 'resolve'])
+    assert.deepEqual(
+      final.feedback.map((e) => e.kind),
+      ['note', 'revision', 'resolve'],
+    )
     for (const event of final.feedback) {
       assert.equal(event.reportId, first.id)
       assert.equal(event.criterionId, criterion.id)
@@ -189,7 +272,9 @@ async function exercise(browser, child, base) {
     assert.equal(final.feedback[2].author, reviewer)
     assert.equal(final.feedback[2].note, resolution)
     assert.deepEqual(errors, [])
-    console.log('VISIT-01 passed. Manual 87.5%, draft, independent approval, 100% retest, linked resolution and reload.')
+    console.log(
+      'VISIT-01 passed. Manual 87.5%, draft, independent approval, 100% retest, linked resolution and reload.',
+    )
   } catch (error) {
     console.error(page.url(), errors, (await page.locator('body').innerText()).slice(-1600))
     throw error

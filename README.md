@@ -8,6 +8,10 @@ This is an independent, local research prototype built around [TrialDesignBench]
 
 Follow [the installation guide](INSTALL.md) to install Python and JavaScript dependencies. Then run the following from the project directory.
 
+For a guided comparison, run `python scripts/dev.py --walkthrough` after building and open the [practice feedback queue](http://127.0.0.1:8767/#feedback). Inspect a disagreement between a fictional judge and reviewer over the same answer. No live model calls are needed.
+
+To try scoring the study yourself, start with an empty score history.
+
 ```sh
 npm run build
 python scripts/dev.py --check
