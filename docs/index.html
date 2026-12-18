@@ -46,6 +46,7 @@
     .brand span { font-weight: 450; color: #a5e7d2; }
     .top-links { font-size: .86rem; color: #e0efed; gap: 26px; }
     .top-links a:hover { color: #9ce9d2; }
+    .top-links .tutorial-link { color: #a5e7d2; font-weight: 650; }
     .top-links a:last-child { border: 1px solid #537179; padding: 7px 13px; border-radius: 7px; }
     .hero { padding-block: 40px 33px; border-bottom: 1px solid var(--line); gap: 42px; }
     .kicker { font-size: .69rem; letter-spacing: .15em; font-weight: 750; color: var(--teal); text-transform: uppercase; }
@@ -177,6 +178,9 @@
       .brand { font-size: .92rem; gap: 8px; }
       .brand svg { width: 28px; height: 28px; }
       .top-links a:first-child, .top-links span, .studies, .notice, .study-picker .kicker { display: none; }
+      .top-links { gap: 12px; font-size: .8rem; }
+      header .wrap { gap: 8px; }
+      @media (max-width: 420px) { .brand span, .top-links a:last-child { display: none; } }
       .top-links a:last-child { border: none; padding: 9px 0; font-size: .8rem; }
       .hero p { font-size: .88rem; }
       .hero { padding-block: 23px 20px; gap: 16px; }
@@ -238,6 +242,7 @@
       </a>
       <nav class="top-links row" aria-label="Resources">
         <a href="#sources">Source notes</a>
+        <a class="tutorial-link" href="./tutorial/">Tutorials</a>
         <a href="https://github.com/xjw1001001/TrialDesignBench-Studio"><span>Studio on </span>GitHub ↗</a>
       </nav>
     </div>
