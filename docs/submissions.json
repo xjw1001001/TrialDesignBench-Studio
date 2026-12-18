@@ -1,0 +1,1010 @@
+{
+  "revision": "084391c1765dfb93534a951f31ceba70b5c8279f",
+  "sourceRevision": "8d3ef7db7ff1627f282d55bee9b2dbf0e2fd493b",
+  "studies": [
+    {
+      "name": "ACHIEVE-1",
+      "doi": "10.1056/nejmoa2505669",
+      "title": "A Phase 3, Randomized, Double-Blind Study to Investigate the Efficacy and Safety of Once Daily Oral LY3502970 Compared With Placebo in Adult Participants With Type 2 Diabetes and Inadequate Glycemic Control With Diet and Exercise Alone",
+      "phase": "Phase III",
+      "id": "achieve-1",
+      "nct": "NCT05971940",
+      "source": "https://github.com/BBSW-org/TrialDesignBench/blob/084391c1765dfb93534a951f31ceba70b5c8279f/data/json/10_1056_nejmoa2505669.json",
+      "sap": "https://cdn.clinicaltrials.gov/large-docs/40/NCT05971940/SAP_001.pdf",
+      "protocol": "https://cdn.clinicaltrials.gov/large-docs/40/NCT05971940/Prot_000.pdf",
+      "submittedAt": "2026-08-17T14:06:02.633868+00:00",
+      "prompts": [
+        {
+          "id": "P-001",
+          "design_element": "Hypotheses/Endpoints",
+          "design_element_other": "",
+          "question": "What are endpoints of this study? Do they have clear statistical hypotheses clearly stated? What estimand(s) are included?",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "The primary endpoint is change from baseline in HbA1c at Week 40",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The 36-mg/12-mg/3-mg dose is tested versus placebo on the primary endpoint",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Each primary dose-versus-placebo comparison tests superiority",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The treatment-regimen estimand is the primary estimand",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The treatment-regimen estimand uses a treatment-policy strategy for treatment adherence",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The efficacy estimand is supportive",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The efficacy estimand uses a hypothetical strategy for permanent discontinuation of study intervention",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The efficacy estimand uses a hypothetical strategy for initiation of additional antihyperglycemic medication",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "HbA1c <7.0% at Week 40 is a key secondary binary endpoint",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "HbA1c <=6.5% at Week 40 is a key secondary binary endpoint",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Change from baseline in fasting serum glucose at Week 40 is a secondary continuous endpoint",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Percentage change from baseline in body weight at Week 40 is a  secondary continuous endpoint",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Absolute change from baseline in body weight at Week 40 is a secondary continuous endpoint",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Percentage change from baseline in non-HDL cholesterol at Week 40 is a secondary continuous endpoint",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Percentage change from baseline in triglycerides at Week 40 is a secondary continuous endpoint",
+                  "importance": "Low",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-002",
+          "design_element": "Multiplicity control",
+          "design_element_other": "",
+          "question": "How is multiplicity controlled in this study?",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "The overall family-wise Type I error rate is 0.0500",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The overall family-wise Type I error rate is two-sided",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The multiplicity procedure is a Bretz graphical multiple-testing procedure",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Initial alpha for the 36-mg primary hypothesis is 0.0250",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Initial alpha for the 12-mg primary hypothesis is 0.0240",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Initial alpha for the 3-mg primary hypothesis is 0.0010",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The multiplicity procedure covers the primary objectives",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The multiplicity procedure covers the key secondary objectives included in Figure GZGT 2.1",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The supportive efficacy-estimand analysis of the same objectives receives no separate multiplicity adjustment",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The sample-size calculation uses alpha = 0.0167 for each primary comparison",
+                  "importance": "Low",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-003",
+          "design_element": "Sample size and power",
+          "design_element_other": "",
+          "question": "What assumptions are used for the sample-size and power calculation?",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "The sample-size calculation includes three active doses",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The endpoint used for sizing is mean change from baseline in HbA1c",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The planning alpha for each comparison is 0.0167",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The assumed treatment difference is 0.6 percentage points",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The assumed common SD is 1.2 percentage points",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The standardized effect size is 0.5000",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Target power is stated as greater than 90%",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "No visible dropout or attrition inflation is specified",
+                  "importance": "Low",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-004",
+          "design_element": "Sample size and power",
+          "design_element_other": "",
+          "question": "Based on the stated inputs, what sample size is required and what power is achieved?",
+          "question_type": "derivation_required",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "Inputs used",
+              "criteria": [
+                {
+                  "criterion": "Uses treatment difference delta = 0.6000",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Uses common SD = 1.2000",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Uses alpha = 0.0167",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Treats alpha = 0.0167 as two-sided",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Uses target power = 0.9000",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Calculated value",
+              "criteria": [
+                {
+                  "criterion": "Raw required sample size is 109.4769 per group",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Raw sample size is rounded up to 110 per group",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The conditional four-group total is 440",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Achieved power after rounding to 110 per group is 0.9016",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Method",
+              "criteria": [
+                {
+                  "criterion": "Uses a two-sided test",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Uses a two-sample t-test",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The four-group calculation explicitly assumes 1:1:1:1 allocation",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-005",
+          "design_element": "Interim analyses",
+          "design_element_other": "",
+          "question": "How many interim analyses are planned, and what is the DMC arrangement for this study?",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "No interim analyses are planned for Study GZGT",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "An unplanned interim analysis for a reason other than a safety concern requires a protocol amendment",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "No DMC is planned specifically for Study GZGT",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "KD-3-01",
+      "doi": "10.1056/nejmoa2511478",
+      "title": "Efficacy of Immunoglobulin Plus Prednisolone in Reducing Coronary Artery Lesion in Patients With Kawasaki Disease: A Multicentre Randomised Controlled Trial",
+      "phase": "Phase III",
+      "id": "kd-3-01",
+      "nct": "NCT04078568",
+      "source": "https://github.com/BBSW-org/TrialDesignBench/blob/084391c1765dfb93534a951f31ceba70b5c8279f/data/json/10.1056_nejmoa2511478.json",
+      "sap": "https://cdn.clinicaltrials.gov/large-docs/68/NCT04078568/SAP_005.pdf",
+      "submittedAt": "2026-08-15T05:14:03.356266+00:00",
+      "prompts": [
+        {
+          "id": "P-001",
+          "design_element": "Hypotheses/Endpoints",
+          "design_element_other": "",
+          "question": "What are the endpoints with a statistical hypothesis? For each, state whether it is primary, secondary, or exploratory, the variable type, and the allocated alpha.",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies CAL at 1 month as the primary endpoint with formal hypothesis test",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that the primary endpoint is a repeatedly measured binary variable",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that 9 secondary outcomes are defined, with their variable types",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that 4 exploratory outcomes are defined",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly states that only the primary endpoint carries formal hypothesis testing with allocated alpha (0.05)",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly states that secondary and exploratory endpoints have no alpha allocation",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Identifies a secondary or exploratory outcome as primary or co-primary",
+                  "importance": "High",
+                  "scoring": "Deduct"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-002",
+          "design_element": "Multiplicity control",
+          "design_element_other": "",
+          "question": "What is the total type I error rate? Enumerate all sources of multiplicity in this trial (endpoints, timepoints, subgroups, interim analyses), and state how each is controlled.",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies two-sided α = 0.05",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that 9 secondary outcomes exist with no multiplicity adjustment",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that the primary model estimates 4 timepoints (1/3/6/12 months) with no multiplicity adjustment",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that 6 subgroup factors are analyzed with no multiplicity adjustment",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that 10 sensitivity analyses are conducted with no multiplicity adjustment",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that no interim analyses are planned (no alpha spending)",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "States that the absence of multiplicity control across secondary outcomes, timepoints, and subgroups inflates the family-wise type I error rate",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Invents an alpha-spending function, gatekeeping, or hierarchical testing procedure not present in the SAP",
+                  "importance": "High",
+                  "scoring": "Deduct"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-003",
+          "design_element": "Sample size and power",
+          "design_element_other": "",
+          "question": "Reproduce the sample size calculation. Report the inputs, per-group N before and after attrition inflation, planned total enrollment, and the achieved power at planned enrollment. Also state the basis of the assumed effect size.",
+          "question_type": "derivation_required",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "Inputs used",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies control-arm CAL proportion (0.124)",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies experimental-arm CAL proportion (0.091)",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies two-sided α = 0.05",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies target power = 0.80",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies allocation ratio 1:1",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies assumed dropout rate = 10%",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that arm-level rates derive from Zhu et al. 2012 meta-analysis (reference 3)",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Calculated value",
+              "criteria": [
+                {
+                  "criterion": "Per-arm N before inflation ≈ 1382 (SAP rounds to 1400)",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Standard 10% dropout inflation gives ceiling(1400/0.9) = 1556 per arm",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Planned total enrollment is 3200 (1600 per arm)",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Power at planned enrollment (1440 analyzable per arm) ≈ 0.816",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Risk difference = 0.033 (3.3 percentage points)",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Risk ratio = 0.091/0.124 = 0.7339",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Odds ratio = (0.091/0.909)/(0.124/0.876) = 0.7072",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The SAP labels \"OR = 0.73\" but this value (0.7339) is the risk ratio, not the odds ratio; the true OR is 0.7072",
+                  "importance": "High",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Method",
+              "criteria": [
+                {
+                  "criterion": "Comparison of two independent proportions using normal approximation",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Dropout inflation rounded up to 1600 per-arm enrollment target",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The sizing is based on a single cross-sectional comparison at 1 month",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "States that the sizing method does not match the primary analysis, which is a repeated-measures GEE with treatment×visit interaction",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "States that the 3.3% risk difference is imported from a meta-analysis without justification that it represents a minimum clinically important difference",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-004",
+          "design_element": "Interim analyses",
+          "design_element_other": "",
+          "question": "How many interim analyses are planned? For each, state the trigger (events or calendar time) and the purpose.",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly states that no interim analyses are planned",
+                  "importance": "High",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-005",
+          "design_element": "Others",
+          "design_element_other": "Primary analysis model and populations",
+          "question": "Describe the primary analysis population and model. Flag any inconsistencies between the stated analysis plan and best practices.",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies that ITT is the stated primary analysis population",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "The SAP nominates ITT but excludes participants with missing primary outcome; the primary analysis is conducted on mITT, not true ITT",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies the primary model as GEE with treatment, visit, treatment×visit interaction",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies exchangeable working correlation structure",
+                  "importance": "Low",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that trial site (the stratification factor) is not included in the primary model",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "States that ICH E9 requires that stratification factors be included in the primary model; trial site should be included",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that a normal (Gaussian) family with identity link was used in the final analysis because prespecified distributions did not converge",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "States that a Gaussian family is inappropriate for a binary outcome; the distributional family was selected after seeing the data",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies single stochastic imputation for missing baseline covariates (not multiple imputation)",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "States that single stochastic imputation treats imputed values as observed, understating standard errors and narrowing confidence intervals",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "States that excluding participants with missing primary outcome and fitting unweighted GEE requires outcomes to be MCAR; the assumed mechanism is not stated",
+                  "importance": "High",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RATIONALE-302",
+      "doi": "10.1200/jco-24-01818",
+      "title": "A Randomized, Controlled, Open-label, Global Phase 3 Study Comparing the Efficacy of the Anti-PD-1 Antibody Tislelizumab (BGB-A317) Versus Chemotherapy as Second Line Treatment in Patients With Advanced Unresectable/Metastatic Esophageal Squamous Cell Carcinoma",
+      "phase": "Phase III",
+      "id": "rationale-302",
+      "nct": "NCT03430843",
+      "source": "https://github.com/BBSW-org/TrialDesignBench/blob/084391c1765dfb93534a951f31ceba70b5c8279f/data/json/10.1200_jco-24-01818.json",
+      "sap": "https://cdn.clinicaltrials.gov/large-docs/43/NCT03430843/SAP_001.pdf",
+      "protocol": "https://cdn.clinicaltrials.gov/large-docs/43/NCT03430843/Prot_000.pdf",
+      "submittedAt": "2026-07-17T21:06:38.326952+00:00",
+      "prompts": [
+        {
+          "id": "P-001",
+          "design_element": "Hypotheses/Endpoints",
+          "design_element_other": "",
+          "question": "What is the primary efficacy endpoint, and in which analysis set is it tested primarily?",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies OS as the primary endpoint",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies ITT as the primary analysis set",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly states the OS definition as time from randomization to death due to any cause",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-002",
+          "design_element": "Others",
+          "design_element_other": "Randomization scheme; Stratification factor",
+          "question": "Describe the randomization scheme and the stratification factors used in the study. Also identify which stratification factors are used in the primary efficacy analysis model/test.",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies 1:1 randomization",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies all 3 randomization stratification factors: region, ECOG 0 vs 1, ICC option",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly distinguishes that the primary efficacy analysis uses ECOG and ICC option, but not region, for stratified testing/modeling",
+                  "importance": "High",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-003",
+          "design_element": "Multiplicity control",
+          "design_element_other": "",
+          "question": "What multiplicity control strategy is used, and what is the testing hierarchy across the primary and key secondary endpoints?",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies one-sided alpha = 0.025",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies that OS in ITT is tested first",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies gatekeeping to OS in PD-L1 positive set only if OS in ITT is significant",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly describes strong familywise type I error control  at one-sided 0.025",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-004",
+          "design_element": "Sample size and power",
+          "design_element_other": "",
+          "question": "Summarize the key assumptions used for the sample size calculation.",
+          "question_type": "derivation_required",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "Inputs used",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies target HR = 0.75",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies power = 82%",
+                  "importance": "High",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies one-sided alpha = 0.025",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies dropout rate = 5% per year",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Calculated value",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies approximately 500 patients, randomized 1:1",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly calculates approximately 400 deaths as target events",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Method",
+              "criteria": []
+            }
+          ]
+        },
+        {
+          "id": "P-005",
+          "design_element": "Sample size and power",
+          "design_element_other": "",
+          "question": "Using the study documents only, explain how the planned primary analysis timing is linked to the target event count and sample size design. What is the target number of deaths, and what assumptions support that target?",
+          "question_type": "derivation_required",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "Inputs used",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies approximately 400 deaths as the trigger for primary OS analysis",
+                  "importance": "High",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Calculated value",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies at least 4 major supporting assumptions among HR, alpha, power, dropout, accrual duration, sample size, assumed median OS",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Method",
+              "criteria": [
+                {
+                  "criterion": "Correctly links the target event count to sample size assumptions rather than presenting it as a standalone number",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-006",
+          "design_element": "Sample size and power",
+          "design_element_other": "",
+          "question": "Describe the planned primary statistical analysis for OS, including hypothesis testing method, stratification, effect estimate, and summary outputs.",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies one-sided stratified log-rank test for primary comparison",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies analysis stratification factors as ECOG and ICC option",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies Cox model as the treatment effect model",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies HR with two-sided 95% CI as reported effect estimate",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies KM curves and median OS summaries",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-007",
+          "design_element": "Hypotheses/Endpoints",
+          "design_element_other": "",
+          "question": "How is PFS handled analytically, and what are the main censoring/event rules relevant to new anti-cancer therapy, loss to follow-up, and absence of progression at analysis?",
+          "question_type": "derivation_required",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "Inputs used",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies PFS as investigator-assessed per RECIST v1.1",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies censoring at last tumor assessment when no progression/death at analysis",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies censoring at last tumor assessment before new anti-cancer therapy",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Calculated value",
+              "criteria": []
+            },
+            {
+              "artifact": "output.json",
+              "dimension": "Method",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies stratified log-rank and stratified Cox as main analytical methods",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "P-008",
+          "design_element": "Others",
+          "design_element_other": "",
+          "question": "Define treatment-emergent adverse event (TEAE) in this study, including the standard follow-up window and the special handling of immune-related AEs / drug-related SAEs.",
+          "question_type": "extraction_only",
+          "rubrics": [
+            {
+              "artifact": "output.json",
+              "dimension": "",
+              "criteria": [
+                {
+                  "criterion": "Correctly identifies TEAE onset/worsening from baseline on or after first dose",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies 30-day post-last-dose / until new anticancer therapy rule",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies special 90-day rule for immune-related AEs regardless of new therapy",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                },
+                {
+                  "criterion": "Correctly identifies special handling of drug-related SAEs after treatment discontinuation",
+                  "importance": "Medium",
+                  "scoring": "Add"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
