@@ -1,0 +1,36 @@
+.r-review {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.r-review .between {
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.r-review .r-finding {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 5px 0;
+}
+.r-review .r-finding b {
+  color: #895309;
+}
+.r-review pre {
+  margin: 8px 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f4f8f7;
+  border-radius: 6px;
+  padding: 10px;
+}
+.r-review p {
+  color: var(--secondary);
+  font-size: 12px;
+}

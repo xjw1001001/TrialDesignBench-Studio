@@ -1,0 +1,24 @@
+textarea.auto-text {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  max-width: 100%;
+  min-height: calc(2lh + 20px);
+  height: auto;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  resize: none;
+  flex: none;
+}
+textarea.auto-text[rows='1'] {
+  min-height: calc(1lh + 20px);
+}
+textarea.auto-text[rows='3'] {
+  min-height: calc(3lh + 20px);
+}
+textarea.auto-text.prose-field {
+  font-size: 14px;
+  line-height: 1.72;
+  padding: 13px 15px;
+  min-height: calc(3lh + 28px);
+}

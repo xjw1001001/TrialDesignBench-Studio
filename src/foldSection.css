@@ -1,0 +1,67 @@
+.fold-section {
+  min-width: 0;
+  max-width: 100%;
+}
+.fold-section > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  min-height: 28px;
+  border-radius: 5px;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 590;
+  color: var(--ink);
+}
+.fold-section > summary::-webkit-details-marker {
+  display: none;
+}
+.fold-section[open] > summary {
+  margin-bottom: 7px;
+}
+.fold-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.fold-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 560;
+}
+.fold-section > summary:is(:hover, :focus-visible) .fold-action {
+  background: var(--pale);
+}
+.fold-section[open] > summary .fold-action svg {
+  transform: rotate(180deg);
+}
+.fold-preview {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 430;
+  line-height: 1.7;
+  margin-top: 3px;
+}
+.fold-rubric .fold-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 16px;
+  font-weight: 625;
+  letter-spacing: -0.02em;
+}
+.fold-rubric .fold-title b {
+  color: var(--green);
+  font-size: 13px;
+}

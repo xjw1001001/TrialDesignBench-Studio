@@ -1,0 +1,96 @@
+[
+  {
+    "id": "bgb",
+    "name": "BGB-A317-302",
+    "title": "Tislelizumab versus chemotherapy in previously treated esophageal cancer",
+    "phase": "Phase III",
+    "indication": "Esophageal squamous cell carcinoma",
+    "doi": "10.1200/JCO-24-01818",
+    "sourceUrl": "https://cdn.clinicaltrials.gov/large-docs/43/NCT03430843/SAP_001.pdf",
+    "sourceName": "SAP v3.0 · Study notes",
+    "sections": [
+      {
+        "id": "pfs",
+        "section": "6.4.2.3",
+        "title": "PFS censoring after new therapy",
+        "page": "19–21",
+        "text": "When new anticancer therapy begins before progression or death, censor primary PFS at the last adequate tumor assessment on or before the date of new therapy. An adequate stable scan on the treatment start date counts.\n\nTable 2, row 4 and priority rule 1b apply when baseline imaging is adequate and no earlier censoring rule takes precedence. Sensitivity analysis 1 disregards the start of new therapy."
+      },
+      {
+        "id": "teae",
+        "section": "6.5.2",
+        "title": "Treatment-emergent adverse events",
+        "page": "28",
+        "text": "Count new or worsening adverse events from the first dose through the earlier of 30 days after discontinuation or the start of another anticancer therapy. Immune-mediated events qualify through 90 days after the last dose, even when new therapy has begun.\n\nOnly treatment-emergent events enter the TEAE summary. Patient listings include all recorded adverse events. See section 2.2 on page 9 for the separate recording obligation."
+      },
+      {
+        "id": "missed",
+        "section": "6.4.2.3",
+        "title": "Missed tumor assessments",
+        "page": "20–21",
+        "text": "A gap longer than two scheduled assessment intervals plus the allowed window counts as more than one missed visit. The thresholds are 13 weeks in the first six months and 19 weeks thereafter.\n\nIf progression or death follows such a gap, censor primary PFS at the last adequate assessment before the missed visits. Sensitivity analysis 2 counts the event instead. If the new-therapy rule also applies, use the earlier primary censoring date."
+      },
+      {
+        "id": "methods",
+        "section": "6.4.2.3",
+        "title": "PFS populations and methods",
+        "page": "21",
+        "text": "The main PFS analysis covers both the intention-to-treat population and the PD-L1-positive population. Sensitivity analyses use the intention-to-treat population alone.\n\nUse a one-sided stratified log-rank test for the comparison. Estimate the treatment hazard ratio with a stratified Cox model. The stratification factors are baseline ECOG performance status and the chemotherapy option chosen by the investigator."
+      },
+      {
+        "id": "followup",
+        "section": "2.2",
+        "title": "Recording serious adverse events",
+        "page": "9",
+        "text": "After treatment stops, investigators continue to record study-drug-related serious adverse events until death or loss to follow-up, whichever occurs first.\n\nRecording an event does not by itself qualify it for a treatment-emergent adverse event summary. Apply the separate time windows in section 6.5.2 on page 28."
+      }
+    ]
+  },
+  {
+    "id": "kn189",
+    "name": "KEYNOTE-189",
+    "title": "First-line pembrolizumab plus pemetrexed and platinum in metastatic nonsquamous NSCLC",
+    "phase": "Phase III",
+    "indication": "Non-small cell lung cancer",
+    "doi": "10.1056/NEJMoa1801005",
+    "sourceUrl": "https://cdn.clinicaltrials.gov/large-docs/80/NCT02578680/Prot_SAP_000.pdf",
+    "sourceName": "Protocol 189-08 · Study notes",
+    "sections": [
+      {
+        "id": "kn-pfs",
+        "section": "8.6.1.1",
+        "title": "PFS after missed assessments",
+        "page": "96",
+        "text": "Under Table 11, the primary analysis counts an event on the documented progression or death date even after two or more missed disease assessments. Sensitivity analysis 2 also counts that event.\n\nSensitivity analysis 1 censors at the last disease assessment before the two or more missed assessments. With at most one missed assessment, all three analyses count progression or death on its documented date."
+      },
+      {
+        "id": "kn-ia2",
+        "section": "8.7",
+        "title": "Timing of the second interim analysis",
+        "page": "100",
+        "text": "Approximately 468 progression-free survival events trigger the second interim analysis. The expected 332 deaths at that look are a projection, not a separate trigger.\n\nThis look is final for PFS and interim for overall survival. The final planned overall survival analysis is scheduled at approximately 416 deaths. See Table 14 and the boundary tables on page 102."
+      },
+      {
+        "id": "kn-info",
+        "section": "8.8",
+        "title": "Information fractions at the first look",
+        "page": "102",
+        "text": "Tables 15 and 16 use 370 planned PFS events at the first look and 468 at the final PFS analysis. The corresponding overall survival counts are 242 deaths at the first look and 416 at the final look.\n\nFor an event-count approximation, divide each first-look count by the final target for the same endpoint. Keep the raw counts until the final rounding step."
+      },
+      {
+        "id": "kn-pop",
+        "section": "8.5",
+        "title": "Efficacy and safety populations",
+        "page": "94–95",
+        "text": "For the main efficacy analysis, include everyone randomized in their assigned group. The safety population requires at least one dose and generally groups participants by actual treatment.\n\nIf the wrong treatment was given for just one cycle and every other cycle was correct, retain the correct treatment group and describe events during the incorrect cycle in a narrative. If the wrong treatment was given throughout, use the treatment actually received."
+      },
+      {
+        "id": "kn-alpha",
+        "section": "8.8",
+        "title": "Multiplicity and alpha reallocation",
+        "page": "101–103",
+        "text": "The initial one-sided alpha allocations are 0.0095 for progression-free survival and 0.0155 for overall survival. Rejection of one primary hypothesis can raise the other endpoint’s allocation to 0.025.\n\nThe response-rate test can receive 0.025 once both primary hypotheses are rejected. If that condition is met later, the first interim response-rate p-value can be evaluated against the reallocated level."
+      }
+    ]
+  }
+]

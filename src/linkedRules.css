@@ -1,0 +1,60 @@
+.linked-rules,
+.rule-snapshots {
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.linked-rules {
+  margin-top: 12px;
+}
+.linked-rules > summary {
+  color: var(--green);
+  font-size: 12.5px;
+}
+.linked-rules > summary span,
+.questionDetail .rule-changed,
+.rule-change summary {
+  color: #93570b;
+}
+.rule-placement,
+.linked-rule,
+.rule-picker {
+  padding: 12px 14px;
+  margin: 10px 0;
+  border-radius: 7px;
+  background: #f5f8f9;
+}
+.rule-placement {
+  background: #eff8f5;
+}
+.linked-rule small,
+.rule-placement small {
+  color: var(--secondary);
+  margin-bottom: 3px;
+}
+.linked-rule p,
+.rule-picker p,
+.rule-placement p {
+  white-space: pre-wrap;
+  margin-top: 5px;
+}
+.rule-change {
+  padding: 9px 12px;
+  background: #fff4e4;
+  border-radius: 6px;
+  margin-top: 8px;
+}
+.rule-change details[open] summary {
+  margin-bottom: 6px;
+}
+.rule-link-actions,
+.rule-change button,
+.rule-picker button {
+  margin-top: 9px;
+}
+.rule-link-actions {
+  display: flex;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}

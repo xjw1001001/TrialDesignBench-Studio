@@ -1,0 +1,63 @@
+.rating-pair .judge-direction {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+
+.rating-pair .judge-direction strong {
+  color: var(--ink);
+  margin-left: 3px;
+}
+
+.rating-pair .judge-stats {
+  padding-block: 10px;
+  border-block: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.rating-pair .judge-stats table {
+  margin-top: 10px;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.rating-pair .judge-stats caption {
+  text-align: left;
+  margin-bottom: 6px;
+  color: var(--secondary);
+}
+.rating-pair .judge-stats tr {
+  cursor: default;
+}
+.rating-pair .judge-stats th,
+.rating-pair .judge-stats td {
+  width: auto;
+  height: auto;
+  white-space: normal;
+  padding: 5px 1px;
+  text-align: center;
+  color: var(--secondary);
+  border: 1px solid var(--border);
+}
+.rating-pair .judge-stats td.matched {
+  font-weight: 600;
+  color: var(--green);
+  background: var(--pale);
+}
+.rating-pair .judge-stats td.different {
+  font-weight: 600;
+  color: #834900;
+  background: #fff4de;
+}
+.rating-pair .judge-stats p {
+  white-space: normal;
+  margin-top: 9px;
+  color: var(--secondary);
+  font-size: 12px;
+}
+@media (max-width: 440px) {
+  .rating-pair .judge-stats th {
+    font-size: 10.5px;
+  }
+}

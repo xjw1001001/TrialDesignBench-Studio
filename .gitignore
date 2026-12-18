@@ -27,6 +27,7 @@ test-results/
 .DS_Store
 Thumbs.db
 UAT.md
+Local-Guide.zh.md
 scripts/start.ps1
 Start-Studio.cmd
 Stop-Studio.cmd

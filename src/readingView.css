@@ -1,0 +1,203 @@
+.qlist .question-reader-actions {
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+}
+.qlist .read-question,
+.btn.read-question {
+  background: #eff8f5;
+  color: var(--green);
+  border: 1px solid #cce6dd;
+  text-align: center;
+  padding: 9px 12px;
+  font-weight: 610;
+  font-size: 12.8px;
+}
+.qlist button b {
+  overflow-wrap: anywhere;
+}
+.qlist .read-question:hover,
+.btn.read-question:hover {
+  background: #dff2eb;
+}
+.questions-grid .form-pair > .stack {
+  width: 100%;
+}
+.questions-grid .author-rubric blockquote {
+  max-height: none;
+  overflow: visible;
+}
+.questions-grid .crit textarea.auto-text {
+  min-height: calc(2lh + 20px);
+  line-height: 1.65;
+  font-size: 13.5px;
+}
+dialog[open]:has(> .modalbody > .question-reading) {
+  width: min(910px, 95vw);
+  max-width: 100vw;
+  max-height: 94dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog:has(> .modalbody > .question-reading) > .modalbody {
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+dialog:has(> .modalbody > .question-reading) > .modalhead {
+  padding: 13px 22px;
+  flex: none;
+}
+.question-reading .reading-jumps {
+  background: #f6f9f9;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  position: sticky;
+  top: 0;
+  padding: 7px 17px;
+  font-size: 13px;
+  color: var(--green);
+  font-weight: 600;
+}
+.reading-jumps button {
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.reading-jumps button:not(:disabled):hover {
+  background: #deefe9;
+}
+.reading-size {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 3px;
+  color: var(--ink);
+}
+.reading-size button {
+  display: grid;
+  place-items: center;
+  min-height: 32px;
+}
+.reading-size span {
+  font-size: 14px;
+}
+.question-reading article {
+  max-width: 78ch;
+  margin-inline: auto;
+  padding: 0 clamp(22px, 4vw, 52px) 36px;
+  overflow-wrap: anywhere;
+}
+.question-reading section {
+  padding-block: 1.5em;
+  scroll-margin-top: 52px;
+}
+.question-reading section + section {
+  border-top: 1px solid var(--border);
+}
+.question-reading h2 {
+  font-size: 1.25em;
+  letter-spacing: -0.025em;
+  line-height: 1.38;
+}
+.question-reading .fold-section > summary {
+  font-size: inherit;
+  margin-top: 8px;
+  align-items: start;
+}
+.question-reading .fold-section[open] > summary {
+  margin-bottom: 17px;
+}
+.question-reading .fold-preview {
+  font-size: 0.9em;
+}
+.question-reading p {
+  font: inherit;
+  line-height: 1.78;
+  white-space: pre-wrap;
+  color: #253c46;
+}
+.reading-kicker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--green);
+  font-weight: 650;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+.question-reading ol li {
+  display: flex;
+  gap: 14px;
+  align-items: start;
+  padding: 15px 0;
+  border-bottom: 1px solid #e8edee;
+}
+.question-reading ol li:last-child {
+  border-bottom: none;
+}
+.question-reading li b {
+  font-size: 0.84em;
+  color: var(--green);
+  display: block;
+  margin: 1px 0 5px;
+}
+.criterion-number {
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  background: var(--pale);
+  color: var(--green);
+  border-radius: 50%;
+  font-size: 0.78em;
+  font-weight: 600;
+}
+.read-answer-grid {
+  table-layout: fixed;
+  font-size: 0.9em;
+}
+.read-answer-grid th,
+.read-answer-grid td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: inherit;
+  line-height: 1.55;
+  padding: 10px;
+  min-width: 0;
+  width: auto;
+}
+@media (max-width: 550px) {
+  dialog[open]:has(> .modalbody > .question-reading) {
+    width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+  .question-reading .reading-jumps {
+    gap: 1px;
+    font-size: 12px;
+    padding: 6px;
+  }
+  .reading-jumps button {
+    padding: 7px 6px;
+  }
+  .reading-size {
+    gap: 0;
+  }
+  .read-answer-grid td,
+  .read-answer-grid th {
+    font-size: 12px;
+    padding: 5px;
+  }
+  .question-reading article {
+    padding-inline: 18px;
+  }
+  .question-reading section {
+    scroll-margin-top: 48px;
+  }
+}

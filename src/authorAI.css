@@ -1,0 +1,79 @@
+.author-count {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1px;
+}
+.author-count > .btn {
+  border-radius: 8px 0 0 8px;
+  padding-inline: 11px;
+}
+.author-count select {
+  width: 48px;
+  min-width: 0;
+  font-size: 13px;
+  border-radius: 0 8px 8px 0;
+  border: 1px solid #cce5db;
+  color: var(--green);
+  background-color: #f2faf6;
+  padding: 7px 6px;
+}
+.author-preview,
+.author-rubric {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.author-preview p,
+.author-rubric p {
+  margin-top: 4px;
+  line-height: 1.6;
+}
+.author-preview h3 {
+  margin-top: 6px;
+}
+.author-rubric {
+  margin-top: 12px;
+}
+.author-rubric summary {
+  font-size: 12.5px;
+  color: var(--green);
+  font-weight: 550;
+}
+.author-rubric label {
+  margin-top: 10px;
+}
+.author-rubric blockquote,
+.author-preview blockquote {
+  background: #f1f8f5;
+  border-left: 3px solid #82bfac;
+  padding: 10px 14px;
+  margin: 8px 0;
+  max-height: 153px;
+  overflow: auto;
+  line-height: 1.62;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.evidence small {
+  display: block;
+  margin-top: 5px;
+  color: var(--secondary);
+}
+@media (min-width: 776px) {
+  .reader-foot .actions {
+    gap: 7px;
+  }
+  .reader-foot .actions > .btn {
+    font-size: 12px;
+    padding-inline: 9px;
+    gap: 6px;
+  }
+}
+@media (max-width: 1450px) {
+  .author-actions {
+    gap: 7px;
+  }
+  .author-actions .btn {
+    padding-inline: 10px;
+    font-size: 12.5px;
+  }
+}

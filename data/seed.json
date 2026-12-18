@@ -1,0 +1,928 @@
+{
+  "projects": [
+    {
+      "id": "oncology",
+      "name": "Oncology design pilot",
+      "description": "Phase III clinical trial design and analysis",
+      "trialIds": [
+        "bgb",
+        "kn189"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "title": "Primary PFS censoring at new therapy",
+      "scope": "Primary PFS analysis with an adequate baseline. New treatment starts before progression or death, with at least one eligible scan and no competing censoring rule.",
+      "rule": "Censor primary PFS at the last adequate tumor assessment on or before the start of new anticancer therapy.",
+      "exceptions": "An adequate stable scan on the start date qualifies. Sensitivity analysis 1 ignores new therapy.",
+      "category": "Endpoints",
+      "questions": [
+        {
+          "id": "34b2ef55-718e-4085-b490-be29840f575f",
+          "kind": "extraction_only",
+          "label": "Censoring rule",
+          "element": "Primary PFS",
+          "prompt": "When new anticancer therapy precedes progression or death, what primary PFS censoring rule applies given adequate baseline imaging and no competing rule? Which scan dates qualify?",
+          "criteria": [
+            {
+              "id": "88bee1ae-8867-44c9-a404-7918dafa8b8b",
+              "text": "Specifies censoring when new treatment precedes progression or death.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "ee9d1434-c863-4d95-8001-fe2e457cd7a9",
+              "text": "Selects the latest eligible adequate tumor assessment.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "9da9a968-c67f-412a-ad3d-2e702c2573d4",
+              "text": "Includes an adequate stable scan on the start date of the new therapy.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        },
+        {
+          "id": "be511a21-6d91-4588-8cdd-cdbfdf1682ad",
+          "kind": "derivation_required",
+          "label": "New therapy",
+          "element": "Primary PFS",
+          "prompt": "Assume adequate baseline imaging and no competing censoring rule. Adequate stable scans are available only on study day 42. New anticancer therapy starts on day 60. Progression is documented on day 84. Calculate the primary PFS analysis day in R, classify the outcome as event or censoring, and justify your choice.",
+          "criteria": [
+            {
+              "id": "b921ab15-1dcc-40d2-96db-1539a953f4d1",
+              "text": "Uses imaging on day 42, treatment on day 60 and later progression on day 84.",
+              "dimension": "Inputs used",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "cff0fe43-1188-402d-a53a-c54752a222c8",
+              "text": "Selects the latest adequate assessment on or before treatment initiation, consistent with the R calculation.",
+              "dimension": "Method",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "fb73b4d3-0542-46f8-9278-81d432f1a098",
+              "text": "Reports censoring on study day 42.",
+              "dimension": "Calculated value",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        },
+        {
+          "id": "c75de327-463b-4b7c-bb69-80a6005f199d",
+          "kind": "derivation_required",
+          "label": "Same-day scan",
+          "element": "Primary PFS",
+          "prompt": "Assume adequate baseline imaging and no competing censoring rule. Adequate stable scans are available only on study days 42 and 60. New anticancer therapy starts on day 60. Progression is documented on day 84. Calculate the primary PFS analysis day in R, classify the outcome as event or censoring, and justify your choice.",
+          "criteria": [
+            {
+              "id": "ac2559af-ef84-4611-9581-cbcd64e456fe",
+              "text": "Uses imaging on days 42 and 60, treatment on day 60 and later progression on day 84.",
+              "dimension": "Inputs used",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "7c31f503-fec8-459b-8903-a94faa9a9114",
+              "text": "Selects the latest adequate assessment on or before treatment initiation, consistent with the R calculation.",
+              "dimension": "Method",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "c43579ee-007b-4350-9f13-3c6e38fbcd10",
+              "text": "Reports censoring on study day 60.",
+              "dimension": "Calculated value",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "sectionId": "pfs",
+          "quote": "When new anticancer therapy begins before progression or death, censor primary PFS at the last adequate tumor assessment on or before the date of new therapy. An adequate stable scan on the treatment start date counts."
+        }
+      ],
+      "id": "new-therapy",
+      "trialId": "bgb",
+      "projectId": "oncology",
+      "status": "draft",
+      "revision": 1,
+      "author": "Local author",
+      "history": [],
+      "updated": "2026-12-17T13:12:00.000Z"
+    },
+    {
+      "title": "PFS after missed assessments",
+      "scope": "Primary PFS and sensitivity analyses after missed visits, with no competing rule.",
+      "rule": "After two or more consecutive missed disease assessments, count documented progression or death as an event in the primary PFS analysis and sensitivity analysis 2. Sensitivity analysis 1 censors at the last assessment before the missed visits.",
+      "exceptions": "Sensitivity analysis 1 censors at the last assessment before the missed visits. Sensitivity analysis 2 counts an event, as in the primary analysis.",
+      "category": "Endpoints",
+      "questions": [
+        {
+          "id": "7c1d78b6-50cc-4dd5-a7d2-1c76c32dc8f5",
+          "kind": "extraction_only",
+          "label": "Missed assessments",
+          "element": "PFS censoring",
+          "prompt": "Under Table 11, how does the number of consecutive missed disease assessments affect PFS when progression or death is later documented? Compare the primary analysis with sensitivity analyses 1 and 2.",
+          "criteria": [
+            {
+              "id": "c797dcd5-e154-40bf-96c0-a2399cc9d2ca",
+              "text": "Counts documented progression or death as an event in primary PFS and sensitivity analysis 2, even after two or more consecutive missed assessments.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "965586a5-3c17-45cc-a925-4304a5f81141",
+              "text": "In sensitivity analysis 1, censors at the last assessment before two or more consecutive missed assessments.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "ba5bcf66-8f03-49e8-b219-83006c826293",
+              "text": "Counts documented progression or death as an event after at most one missed assessment in all three analyses.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        },
+        {
+          "id": "0aa0d06f-7ea5-45d4-9c58-1829222655f2",
+          "kind": "derivation_required",
+          "label": "One missed visit",
+          "element": "PFS censoring",
+          "prompt": "Assume adequate baseline imaging, no new treatment and no competing censoring rule. A stable scan is obtained on day 42. The scheduled assessment on day 84 is completed and stable. The next scheduled assessment on day 147 is missed. Progression is documented on day 210. Apply Table 11 in R and report the day and event status for the primary PFS analysis and each sensitivity analysis.",
+          "criteria": [
+            {
+              "id": "a79705a3-4e6c-4d39-b819-037df6c3ea10",
+              "text": "Uses the last stable scan on day 84, one missed assessment and documented progression on day 210.",
+              "dimension": "Inputs used",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "5a05e1ab-c576-4828-b477-d8d87caaa47e",
+              "text": "Applies the threshold of at least two consecutive missed disease assessments to sensitivity analysis 1 only, consistent with the R calculation.",
+              "dimension": "Method",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "127377cc-0c50-4ffd-be13-f70dd041fc9d",
+              "text": "Counts progression on day 210 in all three analyses.",
+              "dimension": "Calculated value",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        },
+        {
+          "id": "fd305e39-47e1-4b77-8314-9d4856b34304",
+          "kind": "derivation_required",
+          "label": "Two missed visits",
+          "element": "PFS censoring",
+          "prompt": "Assume adequate baseline imaging, no new treatment and no competing censoring rule. A stable scan is obtained on day 42. The scheduled assessment on day 84 is missed. The next scheduled assessment on day 147 is missed. Progression is documented on day 210. Apply Table 11 in R and report the day and event status for the primary PFS analysis and each sensitivity analysis.",
+          "criteria": [
+            {
+              "id": "621706d7-9e87-4960-8eca-b9fd8d31658c",
+              "text": "Uses the last stable scan on day 42, two consecutive missed assessments and documented progression on day 210.",
+              "dimension": "Inputs used",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "f4fe99f3-ab9b-4425-88e9-ca8694cf753c",
+              "text": "Applies the threshold of at least two consecutive missed disease assessments to sensitivity analysis 1 only, consistent with the R calculation.",
+              "dimension": "Method",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "ef29f498-6dfc-40d4-8ea1-8d4299a88c96",
+              "text": "Counts progression on day 210 for primary PFS and sensitivity analysis 2. Sensitivity analysis 1 censors on day 42.",
+              "dimension": "Calculated value",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "sectionId": "kn-pfs",
+          "quote": "Under Table 11, the primary analysis counts an event on the documented progression or death date even after two or more missed disease assessments. Sensitivity analysis 2 also counts that event."
+        }
+      ],
+      "id": "missed",
+      "trialId": "kn189",
+      "projectId": "oncology",
+      "status": "review",
+      "revision": 1,
+      "author": "Demo Author",
+      "history": [
+        {
+          "revision": 1,
+          "content": {
+            "title": "PFS after missed assessments",
+            "scope": "Primary PFS and sensitivity analyses after missed visits, with no competing rule.",
+            "rule": "After two or more consecutive missed disease assessments, count documented progression or death as an event in the primary PFS analysis and sensitivity analysis 2. Sensitivity analysis 1 censors at the last assessment before the missed visits.",
+            "exceptions": "Sensitivity analysis 1 censors at the last assessment before the missed visits. Sensitivity analysis 2 counts an event, as in the primary analysis.",
+            "category": "Endpoints",
+            "questions": [
+              {
+                "id": "7c1d78b6-50cc-4dd5-a7d2-1c76c32dc8f5",
+                "kind": "extraction_only",
+                "label": "Missed assessments",
+                "element": "PFS censoring",
+                "prompt": "Under Table 11, how does the number of consecutive missed disease assessments affect PFS when progression or death is later documented? Compare the primary analysis with sensitivity analyses 1 and 2.",
+                "criteria": [
+                  {
+                    "id": "c797dcd5-e154-40bf-96c0-a2399cc9d2ca",
+                    "text": "Counts documented progression or death as an event in primary PFS and sensitivity analysis 2, even after two or more consecutive missed assessments.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "965586a5-3c17-45cc-a925-4304a5f81141",
+                    "text": "In sensitivity analysis 1, censors at the last assessment before two or more consecutive missed assessments.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "ba5bcf66-8f03-49e8-b219-83006c826293",
+                    "text": "Counts documented progression or death as an event after at most one missed assessment in all three analyses.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              },
+              {
+                "id": "0aa0d06f-7ea5-45d4-9c58-1829222655f2",
+                "kind": "derivation_required",
+                "label": "One missed visit",
+                "element": "PFS censoring",
+                "prompt": "Assume adequate baseline imaging, no new treatment and no competing censoring rule. A stable scan is obtained on day 42. The scheduled assessment on day 84 is completed and stable. The next scheduled assessment on day 147 is missed. Progression is documented on day 210. Apply Table 11 in R and report the day and event status for the primary PFS analysis and each sensitivity analysis.",
+                "criteria": [
+                  {
+                    "id": "a79705a3-4e6c-4d39-b819-037df6c3ea10",
+                    "text": "Uses the last stable scan on day 84, one missed assessment and documented progression on day 210.",
+                    "dimension": "Inputs used",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "5a05e1ab-c576-4828-b477-d8d87caaa47e",
+                    "text": "Applies the threshold of at least two consecutive missed disease assessments to sensitivity analysis 1 only, consistent with the R calculation.",
+                    "dimension": "Method",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "127377cc-0c50-4ffd-be13-f70dd041fc9d",
+                    "text": "Counts progression on day 210 in all three analyses.",
+                    "dimension": "Calculated value",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              },
+              {
+                "id": "fd305e39-47e1-4b77-8314-9d4856b34304",
+                "kind": "derivation_required",
+                "label": "Two missed visits",
+                "element": "PFS censoring",
+                "prompt": "Assume adequate baseline imaging, no new treatment and no competing censoring rule. A stable scan is obtained on day 42. The scheduled assessment on day 84 is missed. The next scheduled assessment on day 147 is missed. Progression is documented on day 210. Apply Table 11 in R and report the day and event status for the primary PFS analysis and each sensitivity analysis.",
+                "criteria": [
+                  {
+                    "id": "621706d7-9e87-4960-8eca-b9fd8d31658c",
+                    "text": "Uses the last stable scan on day 42, two consecutive missed assessments and documented progression on day 210.",
+                    "dimension": "Inputs used",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "f4fe99f3-ab9b-4425-88e9-ca8694cf753c",
+                    "text": "Applies the threshold of at least two consecutive missed disease assessments to sensitivity analysis 1 only, consistent with the R calculation.",
+                    "dimension": "Method",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "ef29f498-6dfc-40d4-8ea1-8d4299a88c96",
+                    "text": "Counts progression on day 210 for primary PFS and sensitivity analysis 2. Sensitivity analysis 1 censors on day 42.",
+                    "dimension": "Calculated value",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              }
+            ],
+            "evidence": [
+              {
+                "sectionId": "kn-pfs",
+                "quote": "Under Table 11, the primary analysis counts an event on the documented progression or death date even after two or more missed disease assessments. Sensitivity analysis 2 also counts that event."
+              }
+            ]
+          },
+          "author": "Demo Author",
+          "submitted": "2026-12-16T13:12:00.000Z"
+        }
+      ],
+      "updated": "2026-12-16T13:12:00.000Z"
+    },
+    {
+      "title": "TEAE reporting after discontinuation",
+      "scope": "New study-drug-related serious adverse event after the last dose. The participant is alive and in follow-up.",
+      "rule": "Record and list drug-related SAEs. After the ordinary window, include only immune-mediated events within 90 days of the last dose in TEAE summaries.",
+      "exceptions": "The immune-mediated exception applies despite new therapy. Recording does not guarantee summary inclusion.",
+      "category": "Safety",
+      "questions": [
+        {
+          "id": "840906bf-884b-4243-97cc-b1482f799f00",
+          "kind": "extraction_only",
+          "label": "Recording and analysis",
+          "element": "AE summaries",
+          "prompt": "How do recording, listing and TEAE summary eligibility differ for study-drug-related SAEs after discontinuation? Include the immune-mediated exception.",
+          "criteria": [
+            {
+              "id": "dc5042b3-99bd-4adb-a246-9c51574be4aa",
+              "text": "Records study-drug-related SAEs until death or loss to follow-up, whichever comes first. Lists all recorded AEs.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "2a9ab347-94b9-4ccb-b878-4b0647bd5181",
+              "text": "Ends ordinary eligibility at the earlier of 30 days after discontinuation or new anticancer therapy. Seriousness alone does not extend eligibility.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "10672292-bfca-420e-8e59-61d85457bd28",
+              "text": "Includes immune-mediated events through 90 days after the last dose even if new therapy begins.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        },
+        {
+          "id": "91c04ab7-db4c-48dd-a145-5843ea46e195",
+          "kind": "derivation_required",
+          "label": "Immune-mediated SAE",
+          "element": "AE summaries",
+          "prompt": "Last dose and discontinuation occur on day 100. A new anticancer therapy begins on day 115. A new immune-mediated, study-drug-related SAE begins on day 160 while the patient remains alive and in follow-up. Use R to calculate elapsed days since the last dose. Determine recording, listing and TEAE summary eligibility.",
+          "criteria": [
+            {
+              "id": "85988c27-6ff6-484f-bc19-bfee6ac268f1",
+              "text": "Uses days 100, 115 and 160, ongoing follow-up and the immune-mediated classification.",
+              "dimension": "Inputs used",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "39815014-6fbc-4210-af1a-80a46a4b3b6c",
+              "text": "Separates the recording obligation from the TEAE rule and implements the applicable time comparison in R.",
+              "dimension": "Method",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "0ec3dadc-6c92-4605-9b02-14927b2a3a50",
+              "text": "Reports 60 elapsed days, records and lists the SAE, and includes it in the TEAE summary.",
+              "dimension": "Calculated value",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        },
+        {
+          "id": "9fc4f17c-acf4-430d-a1ae-274523572ab9",
+          "kind": "derivation_required",
+          "label": "Non-immune SAE",
+          "element": "AE summaries",
+          "prompt": "Last dose and discontinuation occur on day 100. A new anticancer therapy begins on day 115. A new non-immune-mediated, study-drug-related SAE begins on day 160 while the patient remains alive and in follow-up. Use R to calculate elapsed days since the last dose. Determine recording, listing and TEAE summary eligibility.",
+          "criteria": [
+            {
+              "id": "bdf71fbe-fd02-4206-b883-736ab85af19c",
+              "text": "Uses days 100, 115 and 160, ongoing follow-up and the non-immune-mediated classification.",
+              "dimension": "Inputs used",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "15005779-7a3a-4bbd-99c7-090d8b465215",
+              "text": "Separates the recording obligation from the TEAE rule and implements the applicable time comparison in R.",
+              "dimension": "Method",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "2d5b7927-9ab1-457a-ad4b-f2b0a73d54fa",
+              "text": "Reports 60 elapsed days, records and lists the SAE, and excludes it from the TEAE summary.",
+              "dimension": "Calculated value",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "sectionId": "teae",
+          "quote": "Count new or worsening adverse events from the first dose through the earlier of 30 days after discontinuation or the start of another anticancer therapy. Immune-mediated events qualify through 90 days after the last dose, even when new therapy has begun."
+        },
+        {
+          "sectionId": "followup",
+          "quote": "After treatment stops, investigators continue to record study-drug-related serious adverse events until death or loss to follow-up, whichever occurs first."
+        }
+      ],
+      "id": "teae",
+      "trialId": "bgb",
+      "projectId": "oncology",
+      "status": "approved",
+      "revision": 1,
+      "author": "Demo Author",
+      "history": [
+        {
+          "revision": 1,
+          "content": {
+            "title": "TEAE reporting after discontinuation",
+            "scope": "New study-drug-related serious adverse event after the last dose. The participant is alive and in follow-up.",
+            "rule": "Record and list drug-related SAEs. After the ordinary window, include only immune-mediated events within 90 days of the last dose in TEAE summaries.",
+            "exceptions": "The immune-mediated exception applies despite new therapy. Recording does not guarantee summary inclusion.",
+            "category": "Safety",
+            "questions": [
+              {
+                "id": "840906bf-884b-4243-97cc-b1482f799f00",
+                "kind": "extraction_only",
+                "label": "Recording and analysis",
+                "element": "AE summaries",
+                "prompt": "How do recording, listing and TEAE summary eligibility differ for study-drug-related SAEs after discontinuation? Include the immune-mediated exception.",
+                "criteria": [
+                  {
+                    "id": "dc5042b3-99bd-4adb-a246-9c51574be4aa",
+                    "text": "Records study-drug-related SAEs until death or loss to follow-up, whichever comes first. Lists all recorded AEs.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "2a9ab347-94b9-4ccb-b878-4b0647bd5181",
+                    "text": "Ends ordinary eligibility at the earlier of 30 days after discontinuation or new anticancer therapy. Seriousness alone does not extend eligibility.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "10672292-bfca-420e-8e59-61d85457bd28",
+                    "text": "Includes immune-mediated events through 90 days after the last dose even if new therapy begins.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              },
+              {
+                "id": "91c04ab7-db4c-48dd-a145-5843ea46e195",
+                "kind": "derivation_required",
+                "label": "Immune-mediated SAE",
+                "element": "AE summaries",
+                "prompt": "Last dose and discontinuation occur on day 100. A new anticancer therapy begins on day 115. A new immune-mediated, study-drug-related SAE begins on day 160 while the patient remains alive and in follow-up. Use R to calculate elapsed days since the last dose. Determine recording, listing and TEAE summary eligibility.",
+                "criteria": [
+                  {
+                    "id": "85988c27-6ff6-484f-bc19-bfee6ac268f1",
+                    "text": "Uses days 100, 115 and 160, ongoing follow-up and the immune-mediated classification.",
+                    "dimension": "Inputs used",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "39815014-6fbc-4210-af1a-80a46a4b3b6c",
+                    "text": "Separates the recording obligation from the TEAE rule and implements the applicable time comparison in R.",
+                    "dimension": "Method",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "0ec3dadc-6c92-4605-9b02-14927b2a3a50",
+                    "text": "Reports 60 elapsed days, records and lists the SAE, and includes it in the TEAE summary.",
+                    "dimension": "Calculated value",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              },
+              {
+                "id": "9fc4f17c-acf4-430d-a1ae-274523572ab9",
+                "kind": "derivation_required",
+                "label": "Non-immune SAE",
+                "element": "AE summaries",
+                "prompt": "Last dose and discontinuation occur on day 100. A new anticancer therapy begins on day 115. A new non-immune-mediated, study-drug-related SAE begins on day 160 while the patient remains alive and in follow-up. Use R to calculate elapsed days since the last dose. Determine recording, listing and TEAE summary eligibility.",
+                "criteria": [
+                  {
+                    "id": "bdf71fbe-fd02-4206-b883-736ab85af19c",
+                    "text": "Uses days 100, 115 and 160, ongoing follow-up and the non-immune-mediated classification.",
+                    "dimension": "Inputs used",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "15005779-7a3a-4bbd-99c7-090d8b465215",
+                    "text": "Separates the recording obligation from the TEAE rule and implements the applicable time comparison in R.",
+                    "dimension": "Method",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "2d5b7927-9ab1-457a-ad4b-f2b0a73d54fa",
+                    "text": "Reports 60 elapsed days, records and lists the SAE, and excludes it from the TEAE summary.",
+                    "dimension": "Calculated value",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              }
+            ],
+            "evidence": [
+              {
+                "sectionId": "teae",
+                "quote": "Count new or worsening adverse events from the first dose through the earlier of 30 days after discontinuation or the start of another anticancer therapy. Immune-mediated events qualify through 90 days after the last dose, even when new therapy has begun."
+              },
+              {
+                "sectionId": "followup",
+                "quote": "After treatment stops, investigators continue to record study-drug-related serious adverse events until death or loss to follow-up, whichever occurs first."
+              }
+            ]
+          },
+          "author": "Demo Author",
+          "submitted": "2026-12-15T13:12:00.000Z"
+        }
+      ],
+      "updated": "2026-12-15T13:12:00.000Z"
+    },
+    {
+      "title": "Stratification in the PFS analysis",
+      "scope": "Primary analysis of progression-free survival.",
+      "rule": "Use a stratified log-rank test and a stratified Cox model.",
+      "exceptions": "Sensitivity analyses use the ITT population only.",
+      "category": "Endpoints",
+      "questions": [
+        {
+          "id": "3af333f7-9f38-4d04-adf2-d50430d65950",
+          "kind": "extraction_only",
+          "label": "PFS stratification",
+          "element": "Hypotheses/Endpoints",
+          "prompt": "For the main PFS analysis, identify the test used to compare groups, the model used to estimate the hazard ratio, and the stratification factors.",
+          "criteria": [
+            {
+              "id": "4eb6edb5-31be-4cc2-a48d-4361b243c385",
+              "text": "Identifies a one-sided stratified log-rank test.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "4fc5109b-81f7-4160-a759-d68e1b2729c1",
+              "text": "Uses a stratified Cox model for the treatment hazard ratio.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "23fd1522-beaa-445a-85f8-68c88d49a186",
+              "text": "Identifies baseline ECOG performance status and the chemotherapy option selected by the investigator.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "sectionId": "methods",
+          "quote": "The main PFS analysis covers both the intention-to-treat population and the PD-L1-positive population. Sensitivity analyses use the intention-to-treat population alone."
+        }
+      ],
+      "id": "strata",
+      "trialId": "bgb",
+      "projectId": "oncology",
+      "status": "changes",
+      "revision": 1,
+      "author": "Demo Author",
+      "history": [
+        {
+          "revision": 1,
+          "content": {
+            "title": "Stratification in the PFS analysis",
+            "scope": "Primary analysis of progression-free survival.",
+            "rule": "Use a stratified log-rank test and a stratified Cox model.",
+            "exceptions": "Sensitivity analyses use the ITT population only.",
+            "category": "Endpoints",
+            "questions": [
+              {
+                "id": "3af333f7-9f38-4d04-adf2-d50430d65950",
+                "kind": "extraction_only",
+                "label": "PFS stratification",
+                "element": "Hypotheses/Endpoints",
+                "prompt": "For the main PFS analysis, identify the test used to compare groups, the model used to estimate the hazard ratio, and the stratification factors.",
+                "criteria": [
+                  {
+                    "id": "4eb6edb5-31be-4cc2-a48d-4361b243c385",
+                    "text": "Identifies a one-sided stratified log-rank test.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "4fc5109b-81f7-4160-a759-d68e1b2729c1",
+                    "text": "Uses a stratified Cox model for the treatment hazard ratio.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "23fd1522-beaa-445a-85f8-68c88d49a186",
+                    "text": "Identifies baseline ECOG performance status and the chemotherapy option selected by the investigator.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              }
+            ],
+            "evidence": [
+              {
+                "sectionId": "methods",
+                "quote": "The main PFS analysis covers both the intention-to-treat population and the PD-L1-positive population. Sensitivity analyses use the intention-to-treat population alone."
+              }
+            ]
+          },
+          "author": "Demo Author",
+          "submitted": "2026-12-14T13:12:00.000Z"
+        }
+      ],
+      "updated": "2026-12-14T13:12:00.000Z"
+    },
+    {
+      "title": "Treatment assignment for safety",
+      "scope": "Safety analyses where actual treatment may differ from randomization.",
+      "rule": "Include participants who received at least one dose. Group them by the treatment received, applying the protocol exception.",
+      "exceptions": "If exactly one cycle was incorrect and the others were correct, keep the correct group and describe events in the affected cycle separately.",
+      "category": "Analysis populations",
+      "questions": [
+        {
+          "id": "7cffbb99-64a7-4876-8f00-bef93bafaeea",
+          "kind": "extraction_only",
+          "label": "Safety population",
+          "element": "Analysis populations",
+          "prompt": "Who enters the safety analysis in the global study? Compare treatment assignment for a dosing error that lasts one cycle versus one that lasts the entire treatment period.",
+          "criteria": [
+            {
+              "id": "fd75b7ba-6813-494e-8348-19eea4e531f7",
+              "text": "Includes randomized participants given at least one dose.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "0003c5b8-df00-46ad-ba91-bea8d5acb0e7",
+              "text": "Uses actual treatment when the wrong treatment was received throughout.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "b6c775ac-0a4f-4bc3-9dde-e605f7f2e32d",
+              "text": "Keeps the correct group for a single incorrect cycle with all other cycles correct, and narrates events during that cycle.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "sectionId": "kn-pop",
+          "quote": "For the main efficacy analysis, include everyone randomized in their assigned group. The safety population requires at least one dose and generally groups participants by actual treatment."
+        }
+      ],
+      "id": "safety",
+      "trialId": "kn189",
+      "projectId": "oncology",
+      "status": "review",
+      "revision": 1,
+      "author": "Demo Author",
+      "history": [
+        {
+          "revision": 1,
+          "content": {
+            "title": "Treatment assignment for safety",
+            "scope": "Safety analyses where actual treatment may differ from randomization.",
+            "rule": "Include participants who received at least one dose. Group them by the treatment received, applying the protocol exception.",
+            "exceptions": "If exactly one cycle was incorrect and the others were correct, keep the correct group and describe events in the affected cycle separately.",
+            "category": "Analysis populations",
+            "questions": [
+              {
+                "id": "7cffbb99-64a7-4876-8f00-bef93bafaeea",
+                "kind": "extraction_only",
+                "label": "Safety population",
+                "element": "Analysis populations",
+                "prompt": "Who enters the safety analysis in the global study? Compare treatment assignment for a dosing error that lasts one cycle versus one that lasts the entire treatment period.",
+                "criteria": [
+                  {
+                    "id": "fd75b7ba-6813-494e-8348-19eea4e531f7",
+                    "text": "Includes randomized participants given at least one dose.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "0003c5b8-df00-46ad-ba91-bea8d5acb0e7",
+                    "text": "Uses actual treatment when the wrong treatment was received throughout.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "b6c775ac-0a4f-4bc3-9dde-e605f7f2e32d",
+                    "text": "Keeps the correct group for a single incorrect cycle with all other cycles correct, and narrates events during that cycle.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              }
+            ],
+            "evidence": [
+              {
+                "sectionId": "kn-pop",
+                "quote": "For the main efficacy analysis, include everyone randomized in their assigned group. The safety population requires at least one dose and generally groups participants by actual treatment."
+              }
+            ]
+          },
+          "author": "Demo Author",
+          "submitted": "2026-12-13T13:12:00.000Z"
+        }
+      ],
+      "updated": "2026-12-13T13:12:00.000Z"
+    },
+    {
+      "title": "Second interim analysis timing",
+      "scope": "The planned second interim analysis for KEYNOTE-189.",
+      "rule": "Plan the second interim analysis at approximately 468 PFS events. This is the final PFS analysis and an interim OS analysis.",
+      "exceptions": "The projected 332 deaths are not an independent trigger.",
+      "category": "Interim analyses",
+      "questions": [
+        {
+          "id": "4ca86b25-8627-486a-8b26-164b6d48e1d2",
+          "kind": "extraction_only",
+          "label": "Second interim analysis",
+          "element": "Interim analyses",
+          "prompt": "What triggers the second interim analysis? State how the planned number of deaths is used and whether each survival endpoint is at an interim or final analysis.",
+          "criteria": [
+            {
+              "id": "6d0987e8-4c45-4b7b-9d91-21fdeef2e9d5",
+              "text": "Identifies approximately 468 PFS events as the timing driver.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "ea1c0130-c8be-45ae-856f-49b8c5e7a6ab",
+              "text": "Treats approximately 332 deaths as a projection at this look, without requiring a second trigger.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            },
+            {
+              "id": "f59c1bfe-0b59-471a-8e56-4a6cb9065f74",
+              "text": "Identifies IA2 as final for PFS and interim for OS.",
+              "dimension": "",
+              "importance": "High",
+              "scoring": "Add"
+            }
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "sectionId": "kn-ia2",
+          "quote": "Approximately 468 progression-free survival events trigger the second interim analysis. The expected 332 deaths at that look are a projection, not a separate trigger."
+        }
+      ],
+      "id": "interim",
+      "trialId": "kn189",
+      "projectId": "oncology",
+      "status": "approved",
+      "revision": 1,
+      "author": "Demo Author",
+      "history": [
+        {
+          "revision": 1,
+          "content": {
+            "title": "Second interim analysis timing",
+            "scope": "The planned second interim analysis for KEYNOTE-189.",
+            "rule": "Plan the second interim analysis at approximately 468 PFS events. This is the final PFS analysis and an interim OS analysis.",
+            "exceptions": "The projected 332 deaths are not an independent trigger.",
+            "category": "Interim analyses",
+            "questions": [
+              {
+                "id": "4ca86b25-8627-486a-8b26-164b6d48e1d2",
+                "kind": "extraction_only",
+                "label": "Second interim analysis",
+                "element": "Interim analyses",
+                "prompt": "What triggers the second interim analysis? State how the planned number of deaths is used and whether each survival endpoint is at an interim or final analysis.",
+                "criteria": [
+                  {
+                    "id": "6d0987e8-4c45-4b7b-9d91-21fdeef2e9d5",
+                    "text": "Identifies approximately 468 PFS events as the timing driver.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "ea1c0130-c8be-45ae-856f-49b8c5e7a6ab",
+                    "text": "Treats approximately 332 deaths as a projection at this look, without requiring a second trigger.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  },
+                  {
+                    "id": "f59c1bfe-0b59-471a-8e56-4a6cb9065f74",
+                    "text": "Identifies IA2 as final for PFS and interim for OS.",
+                    "dimension": "",
+                    "importance": "High",
+                    "scoring": "Add"
+                  }
+                ]
+              }
+            ],
+            "evidence": [
+              {
+                "sectionId": "kn-ia2",
+                "quote": "Approximately 468 progression-free survival events trigger the second interim analysis. The expected 332 deaths at that look are a projection, not a separate trigger."
+              }
+            ]
+          },
+          "author": "Demo Author",
+          "submitted": "2026-12-12T13:12:00.000Z"
+        }
+      ],
+      "updated": "2026-12-12T13:12:00.000Z"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "rev-teae",
+      "decisionId": "teae",
+      "revision": 1,
+      "reviewer": "Demo Reviewer",
+      "action": "approved",
+      "target": "Decision",
+      "note": "Example approval for local practice. Confirm the source and rubric before research use.",
+      "time": "2026-12-15T13:12:00.000Z"
+    },
+    {
+      "id": "rev-strata",
+      "decisionId": "strata",
+      "revision": 1,
+      "reviewer": "Demo Reviewer",
+      "action": "changes",
+      "target": "Decision",
+      "note": "Please specify which stratification factors enter the hazard ratio model and cite the analysis section.",
+      "time": "2026-12-14T13:12:00.000Z"
+    },
+    {
+      "id": "rev-interim",
+      "decisionId": "interim",
+      "revision": 1,
+      "reviewer": "Demo Reviewer",
+      "action": "approved",
+      "target": "Decision",
+      "note": "Example approval for local practice. Confirm the source and rubric before research use.",
+      "time": "2026-12-12T13:12:00.000Z"
+    }
+  ]
+}
