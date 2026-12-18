@@ -67,7 +67,9 @@
     input, select { width: 100%; min-width: 0; border: 1px solid #bfcfca; border-radius: 8px; padding: 10px; background: white; }
     input { padding-left: 38px; font-size: .89rem; }
     input::placeholder { color: #62777a; }
-    .study-picker { margin-top: 29px; }
+    .map-link { display: flex; gap: 9px; align-items: center; justify-content: center; padding: 10px; margin-top: 12px; text-decoration: none; border: 1px solid #bdd5cc; border-radius: 8px; font-size: .87rem; font-weight: 620; color: var(--teal); }
+    .map-link:hover, .map-link[aria-current] { background: var(--mint); border-color: #80bba7; }
+    .study-picker { margin-top: 23px; }
     .studies { margin-top: 11px; display: grid; gap: 5px; }
     .studies a { display: flex; align-items: center; gap: 12px; border: 1px solid transparent; padding: 13px 12px; border-radius: 10px; color: var(--ink); text-decoration: none; }
     .studies a:hover { background: #edf1eb; }
@@ -85,6 +87,26 @@
     .meta { color: var(--sub); font-size: .82rem; display: flex; flex-wrap: wrap; gap: 5px 13px; align-items: baseline; }
     .study h2 { font-size: 1.62rem; letter-spacing: -.035em; line-height: 1.2; color: var(--ink); }
     .study p { margin: 11px 0 15px; color: #3b535e; font-size: .94rem; line-height: 1.55; }
+    .map { background: white; border: 1px solid var(--line); border-radius: 13px; padding: 16px; }
+    .map table { width: 100%; table-layout: fixed; border-spacing: 5px; text-align: center; font-size: .9rem; }
+    .map th { font-weight: 570; }
+    .map th:first-child { width: 31%; text-align: left; }
+    .map thead th { vertical-align: bottom; color: var(--sub); font-size: .79rem; padding-bottom: 6px; }
+    .map td { padding: 0; }
+    .map td a, .map .absent { display: block; padding: 10px 0; border-radius: 7px; text-decoration: none; font-weight: 670; }
+    .map .absent { color: #647675; background: #f1f3f1; font-weight: 450; }
+    .map .few { background: var(--mint); color: #125a49; }
+    .map .some { background: #92d6bf; color: #0a4239; }
+    .map .many { background: var(--teal); color: white; }
+    .map td a:hover, .map td a[aria-current] { box-shadow: inset 0 0 0 2px #0e4c45; text-decoration: underline; }
+    .map tfoot th, .map tfoot td { padding-top: 5px; }
+    .map tfoot td a { background: var(--paper); }
+    .map .map-note { color: var(--sub); font-size: .82rem; margin: 12px 5px 1px; }
+    .map-hits { margin-top: 24px; scroll-margin-top: 20px; }
+    .map-hits:focus { outline: none; }
+    .map-hits .sources { margin-bottom: 16px; }
+    .map-hits .result a { font-size: .87rem; }
+    .map-hits .qid { text-decoration: underline; }
     .sources { display: flex; flex-wrap: wrap; gap: 7px; }
     .sources a { display: inline-flex; align-items: center; gap: 7px; color: #17584f; text-decoration: none; background: white; border: 1px solid #cddbd5; padding: 7px 10px; border-radius: 7px; font-weight: 550; font-size: .8rem; }
     .sources a:first-child { background: var(--teal); border-color: var(--teal); color: white; }
@@ -149,7 +171,7 @@
       .copy { padding: 11px; }
       .type::before { display: none; }
     }
-    @media (max-height: 590px) { aside { position: static; } }
+    @media (max-height: 650px) { aside { position: static; } }
     @media (max-width: 720px) {
       header .wrap { min-height: 60px; }
       .brand { font-size: .92rem; gap: 8px; }
@@ -165,7 +187,10 @@
       dt { font-size: .76rem; }
       dd { font-size: 1.48rem; }
       .browser { display: block; padding-block: 20px; }
-      aside { position: static; margin-bottom: 23px; display: grid; gap: 12px; }
+      aside { position: static; margin-bottom: 23px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+      .map-link { order: -1; margin: 0; font-size: .82rem; padding: 9px; gap: 5px; }
+      .search-block { grid-column: 1 / -1; }
+      .study-picker { grid-column: 1; grid-row: 1; min-width: 0; }
       .mobile { display: block; }
       .short { display: inline; }
       .long { display: none; }
@@ -183,6 +208,20 @@
       .rubric h4 { flex-wrap: wrap; gap: 4px; }
       .sources a { min-height: 40px; font-size: .78rem; padding-inline: 8px; gap: 4px; }
       footer .wrap { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 540px), (min-width: 721px) and (max-width: 805px) {
+      .map { padding: 7px; }
+      .map table { border-spacing: 3px; font-size: .8rem; }
+      .map thead th { font-size: .68rem; line-height: 1.35; }
+      .map tbody th { font-size: .75rem; line-height: 1.35; }
+      .map td a, .map .absent { padding-block: 13px; }
+      .map .map-note { font-size: .76rem; margin: 9px 4px 5px; }
+    }
+    @media (max-width: 375px) {
+      .map thead th:nth-child(3) { width: 18%; }
+      .map-link svg { display: none; }
+      .map-link { padding-inline: 6px; font-size: .76rem; }
+      .study-picker select { padding-inline: 6px; }
     }
   </style>
 </head>
@@ -229,11 +268,17 @@
             <input id="search" type="search" placeholder="Search all questions…" autocomplete="off" aria-controls="content">
           </div>
         </div>
+        <a class="map-link" href="#coverage">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
+          </svg>
+          Coverage map
+        </a>
         <div class="study-picker">
           <h2 class="kicker">Studies</h2>
           <nav aria-label="Studies" class="studies"></nav>
           <select class="mobile" aria-label="Choose a study" id="select">
-            <option value="" disabled hidden>All studies · Search results</option>
+            <option value="" disabled hidden>All studies</option>
           </select>
         </div>
         <div class="notice">
@@ -281,6 +326,17 @@
     const studyHash = s => '#' + encodeURIComponent(s.id)
     const promptHash = (s, p) => studyHash(s) + '/' + encodeURIComponent(p.id)
     const category = p => p.design_element_other || p.design_element
+    const topics = [
+      ['endpoints', 'Hypotheses/Endpoints'],
+      ['multiplicity', 'Multiplicity control'],
+      ['sample-size', 'Sample size and power'],
+      ['interim', 'Interim analyses'],
+      ['others', 'Others'],
+    ]
+    const cellHash = (s, key) => '#coverage/' + encodeURIComponent(s.id) + '/' + key
+    const matchesTopic = (p, key, name) => key === 'others'
+      ? !topics.slice(0, -1).some(([, label]) => label === p.design_element)
+      : p.design_element === name
     const type = p => p.question_type === 'derivation_required' ? 'Derivation' : 'Extraction'
     const spoiler = () => el('p', 'notice-mobile', 'Rubrics contain spoilers. Open them after answering.')
     const date = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -376,21 +432,24 @@
       details.append(summary, body)
       return details
     }
-    function question(s, p) {
+    function question(s, p, fromMap = false) {
       const card = el('article')
       const prompt = el('div', 'prompt')
       const top = el('div', 'row')
       const tags = el('div', 'meta')
-      tags.append(el('span', 'qid', p.id), el('span', '', category(p)), el('span', 'type', type(p)))
+      const id = fromMap ? link(p.id + ' ↗', promptHash(s, p)) : el('span', '', p.id)
+      id.className = 'qid'
+      if (fromMap) id.setAttribute('aria-label', 'Open ' + s.name + ' ' + p.id)
+      tags.append(id, el('span', '', category(p)), el('span', 'type', type(p)))
+      if (fromMap && p.design_element === 'Others' && !p.design_element_other?.trim()) {
+        tags.append(el('span', 'caution', 'Needs classification'))
+      }
       top.append(tags, copyButton(s, p, prompt))
       prompt.append(top, el('h3', '', p.question))
       card.append(prompt, rubric(p))
       return card
     }
-    function studyInfo(s) {
-      const block = el('section', 'study')
-      const meta = el('div', 'meta')
-      meta.append(el('h2', '', s.name), el('span', '', s.phase), el('span', '', 'Submitted ' + date.format(new Date(s.submittedAt))))
+    function sourceLinks(s) {
       const sources = el('div', 'sources')
       sources.append(sourceLink('Statistical analysis plan', s.sap, 'Analysis plan'))
       if (s.protocol) sources.append(sourceLink('Protocol', s.protocol))
@@ -399,8 +458,85 @@
         sourceLink('Paper · DOI', 'https://doi.org/' + s.doi, 'Paper'),
         sourceLink('Submission JSON', s.source, 'JSON'),
       )
-      block.append(meta, el('p', '', s.title), sources)
+      return sources
+    }
+    function studyInfo(s) {
+      const block = el('section', 'study')
+      const meta = el('div', 'meta')
+      meta.append(el('h2', '', s.name), el('span', '', s.phase), el('span', '', 'Submitted ' + date.format(new Date(s.submittedAt))))
+      block.append(meta, el('p', '', s.title), sourceLinks(s))
       return block
+    }
+    function showCoverage(studies, hash, scroll) {
+      const intro = el('section', 'study')
+      intro.append(el('h2', '', 'Coverage map'),
+        el('p', '', 'Select a number to read the public questions for that study and design element.'))
+      const panel = el('div', 'map')
+      const table = el('table')
+      table.append(el('caption', 'sr', 'Public questions by design element and study'))
+      const head = table.createTHead().insertRow()
+      const heading = (row, text, scope) => {
+        const th = el('th', '', text)
+        if (text === 'Hypotheses/Endpoints') th.replaceChildren('Hypotheses/', el('wbr'), 'Endpoints')
+        th.scope = scope
+        row.append(th)
+      }
+      heading(head, 'Design element', 'col')
+      studies.forEach(s => heading(head, s.name, 'col'))
+      const body = table.createTBody()
+      let selected
+      for (const [key, name] of topics) {
+        const row = body.insertRow()
+        heading(row, name, 'row')
+        for (const s of studies) {
+          const cell = row.insertCell()
+          const items = s.prompts.filter(p => matchesTopic(p, key, name))
+          const n = items.length
+          if (!n) {
+            const absent = el('span', 'absent', '—')
+            absent.setAttribute('aria-hidden', 'true')
+            cell.append(absent, el('span', 'sr', 'No public questions'))
+            continue
+          }
+          const a = link(n, cellHash(s, key))
+          a.className = n === 1 ? 'few' : n === 2 ? 'some' : 'many'
+          a.setAttribute('aria-label', s.name + ' · ' + name + ' · ' + plural(n, 'question'))
+          if (a.hash === hash) {
+            a.setAttribute('aria-current', 'true')
+            selected = { s, name, items }
+          }
+          cell.append(a)
+        }
+      }
+      const totals = table.createTFoot().insertRow()
+      heading(totals, 'All questions', 'row')
+      for (const s of studies) {
+        const a = link(s.prompts.length, studyHash(s))
+        a.setAttribute('aria-label', 'Browse all ' + plural(s.prompts.length, 'question') + ' for ' + s.name)
+        totals.insertCell().append(a)
+      }
+      panel.append(table, el('p', 'map-note',
+        'A dash means there are no public questions in this cell. Private submissions and review status are outside this snapshot.'))
+      intro.append(panel)
+      content.replaceChildren(intro)
+      document.title = 'Coverage map · TrialDesignBench Studio'
+      $('#search-count').textContent = 'Coverage map'
+      if (!selected) {
+        if (scroll && content.getBoundingClientRect().top < 0) content.scrollIntoView()
+        return
+      }
+      const { s, name, items } = selected
+      const hits = el('section', 'map-hits')
+      const bar = el('div', 'row result')
+      const title = s.name + ' · ' + name + ' · ' + plural(items.length, 'question')
+      bar.append(el('h2', '', title), link('Back to map', '#coverage'))
+      hits.append(bar, sourceLinks(s), spoiler(), ...items.map(p => question(s, p, true)))
+      content.append(hits)
+      document.title = title + ' · TrialDesignBench Studio'
+      $('#search-count').textContent = title
+      hits.tabIndex = -1
+      hits.focus({ preventScroll: true })
+      hits.scrollIntoView()
     }
     function gallery(data) {
       const studies = data.studies
@@ -419,12 +555,13 @@
         title.append(el('b', '', s.name), el('small', '', plural(s.prompts.length, 'question') + ' · ' + plural(s.prompts.flatMap(criteria).length, 'criterion', 'criteria')))
         a.append(el('span', 'num', String(i + 1).padStart(2, '0')), title)
         $('.studies').append(a)
-        chooser.add(new Option(s.name + ' · ' + plural(s.prompts.length, 'question'), s.id))
+        chooser.add(new Option(s.name, s.id))
         return a
       })
       let active = studies[0]
       function showStudy(study, selected) {
         active = study
+        $('.map-link').removeAttribute('aria-current')
         $('#search-count').textContent = ''
         chooser.value = study.id
         tabs.forEach((tab, i) => {
@@ -441,16 +578,26 @@
         }
         document.title = study.name + (selected ? ' · ' + selected.id : '') + ' · TrialDesignBench Studio'
       }
+      function clearSelection() {
+        $('.map-link').removeAttribute('aria-current')
+        tabs.forEach(tab => tab.removeAttribute('aria-current'))
+        chooser.value = ''
+      }
+      function clearSearch() {
+        search.value = ''
+        if (location.hash.startsWith('#coverage')) navigate(true)
+        else showStudy(active)
+        search.focus()
+      }
       function showResults() {
         const term = search.value.trim().toLowerCase()
         if (content.getBoundingClientRect().top < 0) content.scrollIntoView()
-        if (!term) return showStudy(active)
-        tabs.forEach(tab => tab.removeAttribute('aria-current'))
-        chooser.value = ''
+        if (!term) return clearSearch()
+        clearSelection()
         const bar = el('div', 'row result')
         const heading = el('h2')
         const clear = el('button', '', 'Clear search')
-        clear.onclick = () => { search.value = ''; showStudy(active); search.focus() }
+        clear.onclick = clearSearch
         bar.append(heading, clear)
         content.replaceChildren(bar, spoiler())
         let hits = 0
@@ -469,9 +616,14 @@
       function navigate(initial = false) {
         const hash = location.hash
         if (!initial && (hash === '#sources' || hash === '#content')) return
+        search.value = ''
+        if (hash === '#coverage' || hash.startsWith('#coverage/')) {
+          clearSelection()
+          $('.map-link').setAttribute('aria-current', 'page')
+          return showCoverage(studies, hash, !initial)
+        }
         const study = studies.find(s => hash === studyHash(s) || hash.startsWith(studyHash(s) + '/')) || studies[0]
         const selected = study.prompts.find(p => hash === promptHash(study, p))
-        search.value = ''
         showStudy(study, selected)
         if (selected) content.querySelector('.selected').scrollIntoView()
         else if (hash === '#sources' || hash === '#content') $(hash).scrollIntoView()
@@ -484,7 +636,7 @@
       }
       document.addEventListener('click', e => {
         const a = e.target.closest('a')
-        if (a && a.hash && a.hash === location.hash && studies.some(s => a.hash === studyHash(s))) navigate()
+        if (a && a.hash && a.hash === location.hash && (a.hash.startsWith('#coverage') || studies.some(s => a.hash === studyHash(s)))) navigate()
       })
       window.addEventListener('hashchange', () => navigate())
       search.oninput = showResults
