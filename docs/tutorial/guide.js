@@ -1,5 +1,6 @@
 import { groups, chapters, copy, quizzes } from './lessons.js'
 import { frames } from './frames.js'
+import { criticEntry, criticLesson } from './critic.js'
 
 const $ = (s) => document.querySelector(s)
 const app = $('#app'),
@@ -121,7 +122,7 @@ function intro() {
     '<div class="landing"><section class="intro"><div><div class="eyebrow">' +
     t('Interactive tutorials', '交互教程') +
     ' <i></i> ' +
-    t('3 cases', '3 个案例') +
+    t('3 walkthroughs', '3 组图解') +
     ' <i></i> ' +
     total +
     t(' steps', ' 步') +
@@ -143,7 +144,9 @@ function intro() {
           : t('Start tutorial', '开始学习')) + svg('arrow', 19),
     ) +
     (n ? '<small>' + n + ' / ' + total + ' ' + t('steps viewed', '步已看') + '</small>' : '') +
-    '</div></section><div class="grid">' +
+    '</div></section>' +
+    criticEntry(t) +
+    '<div class="grid">' +
     cards +
     '</div>' +
     '<section class="more"><h2>' +
@@ -509,6 +512,13 @@ function render(focus = false) {
   $('#language').textContent = t('中文', 'English')
   $('#home').textContent = t('Tutorials', '教程')
   $('#gallery').textContent = t('Question gallery', '公开题库')
+  if (id === 'critic') {
+    document.title = 'Critic Agent · ' + t('Test the rubric', '检验评分标准') + ' | TrialDesignBench Studio'
+    criticLesson(app, t, i)
+    if (focus) app.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+    return
+  }
   document.title =
     (current
       ? chapter(id) + ' · ' + (check ? t('Quick check', '小测验') : title(id, i))

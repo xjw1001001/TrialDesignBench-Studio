@@ -26,6 +26,11 @@ async function walk(browser, lang, width, { frames, groups, copy, quizzes }) {
     'tutorial/index.html',
     'tutorial/guide.css',
     'tutorial/guide.js',
+    'tutorial/critic.js',
+    'tutorial/critic.css',
+    'tutorial/images/critic-check.jpg',
+    'tutorial/images/critic-test.jpg',
+    'tutorial/images/critic-history.jpg',
     'tutorial/lessons.js',
     'tutorial/frames.js',
     ...steps.map((s) => 'tutorial/images/' + s.image),
@@ -69,9 +74,66 @@ async function walk(browser, lang, width, { frames, groups, copy, quizzes }) {
   try {
     await page.goto(base)
     await page.locator('.study h2').waitFor()
+    await layout('gallery')
+    assert.equal(await page.locator('a[href="./tutorial/#critic/1"]').count(), 1)
     await page.locator('a[href="./tutorial/"]').click()
     await page.locator('.landing').waitFor()
     assert.equal(page.url(), tutorial)
+    await page.goto(tutorial + '?lang=' + lang)
+    await page.locator('.cl-entry').click()
+    const expected = [
+      [
+        ['8/8', '8/8'],
+        ['10/10', '8/10'],
+      ],
+      [
+        ['6/8', '8/8'],
+        ['6/6', '6/6'],
+      ],
+      [
+        ['17/17', '17/17'],
+        ['20/20', '17/20'],
+      ],
+    ]
+    for (const [i, [before, after]] of expected.entries()) {
+      await page.locator('.cl-tabs a[href="#critic/' + (i + 1) + '"]').click()
+      await page.locator('.cl-tabs a[aria-current][href="#critic/' + (i + 1) + '"]').waitFor()
+      assert.equal(await page.locator('.cl-table').count(), 0)
+      await page.locator('[data-vote="0"]').click()
+      const scores = page.locator('.cl-table strong')
+      assert.deepEqual(await scores.allTextContents(), before)
+      await layout('original rubric ' + i)
+      if (process.env.QA_SHOTS && i === 0)
+        await page.screenshot({
+          path: path.join(process.env.QA_SHOTS, 'critic-guide-' + width + '.png'),
+        })
+      await page.locator('[data-mode="1"]').click()
+      assert.deepEqual(await scores.allTextContents(), after)
+      await page.locator('#language').click()
+      assert.deepEqual(await scores.allTextContents(), after)
+      await page.locator('#language').click()
+      await layout('revised rubric ' + i)
+      await page.locator('[data-reset]').click()
+      assert.equal(await scores.count(), 0)
+    }
+    await page.locator('[data-cl="how"]').click()
+    for (const details of await page.locator('.cl-how details').all()) {
+      if (!(await details.evaluate((d) => d.open))) await details.locator('summary').click()
+      const shot = details.locator('img')
+      await shot.scrollIntoViewIfNeeded()
+      await shot.evaluate((img) => img.decode())
+      await layout('critic screenshots')
+    }
+    await page.goto(tutorial + '?lang=' + lang + '#critic/2')
+    await page.reload()
+    await page.locator('.cl-meta a[href="../#rationale-302/P-001"]').waitFor()
+    await page.locator('#home').click()
+    await page.locator('.landing').waitFor()
+    assert.equal(await page.locator('.start a').getAttribute('href'), '#author/1')
+    if (process.env.QA_SHOTS)
+      await page.screenshot({
+        path: path.join(process.env.QA_SHOTS, 'critic-home-' + width + '.png'),
+      })
     await page.goto(tutorial + '?lang=' + lang + '#review/3')
     await page.reload()
     await go('review', 3)
@@ -155,7 +217,11 @@ async function walk(browser, lang, width, { frames, groups, copy, quizzes }) {
     assert.match(await page.locator('.start small').textContent(), /46\s*\/\s*46/)
     assert.equal(await page.locator('#gallery').getAttribute('href'), '../')
     assert.deepEqual(errors, [])
-    console.log(lang, width, 'verified all 46 steps and seven checkpoints offline')
+    console.log(
+      lang,
+      width,
+      'verified three Critic comparisons, 46 steps and seven checkpoints offline',
+    )
   } finally {
     await page.close()
   }
