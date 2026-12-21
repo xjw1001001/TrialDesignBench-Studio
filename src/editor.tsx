@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, type ComponentProps } from 'react'
+import { SourceLinks, SubmissionDetails } from './Progress'
 import {
   ArrowLeft,
   ArrowRight,
@@ -35,10 +36,14 @@ import { suggestRule, validateDecision } from './domain'
 import { Questions } from './questions'
 import { DraftWithAI } from './authorAI'
 import { QuickDraft } from './quickDraft'
+import { topicCategory, type MapTopic } from './studyCoverage'
 import { AutoText } from './AutoText'
 import { FoldText } from './FoldSection'
 import { firstReadable, mergeQuotes, resultSnippet, headings } from './authoring'
 import { PdfReader } from './pdfReader'
+import { onProtocol } from './guided/protocol'
+import { readSourceLink } from './sourceLink'
+import { matchRange } from './search'
 import { HistoryPanel, ReviewPanel } from './review'
 import type { Content, Decision, Evidence, Trial, Section } from './types'
 type ReaderProps = {
@@ -46,6 +51,7 @@ type ReaderProps = {
   d?: Decision
   link?: (e: Evidence[]) => void
   attach?: (e: Evidence[]) => void
+  evidenceOnly?: boolean
   focus?: Evidence
   draftFrom?: (c: Content, e: Evidence) => void
 }
@@ -58,10 +64,11 @@ function PageView({
 }: ComponentProps<typeof PdfReader> & { original: boolean }) {
   return original ? <PdfReader {...props} /> : <>{props.children}</>
 }
-function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
+export function Sources({ t, d, link, focus, draftFrom, attach, evidenceOnly }: ReaderProps) {
   const { create, project, user } = useApp()
   const [pages, setPages] = useState<Section[]>([]),
-    [pageMode, flip] = useState(!!focus?.sectionId.startsWith('page-')),
+    [pagesLoaded, loaded] = useState(false),
+    [pageMode, flip] = useState(!!t.sourceUrl && !!focus?.sectionId.startsWith('page-')),
     [current, pick] = useState(focus?.sectionId || firstReadable(t.sections).id)
   const [pdfSelection, selectPdf] = useState<Evidence[]>([])
   const [chapter, setChapter] = useState<Evidence>()
@@ -71,7 +78,7 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
     [template, preview] = useState<Content | null>(null)
   const viewer = useRef<HTMLDivElement>(null)
   const [fixed, setFixed] = useState(false)
-  const originalPdf = !t.sourceUrl && /\.pdf$/i.test(t.sourceName)
+  const originalPdf = !t.sourceUrl && !t.sections[0]?.id.startsWith('protocol:') && /\.pdf$/i.test(t.sourceName)
   const pdfLink =
     t.sourceUrl ||
     (t.publicPdfUrl?.startsWith('https://cdn.clinicaltrials.gov/') ? t.publicPdfUrl : '')
@@ -92,7 +99,12 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
               })),
             )
         })
-        .catch(() => bad('Unable to read the local PDF text. Open the original document.'))
+        .catch(() => {
+          if (alive) bad('Unable to read the local PDF text. Open the original document.')
+        })
+        .finally(() => {
+          if (alive) loaded(true)
+        })
     return () => {
       alive = false
     }
@@ -101,7 +113,7 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
     if (focus) {
       selectPdf([])
       setChapter(undefined)
-      flip(focus.sectionId.startsWith('page-'))
+      flip(!!t.sourceUrl && focus.sectionId.startsWith('page-'))
       pick(focus.sectionId)
       search('')
       select('')
@@ -115,8 +127,11 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
           .includes(clean(query).toLowerCase()),
       )
     : sections
-  const section = items.find((s) => s.id === current) || items[0],
-    index = items.indexOf(section)
+  // A broken citation must not silently open the first unrelated passage.
+  const cited = !query.trim() && focus?.sectionId === current
+  const section = items.find((s) => s.id === current) || (cited ? undefined : items[0]),
+    index = section ? items.indexOf(section) : -1
+  const missing = cited && !section && (!pageMode || pagesLoaded)
   const raw = pageMode || !t.sourceUrl
   const chapters = useMemo(
     () => (raw && sections.length > 1 ? headings(sections) : []),
@@ -173,16 +188,17 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
     setChapter(undefined)
     pick(id)
   }
-  const chosen = () => selected[0] || { sectionId: section.id, quote: section.text.trim() }
+  const chosen = (s: Section) => selected[0] || { sectionId: s.id, quote: s.text.trim() }
   const evidence = section ? d?.evidence.find((e) => e.sectionId === section.id) : null
   const suggest = section && suggestRule(t.id, section.id)
   function add() {
-    const batch = selected.length ? selected : [chosen()]
+    if (!section) return
+    const batch = selected.length ? selected : [chosen(section)]
     if (link) link(batch)
     else if (attach) attach(batch)
     else if (!d)
       create({
-        ...newDecision(t, project, user, section.id, chosen().quote),
+        ...newDecision(t, project, user, section.id, chosen(section).quote),
         evidence: batch,
         title: raw ? '' : section.title,
       })
@@ -191,18 +207,22 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
     window.getSelection()?.removeAllRanges()
   }
   function accept() {
-    if (!template) return
+    if (!template || !section) return
     if (!d) {
-      const ev = [chosen()]
+      const ev = [chosen(section)]
       if (t.id === 'bgb' && ['teae', 'followup'].includes(section.id)) {
         const other = t.sections.find((s) => s.id === (section.id === 'teae' ? 'followup' : 'teae'))
         if (other) ev.push({ sectionId: other.id, quote: other.text })
       }
       create({ ...newDecision(t, project, user), ...template, evidence: ev })
-    } else draftFrom?.(template, chosen())
+    } else draftFrom?.(template, chosen(section))
     preview(null)
   }
-  const page = section && originalNum(t.id, section)
+  const page = section
+    ? originalNum(t.id, section)
+    : pageMode && /^page-[1-9]\d*$/.test(current)
+      ? Number(current.slice(5))
+      : undefined
   return (
     <section className="panel sources">
       <div className="between reader-heading">
@@ -288,7 +308,7 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
             </select>
           )}
         </div>
-        {items.length > 0 && (
+        {section && (
           <div className="source-pages">
             <select
               aria-label="Source section"
@@ -323,8 +343,26 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
         )}
       </div>
       <ErrorBox error={warning} />
+      {cited && section && focus?.quote && !matchRange(section.text, focus.quote) && (
+        <ErrorBox error="The saved excerpt could not be matched on this page. Check the original source." />
+      )}
       {!section ? (
-        <Empty title={query ? 'No matching sections' : 'Loading source…'} />
+        missing ? (
+          <Empty title="Cited section unavailable">
+            <p className="hint">Check the original document for this passage.</p>
+            <button
+              className="btn"
+              onClick={() => {
+                flip(false)
+                setSection(firstReadable(t.sections).id)
+              }}
+            >
+              {t.sourceUrl ? 'Browse study notes' : 'Browse available sections'}
+            </button>
+          </Empty>
+        ) : (
+          <Empty title={query ? 'No matching sections' : 'Loading source…'} />
+        )
       ) : (
         <>
           {query.trim() && (
@@ -356,7 +394,14 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
                   </button>
                 )}
               </div>
-              {!raw && <h3>{section.title}</h3>}
+              {!raw && (
+                <>
+                  <h3>{section.title}</h3>
+                  <p className="hint">
+                    Study notes summarize the source. Verify wording in the original PDF.
+                  </p>
+                </>
+              )}
               <div
                 ref={viewer}
                 className={raw ? (fixed ? 'extracted fixed-spacing' : 'extracted') : 'passage'}
@@ -445,7 +490,7 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
                             : 'Link section'}
                   </button>
                 )}
-                {suggest && (!d || draftFrom) && (
+                {!evidenceOnly && suggest && (!d || draftFrom) && (
                   <button className="btn soft" onClick={() => preview(suggest)}>
                     <FileStack />
                     Use template
@@ -454,8 +499,8 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
                 {!attach && (!d || draftFrom) && selected.length < 2 && (
                   <DraftWithAI
                     key={section.id}
-                    section={sections.find((s) => s.id === chosen().sectionId) || section}
-                    passage={chosen().quote}
+                    section={sections.find((s) => s.id === chosen(section).sectionId) || section}
+                    passage={chosen(section).quote}
                     d={d}
                     create={(c) => create({ ...newDecision(t, project, user), ...c })}
                     replace={draftFrom}
@@ -501,21 +546,38 @@ function Sources({ t, d, link, focus, draftFrom, attach }: ReaderProps) {
     </section>
   )
 }
-export function Reader({ t }: { t: Trial }) {
-  const { ds, create, user, project } = useApp(),
-    items = ds.filter((d) => d.trialId === t.id)
+export function Reader({ t: source, topic }: { t: Trial; topic?: MapTopic }) {
+  const { data, ds, create, user, project } = useApp(),
+    items = ds.filter((d) => d.trialId === source.id)
+  const [citation] = useState(() =>
+    readSourceLink(location.hash, source.id, project.id, data.calibrations),
+  )
+  const t = source.workflowProtocol && citation ? onProtocol(source, [citation.focus]) : source
   const [evidence, setEvidence] = useState<Evidence[]>([])
-  const [focus, locate] = useState<Evidence>()
-  const [reading, expand] = useState(false)
+  const [focus, locate] = useState<Evidence | undefined>(citation?.focus)
+  const [reading, expand] = useState(!!citation)
   const add = (es: Evidence[]) => {
     setEvidence((prev) => mergeQuotes(prev, es))
   }
-  const manual = () => create({ ...newDecision(t, project, user), evidence })
+  const manual = () =>
+    create({
+      ...newDecision(t, project, user),
+      ...(topic ? { category: topicCategory(topic) } : {}),
+      evidence,
+    })
   return (
     <>
       <div className="editor-top">
         <div className="editor-title">
-          <button className="icon" title="Trial library" onClick={() => nav('trials')}>
+          <button
+            className="icon"
+            title={
+              topic ? 'Coverage map' : citation?.reportId ? 'Back to feedback' : 'Trial library'
+            }
+            onClick={() =>
+              nav(topic ? 'map' : citation?.reportId ? 'feedback/' + citation.reportId : 'trials')
+            }
+          >
             <ArrowLeft />
           </button>
           <div>
@@ -523,18 +585,29 @@ export function Reader({ t }: { t: Trial }) {
             <small>{t.title}</small>
           </div>
         </div>
-        <button className="btn" aria-expanded={!reading} onClick={() => expand(!reading)}>
-          {reading ? <PanelRightOpen /> : <PanelRightClose />}
-          {reading
-            ? 'Show questions' + (evidence.length ? ' · ' + evidence.length : '')
-            : 'Focus on source'}
-        </button>
+        <div className="actions">
+          <a className="btn" href={'#workflow?trial='+encodeURIComponent(t.id)}>Guided workflows</a>
+          <a className="btn soft" href={'#agent/' + t.id + (topic ? '/' + topic.id : '')}>
+            <BookOpen /> Work with Agent
+          </a>
+          <button className="btn" aria-expanded={!reading} onClick={() => expand(!reading)}>
+            {reading ? <PanelRightOpen /> : <PanelRightClose />}
+            {reading
+              ? 'Show questions' + (evidence.length ? ' · ' + evidence.length : '')
+              : 'Focus on source'}
+          </button>
+        </div>
       </div>
+      {citation?.missingQuote && (
+        <ErrorBox error="The saved citation was not found in this project. Only its section can be shown." />
+      )}
+      <SourceLinks trial={t} />
       <div className={'reader-layout compose-layout' + (reading ? ' reading-wide' : '')}>
         <Sources t={t} attach={add} focus={focus} />
         <aside className="compose-side" hidden={reading}>
           <QuickDraft
             trial={t}
+            topic={topic}
             evidence={evidence}
             add={add}
             remove={(i) => setEvidence((old) => old.filter((_, index) => index !== i))}
@@ -572,7 +645,10 @@ export function Reader({ t }: { t: Trial }) {
   )
 }
 export function Editor({ t, d, tab }: { t: Trial; d: Decision; tab: string }) {
-  const { patch, user, data, toast } = useApp()
+  const { patch, user, data, toast, project } = useApp()
+  const hasPlan = project.agentSessions?.some(
+    (s) => s.trialId === t.id && s.candidates.some((c) => c.decisionId === d.id),
+  )
   const editable = d.status === 'draft'
   const [focus, pin] = useState<Evidence | undefined>(d.evidence[0]),
     [action, ask] = useState(''),
@@ -675,6 +751,12 @@ export function Editor({ t, d, tab }: { t: Trial; d: Decision; tab: string }) {
                 {t.name}
               </button>{' '}
               · Revision {d.revision} · {d.author}
+              {hasPlan && (
+                <>
+                  {' · '}
+                  <a className="link" href={'#agent/' + t.id + '/plan'}>Back to agent plan</a>
+                </>
+              )}
             </small>
           </div>
         </div>
@@ -711,6 +793,7 @@ export function Editor({ t, d, tab }: { t: Trial; d: Decision; tab: string }) {
           </a>
         ))}
       </div>
+      {d.intake && <SubmissionDetails decision={d} />}
       {errors.length > 0 && (
         <div className="warning validation" role="alert">
           <div className="between">

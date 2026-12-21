@@ -1,0 +1,64 @@
+.public-summary,
+.source-docs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 20px;
+  align-items: center;
+}
+.public-summary,
+.open-public {
+  margin: -7px 0 18px;
+}
+.source-docs {
+  margin: 8px 0 15px;
+}
+.imported-progress {
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.imported-progress > summary {
+  color: var(--green);
+  font-weight: 560;
+}
+.imported-progress > p,
+.submission-question {
+  margin-top: 10px;
+}
+.submission-version {
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.submission-version small {
+  display: block;
+  color: var(--secondary);
+  margin-top: 3px;
+}
+.external-note,
+.progress-preview {
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: #f1f7f6;
+  margin: 7px 0;
+}
+.external-note p {
+  white-space: pre-wrap;
+}
+.catalog-docs .btn {
+  margin: 5px 5px 0 0;
+}
+.public-summary .link,
+.open-public,
+.source-docs .link,
+.submission-question .link {
+  white-space: normal;
+  text-align: left;
+}
+@media (max-width: 660px) {
+  .public-summary,
+  .open-public {
+    margin: 0 0 16px;
+  }
+}

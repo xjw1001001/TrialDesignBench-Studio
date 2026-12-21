@@ -1,0 +1,99 @@
+.protocol-pick,
+.protocol-choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.protocol-pick h3,
+.protocol-pick .link,
+.protocol-nav,
+.protocol-nav label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.protocol-pick small {
+  color: var(--secondary);
+}
+.protocol-pick input[type='file']::file-selector-button {
+  color: var(--green);
+  font-weight: 600;
+  margin-right: 8px;
+  cursor: pointer;
+}
+.protocol-nav {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.protocol-nav label input[type='number'] {
+  width: 76px;
+  margin: 0;
+}
+.protocol-pick .link {
+  width: fit-content;
+  text-align: left;
+  white-space: normal;
+}
+.protocol-search {
+  position: relative;
+}
+.protocol-search > svg {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  transform: translateY(-50%);
+  color: var(--secondary);
+  pointer-events: none;
+}
+.protocol-search input[type='search'] {
+  padding-left: 34px;
+  margin: 0;
+}
+.protocol-choice {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+}
+.protocol-choice.chosen {
+  background: #f2faf7;
+  border-color: #b6dacd;
+}
+.protocol-choice summary {
+  color: var(--secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.protocol-choice details[open] .protocol-preview,
+.protocol-choice details:not([open]) .protocol-collapse {
+  display: none;
+}
+.protocol-choice blockquote,
+.protocol-text {
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+}
+.protocol-choice blockquote {
+  padding-right: 6px;
+  margin: 8px 0 0;
+  max-height: 160px;
+}
+.protocol-text {
+  position: relative;
+  max-height: min(54dvh, 530px);
+  padding: clamp(12px, 3vw, 30px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  font-size: 14px;
+}
+.protocol-text mark {
+  background: #ffefbf;
+  color: inherit;
+}

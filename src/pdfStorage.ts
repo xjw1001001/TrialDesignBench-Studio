@@ -2,12 +2,18 @@
 // contributor explicitly asks for a persistent copy on this browser origin.
 type Attachment = { file: File; pagesHash: string; remember: boolean }
 const opened = new Map<string, Attachment>()
+// Only verified, bundled public sources are shared across mounts in this tab.
+const bundled = new Map<string, Promise<Attachment>>()
+const maxPdfBytes = 25 * 1024 * 1024
 const storageError = 'Original PDF is available in this tab only. Browser storage is unavailable.'
 
-async function fingerprint(pages: string[]) {
-  const data = new TextEncoder().encode(JSON.stringify(pages))
+async function sha256(data: BufferSource) {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', data))
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+function fingerprint(pages: string[]) {
+  return sha256(new TextEncoder().encode(JSON.stringify(pages)))
 }
 
 function browserCopy(id: string, action: 'read' | 'delete' | Attachment) {
@@ -39,10 +45,44 @@ export async function attachPdf(id: string, file: File, pages: string[], remembe
   }
 }
 
-export async function readPdf(id: string, pages: string[]) {
+async function loadBundledPdf(
+  digest: string,
+  pages: string[],
+  pagesHash: string,
+): Promise<Attachment> {
+  const response = await fetch('/tdb-docs/' + digest + '.pdf', {
+    mode: 'same-origin',
+    redirect: 'error',
+    signal: AbortSignal.timeout(30000),
+  })
+  if (!response.ok || Number(response.headers.get('Content-Length')) > maxPdfBytes)
+    throw Error('Local source unavailable.')
+  const bytes = await response.arrayBuffer()
+  if (bytes.byteLength > maxPdfBytes || (await sha256(bytes)) !== digest)
+    throw Error('Local source checksum mismatch.')
+  const file = new File([bytes], digest + '.pdf', { type: 'application/pdf' })
+  await verifyPdf(file, pages)
+  return { file, pagesHash, remember: false }
+}
+
+export async function readPdf(id: string, pages: string[], localPdfSha256?: string) {
   const record = opened.get(id) ?? (await browserCopy(id, 'read').catch(() => undefined))
-  if (!record || record.pagesHash !== (await fingerprint(pages))) return undefined
-  return record
+  if (record && record.pagesHash === (await fingerprint(pages))) return record
+  if (typeof localPdfSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(localPdfSha256)) return undefined
+  // Cache the in-flight verification too, e.g. when the reader remounts during a search.
+  const pagesHash = await fingerprint(pages)
+  const key = localPdfSha256 + ':' + pagesHash
+  let loading = bundled.get(key)
+  if (!loading) {
+    loading = loadBundledPdf(localPdfSha256, pages, pagesHash)
+    bundled.set(key, loading)
+  }
+  try {
+    return await loading
+  } catch {
+    if (bundled.get(key) === loading) bundled.delete(key)
+    return undefined
+  }
 }
 
 export async function forgetPdf(id: string) {
@@ -52,8 +92,10 @@ export async function forgetPdf(id: string) {
 }
 
 export async function verifyPdf(file: File, pages: string[]) {
-  if (file.size > 25 * 1024 * 1024) throw Error('Choose a PDF no larger than 25 MB.')
+  if (file.size > maxPdfBytes) throw Error('Choose a PDF no larger than 25 MB.')
   const r = await fetch('/api/extract', {
+    mode: 'same-origin',
+    redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/pdf' },
     body: file,

@@ -1,0 +1,221 @@
+// Run tests/serve_guided_fixture.py first. Never write to a non-fixture workspace.
+const { chromium } = require('playwright')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const base = 'http://127.0.0.1:' + (process.env.STUDIO_TEST_PORT || '8789')
+async function test() {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || 'chrome' })
+  const p = await browser.newPage({ viewport: { width: 1440, height: 960 } })
+  p.setDefaultTimeout(6500)
+  const errors = []
+  const calls = []
+  const panels = []
+  p.on('pageerror', (e) => errors.push(e.message))
+  p.on('response', async (r) => {
+    if (r.url().endsWith('/ai/run')) calls.push(r.status())
+    if (r.url().endsWith('/ai/panel-run')) panels.push(r.status())
+    if (!r.ok() && r.url().includes('/api/')) errors.push([r.status(), r.url(), await r.text()])
+  })
+  await p.route('**/*', (route) =>
+    route
+      .request()
+      .url()
+      .startsWith(base + '/')
+      ? route.continue()
+      : route.abort(),
+  )
+  const id = (x) => p.getByTestId(x)
+  const btn = (name) => p.getByRole('button', { name, exact: true })
+  const next = () => id('wf-next').click()
+  const step = (n) => p.locator('[data-testid="wf-run"][data-step="' + n + '"]').waitFor()
+  const save = async () => {
+    await p.locator('.sync.saved').waitFor({ state: 'attached' })
+    assert.deepEqual(errors, [])
+  }
+  const reload = async (n) => {
+    await save()
+    await p.reload()
+    await step(n)
+  }
+  const shot = async (name) => {
+    for (const width of [390, 1440]) {
+      await p.setViewportSize({ width, height: 960 })
+      const overflow = await p.evaluate(async () => {
+        await document.fonts.ready
+        return document.documentElement.scrollWidth - window.innerWidth
+      })
+      assert.ok(overflow <= 1, name + ' overflow at ' + width + ' by ' + overflow)
+      if (process.env.QA_SHOTS) {
+        fs.mkdirSync(process.env.QA_SHOTS, { recursive: true })
+        await p.screenshot({
+          path: process.env.QA_SHOTS + '/' + name + width + '.png',
+          fullPage: true,
+        })
+      }
+    }
+  }
+  async function model(name) {
+    const before = calls.length
+    await btn(name).click()
+    await btn('Send 1 request').waitFor()
+    assert.equal(calls.length, before)
+    await btn('Send 1 request').click()
+    await p.locator('dialog[open]').waitFor({ state: 'detached' })
+    assert.equal(calls.length, before + 1)
+  }
+  async function profile(name) {
+    await p.getByRole('dialog').getByRole('textbox').fill(name)
+    await btn('Save profile').click()
+  }
+  async function reviewPanel(roles) {
+    const before = panels.length
+    await id('panel-preview').click()
+    for (const role of roles) {
+      assert.ok(await id('panel-send').isDisabled())
+      await id('panel-allow-' + role).check()
+    }
+    assert.equal(panels.length, before)
+    await id('panel-send').click()
+    await id('panel-results').waitFor()
+    assert.match(await id('panel-results').innerText(), new RegExp(roles.length + ' reviews'))
+    assert.equal(panels.length, before + 1)
+  }
+  async function approve(name, repeat = false) {
+    await step(3)
+    assert.ok(await id('check-source').isDisabled())
+    await next()
+    await profile(name)
+    if (repeat) await reviewPanel(['AF', 'BE', 'CD'])
+    for (const key of ['source', 'coverage', 'fair']) await id('check-' + key).check()
+    await id('wf-approve').check()
+    await next()
+    await step(4)
+    await reload(4)
+  }
+  async function download(count) {
+    await id('contribute-confirm').check()
+    const [dl] = await Promise.all([p.waitForEvent('download'), id('contribute-download').click()])
+    const raw = fs.readFileSync(await dl.path(), 'utf8')
+    assert.equal(JSON.parse(raw).prompts.length, count)
+    assert.ok(!/referenceAnswer|aiSource|suggestion|reviewer|guidedId|secret feedback/.test(raw))
+    await id('contribute-finish').click()
+    await reload(5)
+    assert.match(await id('wf-receipt').innerText(), /HF submission pending/)
+  }
+  const snapshot = async () => (await (await p.request.get(base + '/api/state')).json()).data
+  try {
+    const data = await snapshot()
+    assert.ok(
+      data.practice && data.trials[0].doi === '10.1000/fictional' && !data.projects[0].guided,
+      'Use a fresh guided fixture',
+    )
+    await p.goto(base + '/#workflow')
+    await shot('hub')
+    await id('start-propose').first().click()
+    await step(0)
+    await btn('Extract a protocol rule').click()
+    await id('wf-intent').fill('Which synthetic analysis groups are used for efficacy and safety?')
+    await next()
+    await id('protocol-pin').click()
+    await model('Find evidence with AI')
+    await btn('Use this verified quote').first().click()
+    await model('Suggest cases')
+    await btn('Suggested · Use both analysis groups').click()
+    await id('wf-verified').check()
+    await btn('Save & pause').click()
+    await reload(1)
+    await btn('Resume step 2').click()
+    assert.ok(await id('wf-verified').isChecked())
+    await shot('evidence')
+    await next()
+    await model('Preview draft request')
+    await btn('Apply draft and rubric').click()
+    await id('wf-ready').check()
+    await next()
+    await reload(3)
+    await next()
+    await profile('Peer One')
+    await id('check-source').check()
+    await id('wf-note').fill('secret feedback - make the question more specific')
+    await btn('Request changes').click()
+    await reload(2)
+    await btn('Switch to author').click()
+    await profile('Local author')
+    await id('wf-prompt').fill(
+      'For this fictional study, state which groups are used for efficacy and safety. Cite the protocol.',
+    )
+    await id('wf-ready').check()
+    await next()
+    await approve('Peer One')
+    await id('contribute-user').fill('Synthetic contributor')
+    await btn('Save & pause').click()
+    await reload(4)
+    await btn('Resume step 5').click()
+    assert.equal(await id('contribute-user').inputValue(), 'Synthetic contributor')
+    assert.ok(!(await id('contribute-confirm').isChecked()))
+    await shot('contribute')
+    await download(1)
+    await btn('Reopen contribution').click()
+    await reload(4)
+    await p.goto(base + '/#workflow?mode=review')
+    await id('wf-question')
+      .filter({ hasText: 'A participant has an observation' })
+      .getByTestId('start-review')
+      .click()
+    await btn('Help me compare').click()
+    await next()
+    await id('protocol-add').first().click()
+    assert.match(await p.locator('.protocol-choice.chosen').innerText(), /26 through 30/)
+    await model('Preview AI critique')
+    await btn('Copy to my feedback').last().click()
+    assert.match(await id('wf-note').inputValue(), /explanation/)
+    await btn('Save feedback').click()
+    await reload(1)
+    await id('wf-verified').check()
+    await reviewPanel(['AF', 'B', 'C', 'D', 'E'])
+    await reload(1)
+    await id('panel-results').waitFor()
+    await shot('review')
+    await next()
+    await step(2)
+    await id('wf-criterion')
+      .last()
+      .fill('Explicitly explains why the day 30 boundary is inclusive.')
+    await id('wf-ready').check()
+    await next()
+    await reload(3)
+    await shot('peer')
+    await approve('Peer Two', true)
+    await download(2)
+    await p.goto(base + '/#feedback')
+    await p.getByText('Question feedback', { exact: false }).first().waitFor()
+    const latest = await snapshot()
+    assert.equal(latest.projects[0].guided[0].checkpoints.length, 6)
+    assert.equal(latest.decisions.find((d) => d.id === 'window').history.length, 2)
+    assert.equal(
+      latest.reviews.filter(
+        (r) => r.decisionId === 'window' && r.guidedId && r.action === 'comment',
+      ).length,
+      1,
+    )
+    assert.deepEqual(calls, [200, 200, 200, 200])
+    assert.deepEqual(panels, [200, 200])
+    assert.deepEqual(
+      latest.projects[0].guided[0].panels.map((r) => r.receipts.length),
+      [3, 5],
+    )
+    assert.deepEqual(errors, [])
+    console.log(
+      'PASS: proposal, review, paused reload, return, approval, feedback, 4 single and 5+3 panel mock requests, 2 private local exports.',
+    )
+  } catch (e) {
+    console.error(errors, (await p.locator('body').innerText()).slice(-1600))
+    throw e
+  } finally {
+    await browser.close()
+  }
+}
+test().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

@@ -8,6 +8,7 @@ import { useApp, Modal, saveText, download, uid, now, stamp, ErrorBox, ActionRow
 import { scoreInput, requestLocal, buildDocument, crosswalk, decisionScores } from './calibration'
 import type { Intake, Compiled, Scores, Judgments, Mapping, Report, Verdict } from './calibration'
 import type { Trial, Decision } from './types'
+import { onProtocol, verifiedProtocol } from './guided/protocol'
 
 const pct = (x: number) => (x * 100).toFixed(1) + '%'
 const verdictOptions = ['pass', 'fail', 'unclear', 'error'] as const
@@ -29,7 +30,10 @@ export function BuildButton({
     work(true)
     bad('')
     try {
-      const document = await buildDocument(trial)
+      const refs=ds.flatMap(d=>d.evidence)
+      if(refs.some(e=>e.sectionId.startsWith('protocol:'))&&!verifiedProtocol(trial,refs))
+        throw Error('Select questions supported by the same pinned protocol. Build other documents separately.')
+      const document = await buildDocument(onProtocol(trial,refs))
       const task = await requestLocal<Compiled>('compile', { document, intake })
       set({ task, links: crosswalk(ds, intake, task) })
     } catch (e) {

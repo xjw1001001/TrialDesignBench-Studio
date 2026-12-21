@@ -116,10 +116,13 @@ def _catalog(raw, token):
     return result
 
 
-def _stream(response, token, model, deadline):
+def _stream(response, token, deadline):
     deltas = []
+    created_model = None
     for event in _events(_chunks(response, MAX_STREAM_BYTES, deadline)):
         kind = event["type"]
+        if kind == "response.created":
+            created_model = (event.get("response") or {}).get("model")
         if kind in ("response.failed", "error"):
             raise _failure(response, token, event.get("response") or event)
         if kind == "response.incomplete":
@@ -133,7 +136,8 @@ def _stream(response, token, model, deadline):
         reply = event["response"]
         if reply.get("error"):
             raise _failure(response, token, reply)
-        actual = reply.get("model", model)
+        # A request alias cannot serve as evidence of which model actually ran.
+        actual = reply.get("model", created_model)
         if not _valid_model(actual, token) or reply.get("status", "completed") != "completed":
             raise ValueError
         # Prefer the completed snapshot. If only deltas were provided, parse them
@@ -173,7 +177,7 @@ def _request(token, payload, transport):
                         body = {}
                     raise _failure(response, token, body)
                 if streaming:
-                    return _stream(response, token, payload["model"], deadline)
+                    return _stream(response, token, deadline)
                 return _catalog(b"".join(_chunks(response, MAX_RESPONSE_BYTES, deadline)), token)
     except httpx.TimeoutException:
         raise ProviderError("The ChatGPT request timed out. Check usage before retrying.", 504) from None

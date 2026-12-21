@@ -4,25 +4,24 @@ import '@fontsource-variable/inter'
 import './style.css'
 import {
   LayoutDashboard,
+  Route,
   BookOpen,
   MessageSquareText,
-  GitFork,
   ClipboardCheck,
-  Download,
   Search,
   ChevronsUpDown,
   ChevronRight,
   CheckCheck,
   Loader2,
   CloudOff,
-  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Settings2,
   Check,
   Menu,
   CircleHelp,
   SlidersHorizontal,
-  ChartColumn,
   FlaskConical,
   RefreshCw,
 } from 'lucide-react'
@@ -43,26 +42,41 @@ import {
   type Dialog,
   type Shared,
 } from './core'
+import { listPath } from './ListViews'
 import { Overview, Library, DecisionList, Exports, TrialForm } from './overview'
 import { QuestionLibrary, questionPath } from './QuestionLibrary'
+import { CriticLibrary } from './CriticLibrary'
 import { AISettings } from './ai'
 import { EvaluationLab } from './EvaluationLab'
+import { HarborLab } from './HarborLab'
+import { SolverLab } from './SolverLab'
 import { Coverage } from './Coverage'
+import { StudyMap } from './StudyMap'
+import { AgentWorkspace } from './AgentWorkspace'
+import { mapTopics } from './studyCoverage'
 import { Feedback } from './FeedbackPanel'
 import { Editor, Reader } from './editor'
+import { Workflow } from './guided/Workflow'
+import { onProtocol } from './guided/protocol'
 import type { Snapshot, Project } from './types'
 const root = createRoot(document.getElementById('root')!)
-const links = [
+const workspaceLinks = [
   { id: 'home', name: 'Overview', icon: LayoutDashboard },
+  { id: 'workflow', name: 'Guided workflows', icon: Route },
   { id: 'questions', name: 'Questions', icon: MessageSquareText },
-  { id: 'trials', name: 'Trial library', icon: BookOpen },
-  { id: 'decisions', name: 'Decision library', icon: GitFork },
   { id: 'reviews', name: 'Review queue', icon: ClipboardCheck },
-  { id: 'exports', name: 'Exports', icon: Download },
   { id: 'lab', name: 'Evaluation lab', icon: FlaskConical },
   { id: 'feedback', name: 'Feedback loop', icon: RefreshCw },
-  { id: 'coverage', name: 'Coverage', icon: ChartColumn },
-  { id: 'ai', name: 'AI settings', icon: SlidersHorizontal },
+]
+const otherPages = [
+  { id: 'decisions', name: 'Decision library', parent: 'questions' },
+  { id: 'exports', name: 'Exports', parent: 'lab' },
+  { id: 'coverage', name: 'Coverage', parent: 'lab' },
+  { id: 'map', name: 'Coverage map', parent: 'home' },
+  { id: 'agent', name: 'Agent workspace', parent: 'questions' },
+  { id: 'critic', name: 'Critic Agent', parent: 'questions' },
+  { id: 'trials', name: 'Trial library' },
+  { id: 'ai', name: 'AI settings' },
 ]
 function Start() {
   const [state, set] = useState<Snapshot>(),
@@ -94,6 +108,21 @@ function Start() {
     )
   return <App initial={state} />
 }
+function isPublicRoute() {
+  return (
+    ['#public', '#public/map', '#public/critic'].includes(location.hash.split('?')[0]) ||
+    location.hash.startsWith('#public/agent/') ||
+    /^#public\/workflow(?:[/?]|$)/.test(location.hash)
+  )
+}
+function initialProject(projects: Project[]) {
+  const source = projects.find((p) => p.publicCatalog)
+  if (isPublicRoute() && source) {
+    localStorage.studioProject = source.id
+    return source.id
+  }
+  return localStorage.studioProject || ''
+}
 function App({ initial }: { initial: Snapshot }) {
   const [data, setData] = useState(initial.data),
     snap = useRef(initial),
@@ -102,7 +131,7 @@ function App({ initial }: { initial: Snapshot }) {
     dirty = useRef(false)
   const [status, save] = useState('saved'),
     [failure, setFailure] = useState('')
-  const [proj, pick] = useState(localStorage.studioProject || ''),
+  const [proj, pick] = useState(() => initialProject(initial.data.projects)),
     [user, set] = useState<string>(localStorage.studioUser || 'Local author')
   const [message, say] = useState(''),
     hide = useRef<number>(0)
@@ -114,23 +143,35 @@ function App({ initial }: { initial: Snapshot }) {
   const [route, go] = useState(location.hash.slice(1) || 'home'),
     [modal, open] = useState<Dialog>(null),
     [forTrial, select] = useState(''),
-    [collapsed, fold] = useState(false),
+    [collapsed, fold] = useState(() => localStorage.studioNavCollapsed === 'true'),
     [mobile, setMobile] = useState(false)
   function dialog(d: Dialog, t?: string) {
     open(d)
     select(t || '')
     setMobile(false)
   }
-  const [page, id, tab] = route.split('/')
+  const [path, query] = route.split('?', 2)
+  const [page, id, tab, subId] = path.replace(/^public\/(?=map$|critic$|agent\/|workflow(?:\/|$))/, '').split('/')
   const project = data.projects.find((p) => p.id === proj) ?? data.projects[0]
   const trials = data.trials.filter((t) => project.trialIds.includes(t.id))
+  const params = new URLSearchParams(query)
+  const trialId = trials.find((t) => t.id === params.get('trial'))?.id ?? ''
+  const workspacePath = (key: string) =>
+    key === 'agent' && page === 'agent'
+      ? path
+      : listPath(
+          key,
+          ['home', 'workflow', 'map', 'coverage', 'questions', 'reviews', 'decisions', 'critic'].includes(key)
+            ? trialId
+            : '',
+        )
   const ds = data.decisions
     .filter((d) => d.projectId === project.id)
     .sort((a, b) => b.updated.localeCompare(a.updated))
   const d = ds.find((d) => d.id === id),
     t = trials.find((t) => t.id === (page === 'decision' || page === 'questions' ? d?.trialId : id))
   const selectNav =
-    page === 'decision'
+    page === 'harbor' || page === 'solver' ? 'lab' : page === 'decision'
       ? tab === 'review'
         ? 'reviews'
         : tab === 'questions'
@@ -138,8 +179,12 @@ function App({ initial }: { initial: Snapshot }) {
           : 'decisions'
       : page === 'trial'
         ? 'trials'
-        : page
-  const qcount = ds.filter((d) => d.status === 'review').length
+        : page === 'public'
+          ? 'home'
+          : page
+  const qcount = ds.filter(
+    (d) => (!trialId || trialId === d.trialId) && d.status === 'review',
+  ).length
   const editing = page === 'decision' || page === 'trial'
   const changeProject = (p: string) => {
     localStorage.studioProject = p
@@ -153,6 +198,7 @@ function App({ initial }: { initial: Snapshot }) {
   }
   useEffect(() => {
     function pop() {
+      if (isPublicRoute()) pick(initialProject(snap.current.data.projects))
       go(location.hash.slice(1) || 'home')
       open(null)
       setMobile(false)
@@ -248,14 +294,16 @@ function App({ initial }: { initial: Snapshot }) {
     setUser,
     toast,
   }
-  const title = links.find((l) => l.id === selectNav)?.name || 'Overview'
+  const subpage = otherPages.find((l) => l.id === selectNav)
+  const section = workspaceLinks.find((l) => l.id === (subpage?.parent ?? selectNav))
+  const title = subpage?.name ?? section?.name ?? 'Overview'
   return (
     <Ctx.Provider value={ctx}>
       <div className={'app ' + (collapsed ? 'fold ' : '') + (mobile ? 'mobile-open' : '')}>
         {mobile && (
           <button className="shade" aria-label="Close sidebar" onClick={() => setMobile(false)} />
         )}
-        <aside className="sidebar">
+        <aside className="sidebar" id="studio-navigation">
           <a className="brand" href="#home">
             <img src="/studio.svg" />
             <div>
@@ -272,30 +320,57 @@ function App({ initial }: { initial: Snapshot }) {
             <ChevronsUpDown />
           </button>
           <div className="side-label">Workspace</div>
-          <nav>
-            {links.map((l) => (
-              <a href={'#' + l.id} key={l.id} className={l.id === selectNav ? 'active' : ''}>
+          <nav aria-label="Workspace">
+            {workspaceLinks.map((l) => (
+              <a
+                href={'#' + workspacePath(l.id)}
+                key={l.id}
+                className={l.id === section?.id ? 'active' : ''}
+                aria-current={l.id === section?.id ? (subpage ? 'location' : 'page') : undefined}
+                onClick={() => setMobile(false)}
+              >
                 <l.icon />
                 {l.name}
                 {l.id === 'reviews' && qcount > 0 && <em>{qcount}</em>}
               </a>
             ))}
           </nav>
-          <div className="side-label side-line">
-            Trials
+          <div className="trial-nav">
+            <a
+              href="#trials"
+              aria-current={selectNav === 'trials' ? 'location' : undefined}
+              onClick={() => setMobile(false)}
+            >
+              <BookOpen />
+              Trial library
+            </a>
             <button aria-label="Add trial" title="Add trial" onClick={() => dialog('trial')}>
               <Plus />
             </button>
           </div>
-          <nav className="side-trials">
+          <nav className="side-trials" aria-label="Trials">
             {trials.map((v, i) => (
-              <a key={v.id} href={'#trial/' + v.id} className={v.id === t?.id ? 'selected' : ''}>
+              <a
+                key={v.id}
+                href={'#trial/' + v.id}
+                className={v.id === t?.id ? 'selected' : ''}
+                onClick={() => setMobile(false)}
+              >
                 <i className={'trial-dot dot' + (i % 4)} />
                 <span>{v.name}</span>
               </a>
             ))}
           </nav>
           <div className="sideend">
+            <a
+              href="#ai"
+              className="guide-link"
+              aria-current={selectNav === 'ai' ? 'page' : undefined}
+              onClick={() => setMobile(false)}
+            >
+              <SlidersHorizontal />
+              AI settings
+            </a>
             <button className="guide-link" onClick={() => dialog('guide')}>
               <CircleHelp />
               Quick guide
@@ -314,15 +389,22 @@ function App({ initial }: { initial: Snapshot }) {
           <header className="bar">
             <button
               className="icon desk-toggle"
-              title="Toggle sidebar"
-              aria-label="Toggle sidebar"
-              onClick={() => fold(!collapsed)}
+              title={collapsed ? 'Show navigation' : 'Hide navigation'}
+              aria-label={collapsed ? 'Show navigation' : 'Hide navigation'}
+              aria-controls="studio-navigation"
+              aria-expanded={!collapsed}
+              onClick={() => {
+                localStorage.studioNavCollapsed = String(!collapsed)
+                fold(!collapsed)
+              }}
             >
-              <PanelLeft />
+              {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
             </button>
             <button
               className="icon mobile-toggle"
               aria-label="Menu"
+              aria-controls="studio-navigation"
+              aria-expanded={mobile}
               onClick={() => setMobile(!mobile)}
             >
               <Menu />
@@ -330,7 +412,15 @@ function App({ initial }: { initial: Snapshot }) {
             <div className="crumb">
               <button onClick={() => dialog('projects')}>{project.name}</button>
               <ChevronRight />
-              <a href={'#' + selectNav}>{title}</a>
+              {subpage && section && (
+                <>
+                  <a className="crumb-parent" href={'#' + workspacePath(section.id)}>
+                    {section.name}
+                  </a>
+                  <ChevronRight />
+                </>
+              )}
+              <a href={'#' + workspacePath(selectNav)}>{title}</a>
               {t && (
                 <>
                   <ChevronRight />
@@ -375,12 +465,14 @@ function App({ initial }: { initial: Snapshot }) {
               </button>
             </div>
           )}
-          <main className={editing ? 'editor-main' : 'content'} key={route + project.id}>
+          <main className={editing ? 'editor-main' : 'content'} key={path + project.id}>
             {data.practice === true && (
               <div className="loop-banner">
                 <span>
-                  <b>Practice workspace</b> · The sample answers and ratings are fictional. Edits
-                  disappear when this server stops.
+                  <b>Practice workspace</b> ·{' '}
+                  {page === 'harbor' || !!project.harborPairs?.length
+                    ? 'Harbor uses local containers and external replies. Keep evaluation files private.'
+                    : 'The sample answers and ratings are fictional. Edits disappear when this server stops.'}
                 </span>
                 <a className="link" href="#feedback">
                   View feedback
@@ -388,27 +480,43 @@ function App({ initial }: { initial: Snapshot }) {
               </div>
             )}
             {page === 'trials' ? (
-              <Library />
+              <Library catalogOpen={id === 'catalog'} />
+            ) : page === 'workflow' ? (
+              <Workflow id={id} trialId={trialId} mode={params.get('mode')||undefined} />
             ) : page === 'questions' ? (
-              <QuestionLibrary decision={d} />
+              <QuestionLibrary decision={d} statusFilter={params.get('status')} trialId={trialId} />
+            ) : page === 'critic' ? (
+              <CriticLibrary trialId={trialId} initialQuery={params.get('q') ?? ''} />
             ) : page === 'decisions' || page === 'reviews' ? (
-              <DecisionList review={page === 'reviews'} />
+              <DecisionList trialId={trialId} review={page === 'reviews'} />
             ) : page === 'ai' ? (
               <AISettings />
             ) : page === 'exports' ? (
               <Exports />
             ) : page === 'feedback' ? (
-              <Feedback reportId={id} />
+              <Feedback reportId={id} questionId={params.get('question')} />
+            ) : page === 'harbor' ? (
+              <HarborLab key={project.id + '/' + route} id={id} />
+            ) : page === 'solver' ? (
+              <SolverLab key={project.id + '/' + route} pairId={id} attemptId={tab} />
             ) : page === 'lab' ? (
               <EvaluationLab />
             ) : page === 'coverage' ? (
-              <Coverage />
+              <Coverage trialId={trialId} />
+            ) : page === 'map' ? (
+              <StudyMap trialId={trialId} focus />
+            ) : page === 'agent' && t ? (
+              <AgentWorkspace key={project.id + '/' + t.id} t={t} step={tab} />
             ) : page === 'decision' && d && t ? (
-              <Editor key={d.id} d={d} t={t} tab={tab || 'rule'} />
+              <Editor key={d.id} d={d} t={onProtocol(t,d.evidence)} tab={tab || 'rule'} />
             ) : page === 'trial' && t ? (
-              <Reader key={project.id + '/' + t.id} t={t} />
+              <Reader
+                key={project.id + '/' + t.id}
+                t={t}
+                topic={tab === 'topic' ? mapTopics.find((v) => v.id === subId) : undefined}
+              />
             ) : (
-              <Overview />
+              <Overview trialId={trialId} />
             )}
           </main>
         </div>
@@ -440,6 +548,14 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
     return (
       <Modal title="Build a trial benchmark" close={close}>
         <div className="stack tour">
+            <a
+              className="btn soft"
+              href="https://xjw1001001.github.io/TrialDesignBench-Studio/tutorial/"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Explore interactive tutorials ↗
+            </a>
           <p className="hint">
             The oncology pilot includes two public trials and six example decisions. Reviews and
             approvals in the starter data are for practice.
@@ -457,8 +573,8 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
             <p>
               Describe a case in Idea or paste a question and rubric in Paste. Choose Structure
               locally to work offline. Review the prompt, scoring criteria and source. Check whether
-              an existing decision covers the case or a new rule is needed. Use Decision library to
-              inspect the questions linked to each rule.
+              an existing decision covers the case or a new rule is needed. In Questions, open
+              Decision library to inspect the questions linked to each rule.
             </p>
           </div>
           <div>
@@ -472,9 +588,9 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
           <div>
             <b>4. Build and score</b>
             <p>
-              In Exports choose approved decisions for one trial. Build a task offline to inspect
-              the instructions and test the rubric with manual verdicts. Keep private scoring files
-              separate from the agent.
+              In Evaluation lab, select Open evaluation &amp; exports. Choose approved decisions for
+              one trial. Build a task offline to inspect the instructions and test the rubric with
+              manual verdicts. Keep private scoring files separate from the agent.
             </p>
           </div>
           <div>
@@ -494,7 +610,8 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
             <p>
               Open Feedback loop after saving a score. Compare the answer with its source, record
               your assessment and draft a change. Review the revision and link the next scorecard
-              before closing the finding. Coverage shows what still needs testing.
+              before closing the finding. Open Coverage in Evaluation lab to see what still needs
+              testing.
             </p>
             <button className="link" onClick={() => go('feedback')}>
               Open feedback loop

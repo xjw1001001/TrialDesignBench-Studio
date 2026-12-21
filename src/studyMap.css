@@ -1,0 +1,316 @@
+.study-map,
+.map-todo {
+  padding: 18px 22px;
+  margin-top: 20px;
+  container-type: inline-size;
+  font-size: 13px;
+}
+.study-map.map-full {
+  margin-top: 0;
+}
+.map-back {
+  margin-bottom: 14px;
+}
+.map-line,
+.map-fold,
+.map-pager,
+.map-item > div,
+.map-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.map-line,
+.map-item > div {
+  justify-content: space-between;
+}
+.map-head .link {
+  flex: none;
+}
+.map-fold {
+  gap: 8px;
+  text-align: left;
+}
+.map-fold span,
+.map-key,
+.map-pager,
+.map-item > div {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.map-fold span {
+  margin-left: 5px;
+}
+.map-fold svg {
+  color: var(--green);
+}
+.map-fold[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.map-toolbar {
+  margin: 16px 0 10px;
+}
+.map-stages {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9px;
+  background: #f0f4f5;
+  gap: 3px;
+}
+.map-stages button {
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 12.4px;
+  color: #526976;
+  font-weight: 535;
+}
+.map-stages button:hover {
+  background: #e3eaec;
+}
+.map-stages b {
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.map-stages button[aria-pressed='true'] {
+  color: var(--green);
+  background: white;
+  box-shadow: 0 1px 4px #24495026;
+}
+.map-message {
+  margin: 10px 0;
+  font-size: 12.6px;
+}
+.map-pager {
+  gap: 4px;
+  margin-left: auto;
+}
+.map-pager .icon {
+  padding: 4px;
+}
+.study-map table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 4px;
+  width: calc(100% + 8px);
+  margin-inline: -4px;
+}
+.study-map table :is(th, td) {
+  white-space: normal;
+  text-align: center;
+  background: none;
+  padding: 0;
+  border: 0;
+  width: auto;
+  height: auto;
+  font-size: 12.4px;
+  color: #334e57;
+  overflow-wrap: anywhere;
+  font-weight: 535;
+}
+.study-map table th:first-child {
+  width: 25%;
+  text-align: left;
+  padding-right: 8px;
+}
+.study-map thead th {
+  padding-block: 5px;
+}
+.study-map thead th a {
+  color: var(--green);
+}
+.study-map thead th a:hover,
+.map-item > a:hover {
+  text-decoration: underline;
+}
+.study-map tbody tr {
+  cursor: auto;
+}
+.study-map tbody tr:hover {
+  background: none;
+}
+.study-map tfoot th {
+  font-weight: 640;
+}
+.study-map .map-value {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px;
+  font-size: 13px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
+  color: #11584c;
+}
+.map-value.map-empty {
+  background: #fafcfc;
+  border: 1px dashed #c4d3d7;
+  color: #5e7a81;
+}
+.map-finding {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  color: var(--green);
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.map-value.map-n0 {
+  background: #f1f4f5;
+  color: #697d86;
+}
+.map-value.map-n1 {
+  background: #dcf2eb;
+}
+.map-value.map-n2 {
+  background: #9fdfce;
+  color: #104f44;
+}
+.map-value.map-n3 {
+  background: #167c6c;
+  color: white;
+}
+.map-value.map-sum {
+  color: #213e47;
+  background: #f5f8f9;
+}
+.study-map .map-value:hover {
+  box-shadow: inset 0 0 0 2px #168978;
+}
+.map-value.map-n3:hover {
+  box-shadow: inset 0 0 0 2px #103e3b;
+}
+.map-key {
+  margin-top: 10px;
+  gap: 6px;
+}
+.map-key b {
+  color: var(--green);
+  padding-inline: 3px;
+  font-size: 15px;
+}
+.map-key details[open] {
+  flex-basis: 100%;
+}
+.map-key summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 550;
+}
+.map-key p {
+  margin-top: 5px;
+}
+.map-detail > .map-line {
+  margin-bottom: 14px;
+}
+.map-gap {
+  background: #f0f7f5;
+  padding: 16px;
+  border-radius: 9px;
+}
+.map-gap p {
+  margin: 6px 0;
+}
+.map-choose {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.map-actions {
+  margin-top: 18px;
+  justify-content: flex-end;
+}
+.map-item {
+  padding: 15px 0;
+  border-top: 1px solid var(--border);
+}
+.map-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.map-item small {
+  overflow-wrap: anywhere;
+  color: var(--secondary);
+}
+.map-item > a {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  margin: 8px 0 10px;
+  color: var(--ink);
+}
+.map-item > div span {
+  overflow-wrap: anywhere;
+}
+.map-check {
+  color: #9b591c;
+  font-weight: 570;
+}
+.map-todo .map-line {
+  margin-bottom: 12px;
+}
+.map-todo > :is(button, a) {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  padding: 13px 0;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.map-todo > :is(button, a):hover {
+  color: var(--green);
+}
+.map-todo > :is(button, a) b {
+  color: var(--green);
+  font-weight: 550;
+  text-align: right;
+  margin-left: auto;
+}
+.map-todo > :last-child {
+  padding-bottom: 0;
+}
+@container (max-width: 590px) {
+  .map-stages {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  .map-stages button {
+    font-size: 12px;
+    padding: 7px 3px;
+  }
+  .map-fold span {
+    display: none;
+  }
+  .study-map table th:first-child {
+    width: 32%;
+    padding-right: 3px;
+  }
+  .study-map table th {
+    font-size: 11.7px;
+  }
+  .study-map .map-value {
+    min-height: 40px;
+  }
+  .map-key {
+    display: grid;
+  }
+  .map-fold h2 {
+    font-size: 15px;
+  }
+}
+@media (max-width: 620px) {
+  .study-map,
+  .map-todo {
+    padding: 14px;
+  }
+}

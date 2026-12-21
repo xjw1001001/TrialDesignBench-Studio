@@ -1,0 +1,237 @@
+.hb-lab {
+  max-width: 1180px;
+  margin-inline: auto;
+  display: grid;
+  gap: 18px;
+  overflow-wrap: anywhere;
+}
+.hb-lab :is(.stack, .panel, .hb-card, .hb-pair, details, label, .between > *, .actions > *) {
+  min-width: 0;
+}
+.hb-lab .page-title {
+  margin: 0;
+}
+.hb-lab .stack {
+  gap: 14px;
+}
+.hb-lab .between {
+  flex-wrap: wrap;
+}
+.hb-lab :is(.btn, .link) {
+  white-space: normal;
+  text-align: left;
+}
+.hb-lab :is(.btn, .link) svg {
+  flex: none;
+}
+.hb-lab small {
+  color: var(--secondary);
+}
+.hb-lab :is(p, summary) {
+  font-size: 13.5px;
+}
+.hb-lab .hb-card {
+  padding: clamp(14px, 2vw, 24px);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.hb-lab h2 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.hb-lab h2 svg {
+  color: var(--green);
+}
+.hb-lab .hb-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  align-items: start;
+}
+.hb-lab .hb-side {
+  padding: 16px;
+  border: 1px solid #dce5ea;
+  border-radius: 10px;
+  background: #f7f9fb;
+}
+.hb-lab .hb-side.treatment {
+  background: #f3faf7;
+  border-color: #cde4db;
+}
+.hb-lab .hb-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #284d67;
+  font-size: 12px;
+  font-weight: 590;
+  background: #e8f2f8;
+  border-radius: 20px;
+  padding: 5px 10px;
+}
+.hb-lab .hb-tag.done {
+  color: #0c6252;
+  background: #ddf3e8;
+}
+.hb-lab .hb-tag.stopped {
+  color: #8a4228;
+  background: #feebdc;
+}
+.hb-lab .hb-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.hb-steps li {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  padding: 10px;
+  font-size: 12px;
+  font-weight: 570;
+  background: #eaf0f3;
+  color: #536973;
+  border-radius: 7px;
+}
+.hb-steps li span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: white;
+  color: #516671;
+}
+.hb-steps li.done {
+  background: #e1f3ea;
+  color: #075e50;
+}
+.hb-steps li.done span {
+  color: var(--green);
+}
+.hb-steps li[aria-current] {
+  background: var(--green);
+  color: white;
+}
+.hb-steps li[aria-current] span {
+  color: var(--green);
+}
+.hb-steps li.stopped {
+  background: #ffebdf;
+  color: #844120;
+}
+.hb-lab .hb-lede {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.hb-lab summary {
+  color: var(--green);
+  cursor: pointer;
+  font-weight: 580;
+}
+.hb-lab details[open] > summary {
+  margin-bottom: 10px;
+}
+.hb-lab pre {
+  max-height: 300px;
+  white-space: pre-wrap;
+  overflow-y: auto;
+  font-size: 12px;
+  padding: 14px;
+  border-radius: 7px;
+  background: #edf3f5;
+  overflow-wrap: anywhere;
+}
+.hb-lab .hb-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 13px;
+  line-height: 1.55;
+  background: #f5f8f9;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.hb-check input {
+  margin-top: 2px;
+}
+.hb-lab .hb-check:has(:checked) {
+  background: #f3faf7;
+  border-color: #99cbb8;
+}
+.hb-lab input[type='file'] {
+  text-overflow: ellipsis;
+  font-weight: 440;
+  overflow: hidden;
+}
+.hb-lab input[type='file']::file-selector-button {
+  margin-right: 10px;
+  background: #edf3f6;
+  color: #204654;
+  font-weight: 570;
+  border-radius: 5px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.hb-lab .hb-foot {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.hb-lab .hb-foot small {
+  max-width: 68ch;
+}
+.hb-lab .hb-bold {
+  font-size: 27px;
+  font-weight: 650;
+  letter-spacing: -0.65px;
+  line-height: 1.1;
+}
+.hb-lab .hb-history {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  padding-block: 13px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+}
+.hb-history > div {
+  min-width: 0;
+  flex: 1 1 210px;
+}
+.hb-history > div small {
+  margin-top: 3px;
+}
+.hb-lab .hb-history:hover b {
+  color: var(--green);
+}
+@media (max-width: 1080px) {
+  .hb-lab .hb-steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 830px) {
+  .hb-lab .hb-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 550px) {
+  .hb-lab .hb-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hb-steps li {
+    padding: 8px;
+    font-size: 11px;
+  }
+  .hb-lab .hb-side {
+    padding: 12px;
+  }
+  .hb-lab .hb-foot .btn {
+    width: 100%;
+  }
+}

@@ -30,6 +30,7 @@ export function PdfReader({ trial, section, query, focus, onSelection, onPage, c
   const [file, setFile] = useState<File>()
   const [remember, setRemember] = useState(false)
   const [linking, setLinking] = useState(false)
+  const [checking, setChecking] = useState(!!trial.localPdfSha256)
   const [busy, setBusy] = useState(false)
   const [warning, warn] = useState('')
   const [original, setOriginal] = useState(true)
@@ -39,20 +40,29 @@ export function PdfReader({ trial, section, query, focus, onSelection, onPage, c
   const pages = () => trial.sections.map((s) => s.text)
   useEffect(() => {
     let alive = true
-    readPdf(trial.id, pages())
+    setChecking(!!trial.localPdfSha256)
+    setFile(undefined)
+    readPdf(trial.id, pages(), trial.localPdfSha256)
       .then((copy) => {
         if (alive && copy) {
           setFile(copy.file)
           setRemember(copy.remember)
+        } else if (alive && trial.localPdfSha256) {
+          warn(
+            'Local PDF unavailable or different from this source. You can still use the text or link the original.',
+          )
         }
       })
       .catch(() => {
         if (alive) warn('Could not reopen this PDF. Link the original again.')
       })
+      .finally(() => {
+        if (alive) setChecking(false)
+      })
     return () => {
       alive = false
     }
-  }, [trial.id])
+  }, [trial.id, trial.localPdfSha256, trial.sections])
   useEffect(() => {
     if (!wide) return
     const exit = (event: KeyboardEvent) => {
@@ -118,7 +128,11 @@ export function PdfReader({ trial, section, query, focus, onSelection, onPage, c
   return (
     <div className={'pdf-reader' + (wide ? ' pdf-expanded' : '')}>
       <div className="pdf-toolbar">
-        {!file ? (
+        {checking ? (
+          <span className="hint" role="status">
+            Checking local PDF…
+          </span>
+        ) : !file ? (
           <button
             className="link"
             type="button"

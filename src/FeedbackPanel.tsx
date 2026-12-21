@@ -1,10 +1,23 @@
-import { useMemo, useState } from 'react'
-import { ArrowRight, CheckCircle2, Download, RefreshCw } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ArrowRight,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+} from 'lucide-react'
 import { AIAction } from './ai'
 import { fromComposition } from './authoring'
 import { AutoText } from './AutoText'
 import { ErrorBox, PageTitle, download, nav, now, stamp, uid, urlD, useApp } from './core'
-import { aiTrace, reportKind } from './ModelRun'
+import { PreRunFeedback } from './guided/Hub'
+import { reportKind } from './ModelRun'
+import { FeedbackCase } from './FeedbackCase'
+import { HarborFeedback } from './HarborFeedback'
+import { FoldSection } from './FoldSection'
 import {
   canRevise,
   causes,
@@ -27,7 +40,7 @@ const status = (f: Finding) =>
   f.closed
     ? 'Resolved'
     : f.events.some((e) => e.kind === 'revision')
-      ? 'Awaiting retest'
+      ? 'Revision drafted'
       : f.events.length
         ? 'In progress'
         : f.disagreement
@@ -35,28 +48,45 @@ const status = (f: Finding) =>
           : f.report.verdicts[f.c.id]
 const byTrial = (id: string) => '#exports/' + id
 
-function ReviewItem({ f }: { f: Finding }) {
+// Only the layout preference goes into browser storage. Unsubmitted text stays
+// in memory for the lifetime of this feedback page, keyed by score and criterion.
+type ReviewDraft = {
+  cause: FeedbackEvent['cause']
+  note: string
+  after: string
+  revising: boolean
+  agent: string
+  retestId: string
+}
+
+function ReviewItem({ f, drafts }: { f: Finding; drafts: Map<string, ReviewDraft> }) {
   const { data, ds, user, edit, toast, trials } = useApp()
   const { report: r, q, c, events } = f
   const d = ds.find((d) => d.id === q.decisionId)
   const trial = trials.find((t) => t.id === r.trialId)
-  const { grade, attempt } = aiTrace(r, data)
   const prior = events.at(-1)
-  const [cause, choose] = useState<FeedbackEvent['cause']>(prior?.cause || 'answer')
-  const [note, write] = useState('')
-  const [after, change] = useState(c.text)
+  const draft = drafts.get(f.key)
+  const [cause, choose] = useState<FeedbackEvent['cause']>(
+    draft?.cause || prior?.cause || (f.disagreement ? 'other' : 'answer'),
+  )
+  const [note, write] = useState(draft?.note ?? '')
+  const [after, change] = useState(draft?.after ?? c.text)
   const [suggestion, suggest] = useState<{ model: string; criteria: string[]; quotes: string[] }>()
-  const [agent, credit] = useState('')
+  const [agent, credit] = useState(draft?.agent ?? '')
   const [error, bad] = useState('')
-  const [retestId, pick] = useState('')
-  const [revising, revise] = useState(false)
+  const [retestId, pick] = useState(draft?.retestId ?? '')
+  const [revising, revise] = useState(draft?.revising ?? false)
+  useEffect(() => {
+    if (note || revising || retestId || after !== c.text)
+      drafts.set(f.key, { cause, note, after, revising, agent, retestId })
+    else drafts.delete(f.key)
+  }, [drafts, f.key, cause, note, after, revising, agent, retestId, c.text])
   const canEdit = canRevise(d, f)
   const revised = events.some((e) => e.kind === 'revision')
-  const followups = retests(data, f)
+  const followups = useMemo(() => retests(data, f), [data, f])
   const selected = followups.find((x) => x.report.id === (f.closed ? prior?.retestId : retestId))
   const path = urlD(q.decisionId, 'questions') + '/' + q.questionId
   const request = revisionRequest(f, note)
-  const why = grade?.marks.find((m) => m.id === c.id)?.rationale
   function submit(kind: FeedbackEvent['kind']) {
     const e: FeedbackEvent = {
       kind,
@@ -75,6 +105,9 @@ function ReviewItem({ f }: { f: Finding }) {
     }
     try {
       edit((s) => recordFeedback(s, f, e))
+      drafts.delete(f.key)
+      change(c.text)
+      credit('')
       bad('')
       write('')
       pick('')
@@ -88,100 +121,47 @@ function ReviewItem({ f }: { f: Finding }) {
   }
   return (
     <section className="panel loop-item stack">
-      <div className="between">
-        <span className="eyebrow">
+      <div className="between loop-title">
+        <h2>{q.decision}</h2>
+        <span className="hint">
           {trial?.name} · {q.question} · v{q.revision}
         </span>
-        <button
-          className="btn small"
-          onClick={() =>
-            download('private_feedback_' + r.id.slice(0, 8) + '.json', {
-              reportId: r.id,
-              trialId: r.trialId,
-              question: q.question,
-              questionId: q.questionId,
-              criterion: c,
-              verdict: r.verdicts[c.id],
-              events,
-            })
-          }
-        >
-          <Download />
-          Private log
-        </button>
       </div>
-      <div>
-        <h2>{q.decision}</h2>
-        <p className="hint">
-          {reportKind(r)} · {r.reviewer} · {stamp(r.time)} · {r.id.slice(0, 7)}
-        </p>
-      </div>
-      <div className="loop-ruling">
-        <div className="actions">
-          <b>{r.verdicts[c.id]}</b>
-          <span>
-            {c.importance} importance {c.dimension && ' · ' + c.dimension}
-          </span>
-        </div>
-        <p>{c.text}</p>
-        {why && <p className="hint">Judge reasoning · {why}</p>}
-        {f.peers.map((p) => (
-          <p className="hint" key={p.id}>
-            {reportKind(p)} · {p.reviewer} · {p.verdicts[c.id]}
-            {p.verdicts[c.id] !== r.verdicts[c.id] ? ' · Disagrees on this answer' : ''}
-          </p>
-        ))}
-      </div>
-      <details open={q.prompt.length + (r.answers[q.question]?.length || 0) < 680}>
-        <summary>Question and answer {attempt ? ' · ' + attempt.receipt.model : ''}</summary>
-        <p>{q.prompt}</p>
-        <blockquote>{r.answers[q.question] || 'No answer text was recorded.'}</blockquote>
-      </details>
-      <details>
-        <summary>Source evidence · {q.evidence.length}</summary>
-        {q.evidence.map((e, i) => (
-          <blockquote key={i}>
-            <b>{trial?.sections.find((s) => s.id === e.sectionId)?.title || e.sectionId}</b>
-            <p>{e.quote}</p>
-          </blockquote>
-        ))}
-        <a href={'#trial/' + r.trialId} className="link">
-          Read the source
-        </a>
-      </details>
+      <FeedbackCase finding={f} />
       {!!events.length && (
-        <div className="loop-log">
-          {events.map((e) => (
-            <div key={e.id}>
-              <b>
-                {titles[e.kind]} · {e.author}
-              </b>
-              <span className="hint">
-                {' '}
-                · {stamp(e.time)} · {causes[e.cause]}
-              </span>
-              <p>{e.note}</p>
-              {e.after && (
-                <details>
-                  <summary>View edit {e.agent ? ' · assisted by ' + e.agent : ''}</summary>
-                  <p>Before · {e.before}</p>
-                  <p>Draft · {e.after}</p>
-                </details>
-              )}
-              {e.retestId && (
-                <a className="link" href={'#feedback/' + e.retestId}>
-                  Linked scorecard · {e.retestId.slice(0, 7)}
-                </a>
-              )}
-            </div>
-          ))}
-        </div>
+        <FoldSection heading="Review history" headingTag="h3">
+          <div className="loop-log">
+            {events.map((e) => (
+              <div key={e.id}>
+                <b>
+                  {titles[e.kind]} · {e.author}
+                </b>
+                <span className="hint">
+                  {' '}
+                  · {stamp(e.time)} · {causes[e.cause]}
+                </span>
+                <p>{e.note}</p>
+                {e.after && (
+                  <details>
+                    <summary>View edit {e.agent ? ' · assisted by ' + e.agent : ''}</summary>
+                    <p>Before · {e.before}</p>
+                    <p>Draft · {e.after}</p>
+                  </details>
+                )}
+                {e.retestId && (
+                  <a className="link" href={'#feedback/' + e.retestId}>
+                    Linked scorecard · {e.retestId.slice(0, 7)}
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+        </FoldSection>
       )}
-      {(followups.length > 0 || revised) && (
-        <div className="loop-retest stack">
-          <h3>Check the outcome</h3>
-          {!f.closed &&
-            (followups.length ? (
+      {(f.closed ? !!selected : followups.length > 0) && (
+        <FoldSection className="loop-retest" heading="Compare retest results" headingTag="h3">
+          <div className="stack">
+            {!f.closed && (
               <label>
                 Follow-up scorecard
                 <select value={retestId} onChange={(e) => pick(e.target.value)}>
@@ -194,66 +174,57 @@ function ReviewItem({ f }: { f: Finding }) {
                   ))}
                 </select>
               </label>
-            ) : (
-              <p>
-                Submit the draft for independent review. After approval, rebuild the task and save
-                another scorecard for this criterion.
-              </p>
-            ))}
-          {selected && (
-            <>
-              <div className="actions">
-                <b>{r.verdicts[c.id]}</b>
-                <ArrowRight size={16} />
-                <b>{selected.verdict}</b> ·{' '}
-                {selected.sameAttempt
-                  ? 'Same saved answer, rescored'
-                  : selected.publicChanged
-                    ? 'Public task changed'
-                    : selected.report.attemptId || selected.report.gradeId
-                      ? 'Different run'
-                      : 'Separate manual record'}
-              </div>
-              <p>
-                {selected.changed
-                  ? 'Revised criterion · ' + selected.c.text
-                  : 'Criterion unchanged'}
-              </p>
-              <p className="hint">
-                {reportKind(selected.report)} · {selected.report.reviewer} · v{selected.q.revision}.
-                Changes in grading or task content can affect this result.
-              </p>
-              <details>
-                <summary>Inspect follow-up answer</summary>
-                <p>{selected.q.prompt}</p>
-                <blockquote>
-                  {selected.report.answers[selected.q.question] || 'No answer text was recorded.'}
-                </blockquote>
-              </details>
-            </>
-          )}
-        </div>
+            )}
+            {selected && (
+              <>
+                <div className="actions">
+                  <b>{r.verdicts[c.id]}</b>
+                  <ArrowRight size={16} />
+                  <b>{selected.verdict}</b> ·{' '}
+                  {selected.sameAttempt
+                    ? 'Same saved answer, rescored'
+                    : selected.publicChanged
+                      ? 'Public task changed'
+                      : selected.report.attemptId || selected.report.gradeId
+                        ? 'Different run'
+                        : 'Separate manual record'}
+                </div>
+                <p>
+                  {selected.changed
+                    ? 'Revised criterion · ' + selected.c.text
+                    : 'Criterion unchanged'}
+                </p>
+                <p className="hint">
+                  {reportKind(selected.report)} · {selected.report.reviewer} · v
+                  {selected.q.revision}. Changes in grading or task content can affect this result.
+                </p>
+                <details>
+                  <summary>Inspect follow-up answer</summary>
+                  <p>{selected.q.prompt}</p>
+                  <blockquote>
+                    {selected.report.answers[selected.q.question] || 'No answer text was recorded.'}
+                  </blockquote>
+                </details>
+              </>
+            )}
+          </div>
+        </FoldSection>
       )}
-      <div className="actions">
-        {d && (
-          <a className="btn small" href={'#' + path}>
-            Open question · v{d.revision}
-          </a>
-        )}
-        <a className="btn small" href={byTrial(r.trialId)}>
-          Build and retest <ArrowRight />
-        </a>
-      </div>
       <div className="loop-form stack">
-        <h3>
-          {f.closed ? 'Reopen this finding' : 'Your feedback'} · {user}
-        </h3>
+        <h3>{f.closed ? 'Reopen this finding' : 'Your review'}</h3>
+        {!f.closed && (
+          <p className="loop-instructions">
+            {f.disagreement
+              ? 'Do you think the answer meets this criterion? Explain what the source supports or how the criterion should change.'
+              : 'Check the answer against the source and explain whether the score is justified.'}
+          </p>
+        )}
         <label>
           What needs attention?
           <select value={cause} onChange={(e) => choose(e.target.value as FeedbackEvent['cause'])}>
             {Object.entries(causes).map(([key, label]) => (
               <option value={key} key={key}>
-                {label}
+                {key === 'other' ? 'Rating disagreement or other issue' : label}
               </option>
             ))}
           </select>
@@ -263,7 +234,7 @@ function ReviewItem({ f }: { f: Finding }) {
           <AutoText
             rows={3}
             maxLength={4000}
-            placeholder="Explain what the evidence supports and what should change."
+            placeholder="I would give this a pass or fail because…"
             value={note}
             onChange={(e) => {
               write(e.target.value)
@@ -272,8 +243,8 @@ function ReviewItem({ f }: { f: Finding }) {
           />
         </label>
         <p className="hint">
-          Notes stay in your private workspace. Only an authoring request you preview and confirm
-          can send this note to a model.
+          Saved as {user}. Your note stays private unless you preview and confirm an authoring
+          request.
         </p>
         {revising && canEdit && (
           <>
@@ -394,20 +365,98 @@ function ReviewItem({ f }: { f: Finding }) {
         </div>
         {!canEdit && !f.closed && (
           <p className="hint">
-            This scorecard is read-only. Continue in the current question.{' '}
-            {revised && 'Select a follow-up scorecard before resolving.'}
+            {!revised
+              ? 'This scorecard is read-only. Continue in the current question.'
+              : followups.length
+                ? 'Select a follow-up scorecard before resolving.'
+                : d?.status === 'approved'
+                  ? 'Rebuild the approved question and save a new score to check the revision.'
+                  : 'The revised question needs approval before you can retest it.'}
           </p>
         )}
       </div>
+      <div className="actions">
+        {d && (
+          <a className="btn small" href={'#' + path}>
+            Open question · v{d.revision}
+          </a>
+        )}
+        {!!prior && !f.closed && d?.status === 'approved' && (
+          <a className="btn small" href={byTrial(r.trialId)}>
+            Build and retest <ArrowRight />
+          </a>
+        )}
+      </div>
+      <details className="loop-meta">
+        <summary>Scorecard details and private log</summary>
+        {[r, ...f.peers].map((card) => (
+          <p key={card.id} className="hint">
+            {reportKind(card)} · {card.reviewer} · {stamp(card.time)} · {card.id.slice(0, 7)}
+          </p>
+        ))}
+        <button
+          className="btn small"
+          onClick={() =>
+            download('private_feedback_' + r.id.slice(0, 8) + '.json', {
+              reportId: r.id,
+              trialId: r.trialId,
+              question: q.question,
+              questionId: q.questionId,
+              criterion: c,
+              verdict: r.verdicts[c.id],
+              events,
+            })
+          }
+        >
+          <Download />
+          Private log
+        </button>
+      </details>
     </section>
   )
 }
 
-export function Feedback({ reportId }: { reportId?: string }) {
+export function Feedback({
+  reportId,
+  questionId,
+}: {
+  reportId?: string
+  questionId?: string | null
+}) {
   const { data, project, ds, trials } = useApp()
   const rows = useMemo(() => findings(data, project.id, reportId), [data, project.id, reportId])
   const [trial, select] = useState('')
-  const [key, focus] = useState('')
+  const requested =
+    reportId && questionId ? rows.find((f) => f.q.questionId === questionId)?.key : undefined
+  const [key, focus] = useState(requested || '')
+  useEffect(() => {
+    if (requested) focus(requested)
+  }, [requested])
+  const [drafts] = useState(() => new Map<string, ReviewDraft>())
+  const [narrowScreen] = useState(() => window.matchMedia('(max-width: 960px)'))
+  const [narrow, setNarrow] = useState(narrowScreen.matches)
+  const [mobileList, setMobileList] = useState(false)
+  const [desktopList, setDesktopList] = useState(() => localStorage.getItem('studioFeedbackList'))
+  useEffect(() => {
+    const resize = () => {
+      setNarrow(narrowScreen.matches)
+      setMobileList(false)
+    }
+    narrowScreen.addEventListener('change', resize)
+    return () => narrowScreen.removeEventListener('change', resize)
+  }, [narrowScreen])
+  const grid = useRef<HTMLDivElement>(null)
+  function selectFinding(id: string) {
+    focus(id)
+    setMobileList(false)
+    // The queue can stay in view while the reviewer is several passages down.
+    requestAnimationFrame(() => {
+      const item = grid.current?.querySelector('.loop-item')
+      if (!item) return
+      const top = item.getBoundingClientRect().top
+      if (top < 70 || top > window.innerHeight / 2) item.scrollIntoView({ block: 'start' })
+    })
+  }
   const [mode, filter] = useState(
     reportId || !rows.some((x) => x.flagged && !x.closed) ? 'all' : 'open',
   )
@@ -422,13 +471,40 @@ export function Feedback({ reportId }: { reportId?: string }) {
           : f.flagged && !f.closed),
   )
   const current = shown.find((f) => f.key === key) || shown[0]
+  const position = shown.indexOf(current)
+  const listOpen = narrow
+    ? mobileList
+    : desktopList === null
+      ? shown.length > 1
+      : desktopList === 'open'
+  function toggleList() {
+    if (narrow) setMobileList(!listOpen)
+    else {
+      const preference = listOpen ? 'closed' : 'open'
+      localStorage.setItem('studioFeedbackList', preference)
+      setDesktopList(preference)
+    }
+  }
+  useEffect(() => {
+    if (!listOpen) return
+    const list = grid.current?.querySelector('.loop-list')
+    const active = list?.querySelector('[aria-pressed="true"]')
+    if (!active || !list) return
+    const row = active.getBoundingClientRect(),
+      box = list.getBoundingClientRect()
+    if (row.top < box.top || row.bottom > box.bottom) list.scrollTop += row.top - box.top
+  }, [listOpen, current?.key])
   const pending = ds.filter((d) => d.status === 'changes')
   const ready = ds.find((d) => d.status === 'approved')
+  const hasPairs = !reportId && !!project.harborPairs?.length
+  const requestedPair = !reportId && questionId?.startsWith('harbor-')
+    ? questionId.slice('harbor-'.length)
+    : undefined
   return (
     <>
       <PageTitle
         title="Feedback loop"
-        description="Review a score with the agent’s answer and the source in view. Revise one criterion, then verify the result."
+        description="Read the cited passage and the answer. Decide whether the answer meets the scoring criterion."
       >
         {reportId ? (
           <a className="btn" href="#feedback">
@@ -441,6 +517,10 @@ export function Feedback({ reportId }: { reportId?: string }) {
         )}
       </PageTitle>
       <div className="loop stack">
+        {(hasPairs || requestedPair) && (
+          <HarborFeedback requested={requestedPair} expanded={!rows.length || !!requestedPair} />
+        )}
+        {!reportId && <PreRunFeedback />}
         {!!pending.length && (
           <details className="panel loop-pending">
             <summary>Reviewer change requests · {pending.length}</summary>
@@ -451,7 +531,7 @@ export function Feedback({ reportId }: { reportId?: string }) {
             ))}
           </details>
         )}
-        {!rows.length ? (
+        {!rows.length ? hasPairs ? null : (
           <section className="panel loop-start stack">
             <RefreshCw />
             <h2>
@@ -475,6 +555,45 @@ export function Feedback({ reportId }: { reportId?: string }) {
         ) : (
           <>
             <div className="actions loop-filters">
+              {current && (
+                <div className="loop-browse">
+                  <button
+                    className="btn small loop-toggle"
+                    title={listOpen ? 'Hide review list' : 'Show review list'}
+                    aria-expanded={listOpen}
+                    aria-controls="feedback-list"
+                    onClick={toggleList}
+                  >
+                    {listOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+                    {listOpen ? 'Hide list' : 'Show list'}
+                  </button>
+                  {!listOpen && shown.length > 1 && (
+                    <div className="loop-pager" role="group" aria-label="Review items">
+                      <button
+                        className="icon"
+                        aria-label="Previous item"
+                        title="Previous item"
+                        disabled={position === 0}
+                        onClick={() => selectFinding(shown[position - 1].key)}
+                      >
+                        <ChevronLeft />
+                      </button>
+                      <span aria-live="polite">
+                        {position + 1} of {shown.length}
+                      </span>
+                      <button
+                        className="icon"
+                        aria-label="Next item"
+                        title="Next item"
+                        disabled={position === shown.length - 1}
+                        onClick={() => selectFinding(shown[position + 1].key)}
+                      >
+                        <ChevronRight />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               {!reportId && (
                 <select
                   aria-label="Feedback trial"
@@ -512,14 +631,25 @@ export function Feedback({ reportId }: { reportId?: string }) {
               ))}
             </div>
             {current ? (
-              <div className="loop-grid">
-                <div className="panel loop-list" aria-label="Scored criteria">
+              <div className={listOpen ? 'loop-grid' : 'loop-grid loop-wide'} ref={grid}>
+                <div
+                  className="panel loop-list"
+                  id="feedback-list"
+                  hidden={!listOpen}
+                  role="region"
+                  aria-label="Scored criteria"
+                >
                   {shown.map((f) => (
-                    <button key={f.key} aria-pressed={f === current} onClick={() => focus(f.key)}>
+                    <button
+                      key={f.key}
+                      aria-pressed={f === current}
+                      onClick={() => selectFinding(f.key)}
+                    >
                       <small>
                         {f.q.question} · v{f.q.revision} · {status(f)}
                       </small>
-                      <b>{f.c.text}</b>
+                      <b>{f.q.prompt}</b>
+                      <span>{f.c.text}</span>
                       <small>
                         {trials.find((t) => t.id === f.report.trialId)?.name} ·{' '}
                         {stamp(f.report.time)}
@@ -527,7 +657,7 @@ export function Feedback({ reportId }: { reportId?: string }) {
                     </button>
                   ))}
                 </div>
-                <ReviewItem key={current.key} f={current} />
+                <ReviewItem key={current.key} f={current} drafts={drafts} />
               </div>
             ) : (
               <p>No criteria match this filter.</p>

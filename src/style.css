@@ -394,6 +394,8 @@ label textarea {
 .projectSelect:hover,
 .identity:hover,
 .sidebar nav a:hover,
+.trial-nav a:hover,
+.trial-nav button:hover,
 .sidebar nav a.selected {
   background: #ffffff0d;
 }
@@ -431,23 +433,30 @@ label textarea {
   align-items: center;
   justify-content: space-between;
 }
-.side-line {
-  padding-top: 22px;
+.trial-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 15px;
   border-top: 1px solid #ffffff18;
-  margin-top: 23px;
+  margin: 18px 0 4px;
 }
-.side-line svg {
-  width: 16px;
-  height: 16px;
+.trial-nav a {
+  flex: 1;
 }
-.side-line button:hover {
-  color: white;
+.trial-nav button {
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  width: 36px;
+  height: 36px;
 }
 .sidebar nav {
   display: grid;
   gap: 4px;
 }
-.sidebar nav a {
+.sidebar nav a,
+.trial-nav a {
   padding: 11px 12px;
   border-radius: 7px;
   display: flex;
@@ -458,12 +467,15 @@ label textarea {
   line-height: 1.35;
   min-width: 0;
 }
-.sidebar nav a.active {
+.sidebar nav a.active,
+.trial-nav a[aria-current],
+.sidebar .guide-link[aria-current] {
   background: #245148;
   color: #adf0d7;
   font-weight: 560;
 }
-.sidebar nav svg {
+.sidebar nav svg,
+.trial-nav svg {
   width: 17px;
   height: 17px;
 }
@@ -487,6 +499,15 @@ label textarea {
 }
 .sidebar nav.side-trials {
   grid-template-columns: minmax(0, 1fr);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #577581 transparent;
+}
+.sidebar nav.side-trials:not(:empty) {
+  min-height: 40px;
+}
+.sidebar > :not(.side-trials) {
+  flex-shrink: 0;
 }
 .trial-dot {
   display: inline-block;
@@ -677,6 +698,9 @@ label textarea {
 .crumb b {
   font-weight: 550;
   color: var(--ink);
+}
+.crumb a.crumb-parent {
+  color: var(--secondary);
 }
 .crumb svg {
   height: 13px;
@@ -1826,7 +1850,9 @@ summary {
   .searchbtn span,
   .searchbtn kbd,
   .crumb button,
-  .crumb button + svg {
+  .crumb button + svg,
+  .crumb .crumb-parent,
+  .crumb .crumb-parent + svg {
     display: none;
   }
   .rightbar {

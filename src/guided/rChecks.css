@@ -1,0 +1,79 @@
+.r-checks .r-edit,
+.r-results {
+  padding: 13px;
+  border: 1px solid #dce5e8;
+  border-radius: 10px;
+  background: #fff;
+}
+.r-checks :is(.r-grid, .r-results, .r-target) {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.r-checks .r-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  align-items: end;
+}
+.r-checks label,
+.r-checks details,
+.r-checks .r-grid > * {
+  min-width: 0;
+}
+.r-checks .r-edit :is(label, p) {
+  font-size: 12.5px;
+}
+.r-checks p,
+.r-checks summary,
+.r-checks blockquote {
+  margin-top: 7px;
+}
+.r-checks summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 600;
+}
+.r-checks .r-target {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.r-checks .r-target small,
+.r-results small,
+.r-results summary {
+  margin: 0;
+}
+.r-results :is(.r-pass, .r-fail) {
+  padding: 12px;
+  border-left: 3px solid currentColor;
+  border-radius: 6px;
+}
+.r-results .r-pass {
+  background: #f0faf6;
+  color: #086754;
+}
+.r-results .r-fail {
+  background: #fff5ed;
+  color: #98411c;
+}
+.r-results .r-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  margin: 10px 0;
+  gap: 8px;
+}
+.r-results dt {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.r-results dd {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.r-results pre,
+.r-checks blockquote {
+  white-space: pre-wrap;
+  background: #f7f9fa;
+  padding: 10px;
+  border-radius: 6px;
+  max-height: 240px;
+  overflow: auto;
+  font-size: 12px;
+}

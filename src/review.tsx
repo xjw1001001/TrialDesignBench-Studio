@@ -1,12 +1,21 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Badge, ErrorBox, Empty, Modal, useApp, content, same, stamp, uid, now, urlD } from './core'
 import type { Decision, Content, Trial, Review } from './types'
 import { validateDecision } from './domain'
 import { ClipboardCheck, MessageSquare, ArrowUpRight } from 'lucide-react'
 import { hasChangedLink, placementLabel, RuleSnapshots } from './LinkedRules'
+import { CriticButton } from './CriticAgent'
 
-function Summary({ c }: { c: Content }) {
+function Summary({ c, questionId, trial }: { c: Content; questionId?: string; trial?: Trial }) {
   const { ds } = useApp()
+  const selected = useRef<HTMLDetailsElement>(null)
+  useLayoutEffect(() => {
+    const details = selected.current
+    if (!details) return
+    details.open = true
+    details.querySelector('summary')?.focus({ preventScroll: true })
+    details.scrollIntoView({ block: 'start' })
+  }, [questionId])
   return (
     <div className="summary">
       <div className="field">Primary decision · {c.category}</div>
@@ -27,7 +36,12 @@ function Summary({ c }: { c: Content }) {
       ))}
       <div className="field">Questions & scoring criteria · {c.questions.length}</div>
       {c.questions.map((q, i) => (
-        <details className="questionDetail" key={q.id}>
+        <details
+          className="questionDetail"
+          key={q.id}
+          ref={q.id === questionId ? selected : undefined}
+          style={q.id === questionId ? { scrollMarginTop: 72 } : undefined}
+        >
           <summary>
             Q{i + 1} · {q.label} ({q.criteria.length})
             {!!q.linkedDecisions?.length && <> · {q.linkedDecisions.length + 1} decisions</>}
@@ -35,6 +49,9 @@ function Summary({ c }: { c: Content }) {
           </summary>
           <p>{q.prompt}</p>
           <RuleSnapshots q={q} />
+          {trial && 'id' in c && (
+            <CriticButton trial={trial} content={c} question={q} decision={c as Decision} />
+          )}
           {q.referenceAnswer && (
             <div className="sample">
               <b>Reference answer · private</b>
@@ -61,6 +78,12 @@ export function ReviewPanel({ d, t }: { d: Decision; t: Trial }) {
     [error, bad] = useState(''),
     [approve, ask] = useState(false)
   const mine = same(user, d.author)
+  const flow=data.projects.find(p=>p.id===d.projectId)?.guided?.find(s=>s.id===d.guidedId&&s.revision===d.revision)
+  if(flow&&d.status==='review'&&flow.step===3)return <section className="panel block stack">
+    <h2>Independent review · v{d.revision}</h2>
+    <p>Open this submission with its protocol evidence, comparison, feedback and three required checks.</p>
+    <a className="btn brandbtn" href={'#workflow/'+flow.id}>Continue guided review</a>
+  </section>
   const comments = data.reviews.filter((r) => r.decisionId === d.id)
   function send(action: Review['action']) {
     if (!msg.trim() && action !== 'approved') return bad('Write a note before posting.')
@@ -101,7 +124,7 @@ export function ReviewPanel({ d, t }: { d: Decision; t: Trial }) {
             Inspect source <ArrowUpRight />
           </a>
         </div>
-        <Summary c={d} />
+        <Summary c={d} trial={t} questionId={location.hash.split('?')[0].split('/')[3]} />
       </section>
       <div className="stack">
         <section className="panel block stack">

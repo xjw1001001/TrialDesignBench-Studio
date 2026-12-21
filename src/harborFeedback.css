@@ -1,0 +1,94 @@
+.harbor-feedback > summary {
+  color: var(--green);
+  font-size: 15px;
+}
+.harbor-feedback > summary svg {
+  display: inline-block;
+  margin: 0 6px 2px 4px;
+  vertical-align: middle;
+}
+.harbor-feedback > .stack {
+  margin-top: 14px;
+}
+.harbor-feedback :is(.stack, details, .loop-source, .loop-form) {
+  min-width: 0;
+}
+.harbor-feedback small {
+  color: var(--secondary);
+}
+.harbor-feedback select {
+  text-overflow: ellipsis;
+}
+.harbor-feedback .loop-ratings {
+  margin-top: 0;
+}
+.harbor-feedback .loop-rating details {
+  margin-top: 8px;
+}
+.harbor-feedback pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 240px;
+  font-size: 12px;
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: 8px;
+  background: #f5f8f9;
+}
+.harbor-feedback .hf-metrics,
+.harbor-feedback .hf-browser,
+.harbor-feedback .hf-note {
+  display: grid;
+  gap: 12px;
+}
+.harbor-feedback .hf-browser {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+}
+.harbor-feedback .hf-note {
+  grid-template-columns: minmax(140px, 22%) minmax(0, 1fr);
+  align-items: start;
+}
+.harbor-feedback .hf-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.harbor-feedback .hf-metrics > div {
+  padding: 14px 16px;
+  background: #f5f8f9;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 12px;
+}
+.harbor-feedback .hf-metrics b {
+  display: block;
+  font-size: 21px;
+  margin: 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+.harbor-feedback .hf-metrics > div:last-child {
+  background: var(--pale);
+  border-color: #b1d8cc;
+  color: #085648;
+}
+.harbor-feedback .loop-form .between {
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .harbor-feedback .hf-note,
+  .harbor-feedback .hf-browser {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .harbor-feedback .hf-browser .loop-pager {
+    justify-self: end;
+  }
+  .harbor-feedback .hf-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .harbor-feedback .hf-metrics > div {
+    padding: 10px;
+  }
+  .harbor-feedback .hf-metrics > div:last-child {
+    grid-column: 1/-1;
+  }
+}

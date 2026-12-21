@@ -1,0 +1,42 @@
+{
+  "dataset": "trialdesignbench/source",
+  "revision": "8d3ef7db7ff1627f282d55bee9b2dbf0e2fd493b",
+  "documents": {
+    "10.1056/nejmoa2505669": {
+      "sap": {
+        "pdfSha256": "ef072b06257cee877b7e43587ab64e329ac1ea7dacef1204b718afd9286c19bd",
+        "textSha256": "caa6cb1084c840a41f29fa51869e307d94ebecdfdd7cd75231df49a3e2adbf29",
+        "registryFile": "SAP_001.pdf",
+        "nct": "NCT05971940"
+      },
+      "protocol": {
+        "pdfSha256": "1c8aef7219e6eb3b25eaffbb3af2bde935147cf7acbb1f7cbe7417d80b6c4cf7",
+        "textSha256": "8ba223dbff26858213800f690754d7af83853edd1c4b7f771081b4f17ad2054f",
+        "registryFile": "Prot_000.pdf",
+        "nct": "NCT05971940"
+      }
+    },
+    "10.1056/nejmoa2511478": {
+      "sap": {
+        "pdfSha256": "6ee64a209c38bfb2fa0878c2187c79b1e6a72a5d73f03bed50c9d9cc0a9b8bc4",
+        "textSha256": "0d68658c1c595d45a7d4a8120d87114bcf7852e785e1fa8de3787bc133270ebd",
+        "registryFile": "SAP_005.pdf",
+        "nct": "NCT04078568"
+      }
+    },
+    "10.1200/jco-24-01818": {
+      "sap": {
+        "pdfSha256": "d884db0137c3ba0139da001665bdfab9927ac2654c2c1c18889e860434332f9f",
+        "textSha256": "22772680d9e3538a50831b8b1594ac9523f78e6d0d53057c103401261e4f3026",
+        "registryFile": "SAP_001.pdf",
+        "nct": "NCT03430843"
+      },
+      "protocol": {
+        "pdfSha256": "5d58d281242021ec8b1fca797478bbf7e3c2271f84f4b591c63e2bd17cacc9f4",
+        "textSha256": "6b6f44b657b4490961e89ce5cb72ca46be8225b208fb42015ed1c2a61747a28f",
+        "registryFile": "Prot_000.pdf",
+        "nct": "NCT03430843"
+      }
+    }
+  }
+}

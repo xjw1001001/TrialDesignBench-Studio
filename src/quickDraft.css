@@ -27,6 +27,18 @@
 .quick-panel .quick-tabs {
   margin: 15px 0 18px;
 }
+.map-draft-hint {
+  background: #eef8f5;
+  margin-top: 13px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--green);
+}
+.map-draft-hint p {
+  color: #405e5a;
+  margin: 4px 0;
+}
 .quick-tabs button {
   display: flex;
   align-items: center;

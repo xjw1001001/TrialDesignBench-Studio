@@ -17,19 +17,24 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from .plan_session import CALLBACK, TTL, PlanSession
 from starlette.concurrency import run_in_threadpool
 
+from packages.tdb_assist import OPERATIONS as AUTHOR_OPERATIONS
+
 from . import ai_provider
 from .ai_provider import OPENAI_BASE, Provider, ProviderError, validate_provider
 from .ai_prompts import prepare, validate_result
 
 ROLES = ("author", "answer", "judge")
-ROLE_FOR = {"compose": "author", "match": "author", "decision": "author", "questions": "author",
-            "answer": "answer", "judge": "judge"}
+ROLE_FOR = {**dict.fromkeys(AUTHOR_OPERATIONS, "author"), "answer": "answer", "solver": "answer", "judge": "judge"}
 DEFAULT_LIMITS = {"decision": 2048, "questions": 4096, "answer": 8192, "judge": 8192}
 
 
 def _fingerprint(obj):
     raw = json.dumps(obj, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     return hashlib.sha256(raw).hexdigest()
+
+
+def single_response_hash(value):
+    return _fingerprint(sorted(value.items()))
 
 
 def _require(ok, message, code=422):
@@ -103,6 +108,12 @@ class AIService:
                 "keySource": "none" if using_plan else key,
                 "ready": self.plan.ready if using_plan else bool(ready),
                 "supportsMatch": True,
+                "supportsConsult": True,
+                "supportsEvidence": True,
+                "supportsStudySet": True,
+                "supportsCritic": True,
+                "supportsPanel": True,
+                "supportsHarborReceipts": True,
                 "problem": "" if using_plan else self.problem, "plan": self.plan.public(),
                 "models": (self.plan_models if using_plan else self.models).copy(), "limits": self.limits.copy(),
                 "count": self.count, "ceiling": self.ceiling, "busy": self.busy, "recent": list(self.recent),
@@ -203,21 +214,28 @@ class AIService:
         _require(isinstance(op, str) and op in ROLE_FOR and isinstance(payload, dict), "Unknown AI operation.")
         system, content, schema = prepare(op, payload)
         config = self._config(op)
-        # Authoring a question and comparing it share the question-drafting budget.
-        limit = None if self.plan.current else self.limits["questions" if op in ("compose", "match") else op]
+        # Whole-study drafts include several answers and rubrics. Use the larger output
+        # budget while keeping the author role and its selected model.
+        budget = "answer" if op in ("solver", "study_set") else op if op in DEFAULT_LIMITS else "questions"
+        limit = None if self.plan.current else self.limits[budget]
         digest = _fingerprint([op, config.kind, config.base_url, config.model, limit, system, content, schema])
         return op, payload, system, content, schema, config, limit, digest
+
+    def _ticket(self, digest):
+        # Call under the service lock. Store only the digest, never private prompts.
+        now = time.monotonic()
+        self.pending = {k: t for k, t in self.pending.items() if t[0] > now}
+        if len(self.pending) >= 32:
+            del self.pending[next(iter(self.pending))]
+        ticket = secrets.token_urlsafe(32)
+        self.pending[ticket] = (now + 600, digest)
+        return ticket
 
     def preview(self, body):
         _require(set(body) == {"operation", "payload"}, "Invalid preview request.")
         with self.lock:
             op, _, system, content, schema, cfg, limit, digest = self._prepare(body)
-            now = time.monotonic()
-            self.pending = {k: t for k, t in self.pending.items() if t[0] > now}
-            if len(self.pending) >= 32:
-                del self.pending[next(iter(self.pending))]
-            ticket = secrets.token_urlsafe(32)
-            self.pending[ticket] = (now + 600, digest)
+            ticket = self._ticket(digest)
             return {
                 "ticket": ticket, "operation": op, "model": cfg.model, "system": system,
                 "content": content, "schema": schema, "maxTokens": limit, "requestHash": digest,
@@ -225,50 +243,66 @@ class AIService:
                 "status": self.status(),
             }
 
+    def _reserve(self, ticket, digest, cfg, calls=1):
+        # Reserve the entire batch under the lock before any reviewer can send.
+        pending = self.pending.pop(ticket, None)
+        _require(pending and pending[0] > time.monotonic() and pending[1] == digest,
+                 "This preview changed, expired or was already used. Review a fresh preview.", 409)
+        _require(not self.busy, "A model call is already in progress.", 409)
+        _require(self.count + calls <= self.ceiling, "The server session call limit has been reached.", 429)
+        _require(self.status()["ready"], "Configure the model connection first.", 409)
+        token = None
+        if cfg.kind == "chatgpt":
+            _require(cfg.model in {m["slug"] for m in self.plan.models},
+                     "Refresh the ChatGPT model list.", 409)
+            token = self.plan.token()
+        else:
+            validate_provider(cfg)
+        self.count += calls
+        self.busy = True
+        return token
+
+    @staticmethod
+    def _receipt(cfg, op, digest):
+        return {
+            "id": str(uuid4()), "time": _utc(), "operation": op, "billing": cfg.kind,
+            "host": urlsplit(cfg.base_url).netloc, "model": cfg.model, "requestedModel": cfg.model,
+            "requestHash": digest, "inputTokens": None, "outputTokens": None, "status": "failed",
+        }
+
+    def _complete(self, cfg, token, system, content, schema, limit, receipt):
+        if cfg.kind == "chatgpt":
+            try:
+                result = self.plan.call(token, cfg.model, system, content, schema)
+            except ProviderError as exc:
+                with self.lock:
+                    self.plan.problem(exc)
+                    if not self.plan.ready:
+                        self.pending.clear()
+                raise
+        else:
+            result = self.call(cfg, system, content, schema, limit)
+        for key in ("inputTokens", "outputTokens", "model"):
+            receipt[key] = result[key]
+        return result["value"]
+
     def execute(self, body):
         _require(set(body) == {"payload", "operation", "ticket", "confirm"} and body.get("confirm") is True
                  and isinstance(body["ticket"], str), "Preview and confirm a single request first.")
         with self.lock:
             op, payload, system, content, schema, cfg, limit, digest = self._prepare(body)
-            pending = self.pending.pop(body["ticket"], None)
-            _require(pending and pending[0] > time.monotonic() and pending[1] == digest,
-                     "This preview changed, expired or was already used. Review a fresh preview.", 409)
-            _require(not self.busy, "A model call is already in progress.", 409)
-            _require(self.count < self.ceiling, "The server session call limit has been reached.", 429)
-            _require(self.status()["ready"], "Configure the model connection first.", 409)
-            if cfg.kind == "chatgpt":
-                _require(cfg.model in {m["slug"] for m in self.plan.models},
-                         "Refresh the ChatGPT model list.", 409)
-                access_token = self.plan.token()
-            else:
-                validate_provider(cfg)
-            self.count += 1
-            self.busy = True
-            receipt = {
-                "id": str(uuid4()), "time": _utc(), "operation": op, "billing": cfg.kind,
-                "host": urlsplit(cfg.base_url).netloc, "model": cfg.model, "requestedModel": cfg.model,
-                "requestHash": digest, "inputTokens": None, "outputTokens": None, "status": "failed",
-            }
+            access_token = self._reserve(body["ticket"], digest, cfg)
+            receipt = self._receipt(cfg, op, digest)
         started = time.monotonic()
         try:
-            if cfg.kind == "chatgpt":
-                try:
-                    result = self.plan.call(access_token, cfg.model, system, content, schema)
-                except ProviderError as exc:
-                    with self.lock:
-                        self.plan.problem(exc)
-                        if not self.plan.ready:
-                            self.pending.clear()
-                    raise
-            else:
-                result = self.call(cfg, system, content, schema, limit)
-            for key in ("inputTokens", "outputTokens", "model"):
-                receipt[key] = result[key]
+            result = self._complete(cfg, access_token, system, content, schema, limit, receipt)
             try:
-                value = validate_result(op, payload, result["value"])
+                value = validate_result(op, payload, result)
             except (ValueError, TypeError, KeyError, IndexError, RecursionError):
                 raise HTTPException(502, "The model response failed the evidence, ID or format checks. "
                                     "Nothing was applied. Review the request before trying again.") from None
+            if op == "solver" and payload["stage"] == "single":
+                receipt["responseHash"] = single_response_hash(value)
             receipt["status"] = "completed"
             return {"value": value, "receipt": receipt}
         except (ProviderError, HTTPException):
@@ -283,6 +317,7 @@ class AIService:
 
 
 def install_ai(app, read_payload, directory):
+    from .review_panel import ACTIONS, review_action
     service = AIService(directory)
     app.state.ai = service
 
@@ -306,12 +341,16 @@ def install_ai(app, read_payload, directory):
     @app.post("/api/ai/{action}")
     async def ai_action(action: str, request: Request):
         methods = {"settings": service.configure, "preview": service.preview, "run": service.execute}
+        if action in ACTIONS:
+            methods[action] = lambda body: review_action(service, action, body)
         if action == "plan":
             uri = str(request.base_url).rstrip("/") + CALLBACK
             methods["plan"] = lambda body: service.plan_action(body, uri)
         _require(action in methods, "Unknown AI action.", 404)
         _require(request.headers.get("x-studio-client") == "local", "Open this action in Studio.", 403)
-        raw = await read_payload(request, "application/json", 16384 if action in {"settings", "plan"} else 6 * 1024**2)
+        # A panel import adds up to 8 MiB of external replies to the original 6 MiB request.
+        limits = {"settings": 16384, "plan": 16384, "panel-import": 14 * 1024**2}
+        raw = await read_payload(request, "application/json", limits.get(action, 6 * 1024**2))
         try:
             body = json.loads(raw)
             _require(isinstance(body, dict), "A JSON object is required.")

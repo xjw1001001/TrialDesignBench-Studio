@@ -54,6 +54,8 @@
     .hero .kicker::before { content: ''; width: 25px; height: 2px; background: #3d9c84; }
     h1 { font: 500 clamp(2.25rem, 4.3vw, 3.55rem)/1.08 var(--serif); letter-spacing: -.047em; margin: 8px 0 12px; }
     .hero p { max-width: 62ch; color: var(--sub); font-size: .96rem; }
+    .hero .guides { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 15px; font-size: .87rem; }
+    .guides a { color: #086f59; text-decoration: underline; text-underline-offset: 4px; font-weight: 650; }
     .metrics { display: flex; flex-shrink: 0; }
     .metrics div { display: flex; flex-direction: column-reverse; padding-inline: clamp(19px, 2.2vw, 36px); }
     .metrics div + div { border-left: 1px solid #cedad6; }
@@ -254,6 +256,11 @@
         <div class="kicker">Public submissions · Read only</div>
         <h1>Trial design questions</h1>
         <p>Read a study’s statistical analysis plan, try the questions, then reveal the scoring rubrics.</p>
+        <nav class="guides" aria-label="Studio workflows">
+          <b>Studio workflows</b>
+          <a href="./workflows/en.html" hreflang="en">English →</a>
+          <a href="./workflows/zh.html" hreflang="zh" lang="zh-Hans">中文演练 →</a>
+        </nav>
       </div>
       <dl class="metrics" hidden>
         <div><dt>Studies</dt><dd id="study-count"></dd></div>

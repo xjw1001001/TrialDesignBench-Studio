@@ -313,6 +313,30 @@ test('notes and closure require the right open target and a human decision, then
   )
 })
 
+test('retests start after feedback and exclude preloaded scores and paired ratings', () => {
+  const { data, manual } = sample()
+  const other = { ...manual, id: 'second-answer', time: time(4) }
+  delete other.attemptId
+  data.calibrations!.push(other)
+  assert.deepEqual(retests(data, first(data)), [])
+  const reviewed = recordFeedback(data, first(data), event('note', 5))
+  assert.deepEqual(retests(reviewed, first(reviewed)), [])
+  const later = { ...other, id: 'retest', time: time(6) }
+  const paired = { ...manual, id: 'other-reviewer', time: time(7) }
+  const rescored = { ...reviewed, calibrations: [...reviewed.calibrations!, later, paired] }
+  assert.deepEqual(
+    retests(rescored, first(rescored)).map((x) => x.report.id),
+    ['retest'],
+  )
+  const closed = recordFeedback(
+    rescored,
+    first(rescored),
+    event('resolve', 8, { retestId: later.id }),
+  )
+  const reopened = recordFeedback(closed, first(closed), event('reopen', 9))
+  assert.deepEqual(retests(reopened, first(reopened)), [])
+})
+
 test('retest needs a later revision and respects stable IDs, public input and saved response identity', () => {
   const { data, manual } = sample()
   const revised = recordFeedback(data, first(data), event('revision', 4))

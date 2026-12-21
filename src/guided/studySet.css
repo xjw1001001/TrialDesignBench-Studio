@@ -1,0 +1,178 @@
+.ss-page {
+  max-width: 1020px;
+}
+.ss-page h3 {
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 0;
+}
+.ss-page h3 svg,
+.ss-page h2 svg {
+  display: inline-block;
+  vertical-align: middle;
+  color: var(--green);
+}
+.ss-page label {
+  min-width: 0;
+}
+.ss-page .ss-quota,
+.ss-range,
+.ss-send,
+.ss-counts,
+.ss-steps,
+.ss-steps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ss-page .ss-quota {
+  justify-content: space-between;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.ss-page .ss-quota input {
+  width: 72px;
+  flex: none;
+}
+.ss-page .ss-quota small {
+  display: block;
+  font-weight: 400;
+}
+.ss-report > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 14px;
+  padding: 9px 4px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.ss-report > div > b:last-child {
+  text-align: right;
+}
+.ss-report p,
+.ss-report small {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.ss-report p {
+  color: #864712;
+}
+.ss-range label {
+  flex: 1;
+}
+.ss-range input {
+  width: 100%;
+  display: block;
+  margin-top: 6px;
+}
+.ss-send {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.ss-send > div {
+  flex: 1;
+  min-width: min(275px, 100%);
+}
+.ss-send p {
+  margin: 4px 0 0;
+}
+.ss-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  gap: 6px;
+}
+.ss-steps li {
+  flex: 1;
+  padding: 13px 14px;
+  border-bottom: 3px solid #dce6e9;
+  font-size: 13px;
+  font-weight: 600;
+  color: #657781;
+}
+.ss-steps span {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  background: #e2e9ec;
+}
+.ss-steps [aria-current],
+.ss-steps .ss-done {
+  border-color: var(--green);
+  color: var(--green);
+}
+.ss-steps [aria-current] span,
+.ss-steps .ss-done span {
+  background: var(--green);
+  color: white;
+}
+.ss-counts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.ss-counts div,
+.ss-status {
+  background: #edf6f3;
+  padding: 10px 14px;
+  border-radius: 7px;
+  color: #205f53;
+  font-size: 13px;
+  font-weight: 550;
+}
+.ss-counts b {
+  display: block;
+  font-size: 23px;
+}
+.ss-status {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+.ss-draft blockquote {
+  margin: 0 0 12px;
+  padding: 10px 16px;
+  border-left: 3px solid #4b928a;
+  background: #f6f9f9;
+  white-space: pre-wrap;
+}
+.ss-draft.ss-aside {
+  background: #f7f9f9;
+}
+.study-after-add {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.study-after-add label {
+  white-space: normal;
+  line-height: 1.4;
+}
+@media (max-width: 650px) {
+  .ss-steps li {
+    align-self: stretch;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 7px;
+    padding: 8px 3px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .ss-counts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .study-after-add {
+    order: -1;
+    width: 100%;
+  }
+  .modalfoot:has(.study-after-add) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .ss-page .ss-send .btn {
+    width: 100%;
+  }
+}

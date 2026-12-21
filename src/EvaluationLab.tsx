@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight, Download, Play } from 'lucide-react'
+import { ArrowUpRight, ChartColumn, Download, Play } from 'lucide-react'
 import { download, PageTitle, stamp, useApp } from './core'
 import { compareRuns, evaluationSets, type EvaluationSet } from './evaluationMetrics'
 import './evaluationLab.css'
@@ -243,11 +243,16 @@ export function EvaluationLab() {
         title="Evaluation lab"
         description="Compare saved model responses scored against the same task and rubric."
       >
-        {trial && (
-          <a className="btn brandbtn" href={'#exports/' + trial.id}>
-            <Play /> Open evaluation
+          <a className="btn soft" data-testid="solver-open" href="#solver">API-only solver</a>
+          <a className="btn soft" data-testid="harbor-open" href="#harbor">
+            <ChartColumn /> Harbor · Compare skills
           </a>
-        )}
+        <a className="btn" href="#coverage">
+          <ChartColumn /> Coverage
+        </a>
+        <a className="btn brandbtn" href={trial ? '#exports/' + trial.id : '#exports'}>
+          <Play /> Open evaluation &amp; exports
+        </a>
       </PageTitle>
       <div className="stack">
         {trial && (

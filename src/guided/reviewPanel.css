@@ -1,0 +1,91 @@
+.rp h2,
+.rp-status,
+.rp-role {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.rp h2 svg {
+  color: var(--green);
+  flex: none;
+}
+.rp h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.rp .actions {
+  flex-wrap: wrap;
+}
+.rp select {
+  max-width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.rp label {
+  min-width: 0;
+}
+.rp .actions label,
+.rp .stack,
+.rp details,
+.rp-role,
+.rp .wf-check {
+  min-width: 0;
+}
+.rp-count,
+.rp-status {
+  font-size: 13px;
+  font-weight: 580;
+  color: #0c6357;
+  background: #e8f5ef;
+  border-radius: 7px;
+  padding: 7px 10px;
+}
+.rp summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 580;
+  font-size: 13px;
+}
+.rp details[open] > summary {
+  margin-bottom: 8px;
+}
+.rp pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  overflow: auto;
+  max-height: 260px;
+  padding: 10px;
+  background: #f4f8f9;
+  margin: 8px 0;
+}
+.rp-fix {
+  border-left: 3px solid #9ec4c2;
+  padding-left: 12px;
+  display: grid;
+  gap: 6px;
+}
+.rp-role {
+  justify-content: space-between;
+  border-top: 1px solid var(--border);
+  padding-top: 9px;
+  align-items: baseline;
+}
+.rp-role label {
+  flex: none;
+  padding: 7px 10px;
+}
+.rp details + details {
+  margin-top: 10px;
+}
+.rp .wf-criterion p {
+  white-space: pre-wrap;
+}
+.rp input[type='file'] {
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .rp-role {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

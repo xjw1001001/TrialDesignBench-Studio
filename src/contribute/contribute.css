@@ -1,0 +1,94 @@
+.contribution,
+.contribution .panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.contribution .panel {
+  padding: clamp(14px, 2vw, 24px);
+}
+.contribution .between,
+.contribution .actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.contribution summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 8px 0;
+}
+.contribution pre,
+.ct-preview {
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  max-height: 48vh;
+  font-size: 0.9rem;
+}
+.contribution .ct-list details {
+  border-top: 1px solid var(--border);
+  padding: 5px 0;
+}
+.ct-excerpt {
+  display: block;
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 400;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ct-list details[open] .ct-excerpt {
+  display: none;
+}
+.ct-versions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+.ct-versions section {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.ct-versions section:last-child {
+  background: var(--pale);
+}
+.ct-question p {
+  margin: 8px 0;
+}
+.ct-list p {
+  white-space: pre-wrap;
+}
+.ct-list ul {
+  list-style: disc;
+  padding-left: 20px;
+}
+.ct-list li {
+  margin: 6px 0;
+}
+.ct-flag {
+  display: block;
+  font-size: 0.9rem;
+  color: #944f09;
+}
+.contribution label.ct-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.contribution .ct-check input {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  accent-color: var(--green);
+}
+.ct-local {
+  padding: 15px;
+  border-radius: 10px;
+  background: var(--pale);
+}
+.ct-local svg {
+  display: inline;
+  vertical-align: middle;
+}

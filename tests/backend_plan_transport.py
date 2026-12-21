@@ -103,9 +103,11 @@ class PlanTransport(TestCase):
 
     def test_completed_deltas_and_unknown_usage(self):
         events = [{"type": "response.output_text.delta", "delta": s} for s in ('{"title":', '"abc"}')]
-        self.assertEqual(run(lambda req: stream(*events, done())),
-                         {"model": "test", "value": {"title": "abc"}, "inputTokens": None,
+        created = {"type": "response.created", "response": {"model": "test-resolved"}}
+        self.assertEqual(run(lambda req: stream(created, *events, done())),
+                         {"model": "test-resolved", "value": {"title": "abc"}, "inputTokens": None,
                           "outputTokens": None})
+        self.reject(lambda req: stream(*events, done()))
         self.reject(lambda req: stream(*events))
         self.reject(lambda req: stream(*events, {"type": "response.incomplete"}), 422)
         self.reject(lambda req: stream(*events, done(status="failed")))

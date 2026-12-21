@@ -1,13 +1,17 @@
 import { useState } from 'react'
-import { ArrowRight, GitFork, Plus, Search, X } from 'lucide-react'
-import { Badge, Empty, Modal, PageTitle, nav, states, statuses, urlD, useApp } from './core'
-import { ReadingView } from './ReadingView'
-import type { Decision, Question, Status } from './types'
-import './questionLibrary.css'
-
-export function questionPath(d: Decision, q: Question) {
-  return urlD(d.id, 'questions') + '/' + q.id
-}
+import { ArrowRight, GitFork, Plus, ScanSearch, Search, X } from 'lucide-react'
+import { Empty, Modal, PageTitle, nav, states, statuses, useApp } from './core'
+import { WorkflowLinks } from './guided/Hub'
+import type { Decision, Status } from './types'
+import {
+  ListContent,
+  TrialSelect,
+  listPath,
+  useListGroups,
+  questionCount,
+  useListView,
+} from './ListViews'
+export { questionPath } from './ListViews'
 
 export function NewQuestionButton({ trialId }: { trialId?: string }) {
   const { trials, dialog } = useApp()
@@ -72,39 +76,45 @@ export function NewQuestionButton({ trialId }: { trialId?: string }) {
   )
 }
 
-export function QuestionLibrary({ decision }: { decision?: Decision }) {
-  const { ds, trials } = useApp()
-  const [trialId, select] = useState(decision?.trialId || '')
+export function QuestionLibrary({
+  decision,
+  statusFilter,
+  trialId,
+}: {
+  decision?: Decision
+  statusFilter: string | null
+  trialId: string
+}) {
+  const { trials } = useApp()
+  const { view, selector } = useListView()
   const [term, search] = useState('')
-  const [status, filter] = useState<Status | ''>('')
+  const status = statuses.find((s) => s === statusFilter) ?? ''
   const query = term.trim().toLowerCase()
-  const trialNames = new Map(trials.map((t) => [t.id, t.name]))
-  const byId = new Map(ds.map((d) => [d.id, d]))
-  const items = ds.flatMap((d) => {
-    if (trialId && d.trialId !== trialId) return []
-    const trial = trialNames.get(d.trialId)
-    return d.questions.flatMap((q) => {
-      // A secondary link adds context, never another copy of the question.
-      const linked = q.linkedDecisions ?? []
-      if (decision && d.id !== decision.id && !linked.some((link) => link.id === decision.id))
-        return []
-      if (
-        query &&
-        ![trial, q.label, q.prompt, q.element, d.title, d.category, ...linked.map((l) => l.title)]
-          .join(' ')
-          .toLowerCase()
-          .includes(query)
-      )
-        return []
-      return [{ d, q, trial, linked }]
+  const groups = useListGroups(decision?.trialId || trialId)
+    .map((group) => {
+      const { d, trial } = group
+      const questions = group.questions.filter((q) => {
+        const linked = q.linkedDecisions ?? []
+        if (decision && d.id !== decision.id && !linked.some((link) => link.id === decision.id))
+          return false
+        return (
+          !query ||
+          [trial, q.label, q.prompt, q.element, d.title, d.category, ...linked.map((l) => l.title)]
+            .join(' ')
+            .toLowerCase()
+            .includes(query)
+        )
+      })
+      return { ...group, questions }
     })
-  })
-  const shown = items.filter(({ d }) => !status || d.status === status)
+    .filter((g) => g.questions.length)
+  const shown = groups.filter(({ d }) => !status || d.status === status)
+  function path(s: Status | '') {
+    return listPath(decision ? 'questions/' + decision.id : 'questions', trialId, s)
+  }
   function reset() {
-    if (decision) nav('questions')
-    select('')
+    nav('questions')
     search('')
-    filter('')
   }
   return (
     <div className="question-catalog">
@@ -112,15 +122,22 @@ export function QuestionLibrary({ decision }: { decision?: Decision }) {
         title="Questions"
         description="Open a question to edit it or use Reading view to check its prompt, answer and rubric."
       >
-        <NewQuestionButton trialId={trialId} />
+        <a className="btn" href={'#' + listPath('critic', decision?.trialId || trialId)}>
+          <ScanSearch /> Critic Agent
+        </a>
+        <a className="btn" href={'#' + listPath('decisions', trialId)}>
+          <GitFork /> Decision library
+        </a>
+        <NewQuestionButton trialId={decision?.trialId || trialId} />
       </PageTitle>
+      <WorkflowLinks trialId={decision?.trialId || trialId} />
       {decision && (
         <div className="catalog-scope">
           <GitFork size={16} />
           <span>
             Questions linked to <b>{decision.title || 'Untitled decision'}</b>
           </span>
-          <a className="link" href="#questions">
+          <a className="link" href={'#' + listPath('questions', trialId)}>
             <X /> Clear
           </a>
         </div>
@@ -131,10 +148,10 @@ export function QuestionLibrary({ decision }: { decision?: Decision }) {
             key={s}
             className={status === s ? 'on' : ''}
             aria-pressed={status === s}
-            onClick={() => filter(s)}
+            onClick={() => nav(path(s))}
           >
             {s ? states[s] : 'All'}
-            <span>{items.filter(({ d }) => !s || d.status === s).length}</span>
+            <span>{questionCount(groups.filter(({ d }) => !s || d.status === s))}</span>
           </button>
         ))}
       </div>
@@ -150,22 +167,11 @@ export function QuestionLibrary({ decision }: { decision?: Decision }) {
           />
         </div>
         {!decision && (
-          <select
-            className="compact"
-            aria-label="Filter by trial"
-            value={trialId}
-            onChange={(e) => select(e.target.value)}
-          >
-            <option value="">All trials</option>
-            {trials.map((trial) => (
-              <option key={trial.id} value={trial.id}>
-                {trial.name}
-              </option>
-            ))}
-          </select>
+          <TrialSelect value={trialId} on={(id) => nav(listPath('questions', id, status))} />
         )}
+        {selector}
       </div>
-      <section className="panel" aria-label="Question results">
+      <section className={shown.length ? '' : 'panel'} aria-label="Question results">
         {!shown.length &&
           (decision || status || trialId || query ? (
             <Empty title="No matching questions">
@@ -181,39 +187,15 @@ export function QuestionLibrary({ decision }: { decision?: Decision }) {
               </p>
             </Empty>
           ))}
-        {shown.map(({ d, q, trial, linked }) => (
-          <article className="catalog-item" key={d.id + '/' + q.id}>
-            <div className="catalog-meta">
-              <b>{trial}</b>
-              <span>{q.kind === 'extraction_only' ? 'Extraction only' : 'Derivation with R'}</span>
-              <span>
-                {q.criteria.length} {q.criteria.length === 1 ? 'criterion' : 'criteria'}
-              </span>
-            </div>
-            <Badge s={d.status} />
-            <a className="catalog-question" href={'#' + questionPath(d, q)}>
-              <h2>{q.label.trim() || 'Untitled question'}</h2>
-              <p>{q.prompt.trim() || 'No prompt yet.'}</p>
-            </a>
-            <div className="catalog-links">
-              <a href={'#' + urlD(d.id)}>
-                <GitFork size={14} /> {d.title || 'Untitled decision'}
-              </a>
-              {linked.map((link) => {
-                const other = byId.get(link.id)
-                const label = (link.title || 'Untitled decision') + ' · v' + link.revision
-                return other?.trialId === d.trialId ? (
-                  <a key={link.id} href={'#' + urlD(link.id)}>
-                    <GitFork size={14} /> {label}
-                  </a>
-                ) : (
-                  <span key={link.id}>{label}</span>
-                )
-              })}
-            </div>
-            <ReadingView q={q} />
-          </article>
-        ))}
+        {!!shown.length && (
+          <ListContent
+            key={[trialId, status, query].join('/')}
+            groups={shown}
+            mode="questions"
+            view={view}
+            searching={!!query}
+          />
+        )}
       </section>
     </div>
   )

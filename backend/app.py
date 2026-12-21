@@ -15,6 +15,9 @@ from starlette.concurrency import run_in_threadpool
 from .extract import MAX_PDF_BYTES, extract_pages
 from .models import Snapshot, Studio
 from .ai_service import install_ai
+from .contribute import install_contribute
+from .harbor_service import install_harbor, validate_harbor_history
+from .harbor_single import install_single, validate_single_history
 from .persistence import StaleWrite, WorkspaceStore
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,6 +67,9 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
     app = FastAPI(title="TrialDesignBench Studio", docs_url=None, redoc_url=None, openapi_url=None)
 
     install_ai(app, read_payload, storage or data_dir())
+    install_contribute(app, read_payload, store, storage or data_dir())
+    install_harbor(app, read_payload, store, storage or data_dir())
+    install_single(app, read_payload, store, storage or data_dir())
 
     @app.middleware("http")
     async def local_only(request: Request, call_next):
@@ -184,6 +190,29 @@ def validate_and_write(store: WorkspaceStore, raw: bytes) -> JSONResponse:
         before = store.read()
         if snapshot.version != before["version"]:
             raise StaleWrite(before["version"])
+        try:
+            validate_harbor_history(store.path.parent / "harbor", before["data"], incoming)
+            validate_single_history(store.path.parent / "harbor-single", before["data"], incoming)
+        except (ValueError, KeyError, TypeError, OSError, RecursionError) as exc:
+            raise HTTPException(422, "Preserve original Harbor results and reopen the latest checkpoint.") from exc
+        # Existing references (including past submissions) must keep resolving
+        # to the same protocol even when the primary source is a separate SAP.
+        pins = {t["id"]: t.get("workflowProtocol") for t in incoming["trials"]}
+        for trial in before["data"]["trials"]:
+            if "workflowProtocol" in trial and pins.get(trial["id"]) != trial["workflowProtocol"]:
+                raise HTTPException(422, "A pinned protocol cannot be replaced or removed.")
+        # Guided comments may predate the first model score. Keep them and the
+        # submitted versions they refer to even when the author reopens a task.
+        saved_reviews = {r["id"]: r for r in incoming["reviews"]}
+        for review in before["data"]["reviews"]:
+            if (review.get("guidedId") or review.get("harborPairId")) and saved_reviews.get(review["id"]) != review:
+                raise HTTPException(422, "Add a new note instead of changing saved review feedback.")
+        decisions = {d["id"]: d for d in incoming["decisions"]}
+        for old in before["data"]["decisions"]:
+            if old.get("guidedId"):
+                saved = decisions.get(old["id"], {}).get("history", [])
+                if saved[:len(old["history"])] != old["history"]:
+                    raise HTTPException(422, "Submitted guided revisions must stay in the history.")
         for collection in ("aiAttempts", "aiGrades", "calibrations"):
             exists = {item["id"]: item for item in incoming.get(collection, [])}
             if any(exists.get(item["id"]) != item for item in before["data"].get(collection, [])):

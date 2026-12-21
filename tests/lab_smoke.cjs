@@ -59,6 +59,245 @@ async function checkLayout(page, name, focus) {
   }
 }
 
+async function checkQuestionStatus(page) {
+  const example = structuredClone(snapshot)
+  const [draft, approved] = example.data.decisions
+  draft.status = 'draft'
+  const { id, revision, title, rule, scope, exceptions } = approved
+  draft.questions.push({
+    ...draft.questions[0],
+    id: 'q-linked',
+    label: 'Linked question',
+    linkedDecisions: [{ id, revision, title, rule, scope, exceptions }],
+  })
+  // Each secondary rule is context only. The primary rule supplies the question status.
+  const loadOverview = async () => {
+    await page.route(origin + '/api/state', (route) => route.fulfill({ json: example }), {
+      times: 1,
+    })
+    await page.goto(origin)
+    await page.getByRole('heading', { name: 'Question status' }).waitFor()
+  }
+  await loadOverview()
+  const total = page.locator('.donut-wrap b')
+  const legend = page.locator('.legend button')
+  assert.equal(await total.textContent(), '3')
+  assert.deepEqual(await legend.locator('b').allTextContents(), ['2', '0', '0', '1'])
+  await page.getByRole('heading', { name: 'Questions by trial' }).waitFor()
+  assert.equal(await page.locator('.catalog-item').count(), 3)
+  await checkLayout(page, 'question-overview')
+  const linkedQuestion = page.getByRole('link', { name: /Linked question/ })
+  assert.equal(
+    await linkedQuestion.getAttribute('href'),
+    '#decision/' + draft.id + '/questions/q-linked',
+  )
+  assert.equal(await page.locator('.continue h2').textContent(), draft.questions[0].label)
+  for (const [name, count] of [
+    ['Draft', 2],
+    ['Approved', 1],
+    ['In review', 0],
+  ]) {
+    await legend.filter({ hasText: name }).click()
+    await page.getByRole('button', { name: new RegExp(name), pressed: true }).waitFor()
+    assert.equal(await page.locator('.catalog-item').count(), count)
+    if (name === 'Draft') {
+      const search = page.getByRole('searchbox', { name: 'Search questions' })
+      await search.fill('Linked question')
+      await page.locator('.list-tabs button').filter({ hasText: 'All' }).click()
+      await page.waitForURL('**/#questions')
+      assert.equal(await search.inputValue(), 'Linked question')
+      assert.equal(await page.locator('.catalog-item').count(), 1)
+    }
+    if (name === 'In review') {
+      await page.getByRole('button', { name: 'Clear filters' }).click()
+      await page.waitForURL('**/#questions')
+      await page.locator('.catalog-item').nth(2).waitFor()
+    }
+    await page.locator('nav a[href="#home"]').click()
+    await total.waitFor()
+  }
+  // A rule without any questions contributes zero to both the total and its status.
+  example.data.decisions = [{ ...draft, questions: [] }]
+  await page.goto('about:blank')
+  await loadOverview()
+  assert.equal(await total.textContent(), '0')
+  assert.deepEqual(await legend.locator('b').allTextContents(), ['0', '0', '0', '0'])
+}
+
+async function checkListViews(page) {
+  const example = structuredClone(snapshot)
+  const { projects, trials, decisions } = example.data
+  const trial = { ...trials[0], id: 'second-trial', name: 'VISIT-02' }
+  trials.push(trial)
+  projects[0].trialIds.push(trial.id)
+  const second = structuredClone(decisions[0])
+  Object.assign(second, {
+    trialId: trial.id,
+    id: 'second-window',
+    status: 'review',
+    updated: '2026-02-12T12:00:00Z',
+  })
+  second.questions[0].id = 'q-start'
+  second.questions.push({ ...second.questions[0], id: 'q-end', label: 'Last eligible visit' })
+  decisions.push(second)
+  await page.route(origin + '/api/state', (route) => route.fulfill({ json: example }), { times: 1 })
+  await page.reload()
+  const view = page.getByLabel('List view')
+  const filter = page.getByLabel('Filter by trial')
+  const groups = page.locator('.trial-group')
+  const rows = page.locator('.catalog-item')
+  const navigate = async (id) => {
+    await page.locator('nav[aria-label="Workspace"] a[href^="#' + id + '"]').click()
+    await page.locator('nav a[aria-current][href^="#' + id + '"]').waitFor()
+  }
+  assert.equal(await view.inputValue(), 'trial')
+  assert.equal(await groups.count(), 2)
+  await filter.selectOption(trial.id)
+  await groups.filter({ hasText: 'VISIT-01' }).waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('.donut-wrap b').textContent(), '2')
+  await view.selectOption('latest')
+  assert.equal(await filter.inputValue(), trial.id)
+  assert.equal(await groups.count(), 0)
+  assert.equal(await rows.count(), 2)
+  await filter.selectOption('')
+  await rows.nth(3).waitFor()
+  assert.match(await rows.first().innerText(), /VISIT-02/)
+  await checkLayout(page, 'overview-latest')
+
+  await navigate('questions')
+  assert.equal(await view.inputValue(), 'latest')
+  await view.selectOption('status')
+  assert.equal(await page.locator('.status-group .catalog-item').count(), 4)
+  await checkLayout(page, 'questions-status')
+  await view.selectOption('trial')
+  const group = groups.filter({ hasText: trial.name })
+  const decision = group.locator('.decision-group')
+  const expand = async (toggle) => {
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  }
+  const trialToggle = group.locator('.trial-toggle')
+  const decisionToggle = decision.locator('.decision-toggle')
+  await expand(trialToggle)
+  await expand(decisionToggle)
+  const question = decision.locator('.catalog-item').filter({ hasText: 'Last eligible visit' })
+  await question.waitFor()
+  await checkLayout(page, 'questions-trial')
+  await decisionToggle.click()
+  await question.waitFor({ state: 'hidden' })
+  await trialToggle.click()
+  await decisionToggle.waitFor({ state: 'hidden' })
+
+  await navigate('reviews')
+  assert.equal(await view.inputValue(), 'trial')
+  await view.selectOption('latest')
+  await page.locator('.review-entry').first().waitFor()
+  await checkLayout(page, 'reviews-latest')
+  await view.selectOption('status')
+  await page.locator('.status-group').first().waitFor()
+  await checkLayout(page, 'reviews-status')
+  await view.selectOption('trial')
+  await expand(trialToggle)
+  await expand(decisionToggle)
+  await checkLayout(page, 'reviews-trial')
+  await decision.locator('a[href^="#decision/second-window/review/q-end"]').click()
+  const opened = page.locator('details.questionDetail[open] summary')
+  await opened.waitFor()
+  assert.match(await opened.innerText(), /Last eligible visit/)
+  await page.goto('about:blank')
+  await page.goto(origin)
+}
+
+async function checkWorkspaceNavigation(page) {
+  const sidebar = page.locator('#studio-navigation')
+  const workspace = sidebar.getByRole('navigation', { name: 'Workspace' })
+  await workspace.waitFor()
+  assert.deepEqual(await workspace.locator('a').allTextContents(), [
+    'Overview',
+    'Guided workflows',
+    'Questions',
+    'Review queue',
+    'Evaluation lab',
+    'Feedback loop',
+  ])
+  assert.ok(await sidebar.getByRole('button', { name: 'Add trial' }).isVisible())
+  assert.equal(await sidebar.getByRole('link', { name: 'AI settings' }).getAttribute('href'), '#ai')
+  await sidebar.getByRole('link', { name: 'Trial library' }).click()
+  await page.getByRole('heading', { name: 'Trial library' }).waitFor()
+  await workspace.getByRole('link', { name: 'Questions' }).click()
+  await page.getByRole('link', { name: 'Decision library' }).click()
+  await page.getByRole('heading', { name: 'Decision library' }).waitFor()
+  assert.equal(await workspace.locator('a[aria-current]').textContent(), 'Questions')
+  await page.locator('.crumb a[href="#questions"]').click()
+  await page.getByRole('heading', { name: 'Questions', exact: true }).waitFor()
+  await page.setViewportSize({ width: 390, height: 844 })
+  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  await menu.click()
+  await workspace.getByRole('link', { name: 'Evaluation lab' }).click()
+  await sidebar.waitFor({ state: 'hidden' })
+  await page.getByRole('link', { name: 'Coverage', exact: true }).click()
+  await page.waitForURL('**/#coverage')
+  await page.setViewportSize({ width: 1460, height: 940 })
+  assert.equal(await workspace.locator('a[aria-current]').textContent(), 'Evaluation lab')
+}
+
+async function checkReviewPanes(page) {
+  const list = page.locator('.loop-list')
+  const toggle = page.locator('.loop-toggle')
+  const nav = page.locator('.bar .desk-toggle')
+  const note = page.getByLabel('Review note')
+  const width = () => page.locator('.loop-item').evaluate((node) => node.clientWidth)
+  const checkList = async (open) => {
+    await page.locator(`.loop-toggle[aria-expanded="${open}"]`).waitFor()
+    assert.equal(await list.isVisible(), open)
+  }
+
+  await checkList(true)
+  const originalWidth = await width()
+  await note.fill('Unsubmitted review')
+  await toggle.click()
+  await checkList(false)
+  assert.ok((await width()) > originalWidth, 'Collapsing the queue should widen the review')
+  assert.equal(await nav.getAttribute('aria-expanded'), 'true')
+  await nav.click()
+  assert.equal(await nav.getAttribute('aria-expanded'), 'false')
+  await checkList(false)
+  await toggle.click()
+  await checkList(true)
+  assert.equal(await nav.getAttribute('aria-expanded'), 'false')
+  await nav.click()
+  await toggle.click()
+  assert.equal(await note.inputValue(), 'Unsubmitted review')
+
+  const criterion = page.locator('.loop-ruling > p')
+  const last = await criterion.innerText()
+  await page.getByRole('button', { name: 'Previous item', exact: true }).click()
+  assert.notEqual(await criterion.innerText(), last)
+  assert.equal(await note.inputValue(), '')
+  await page.getByRole('button', { name: 'Next item', exact: true }).click()
+  assert.equal(await criterion.innerText(), last)
+  assert.equal(await note.inputValue(), 'Unsubmitted review')
+  await note.fill('')
+  await checkList(false)
+  await nav.click()
+  await page.reload()
+  await checkList(false)
+  assert.equal(await nav.getAttribute('aria-expanded'), 'false')
+  await nav.click()
+  await toggle.click()
+  await checkList(true)
+
+  // Mobile choices never replace the desktop preference.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await checkList(false)
+  await toggle.click()
+  await checkList(true)
+  await list.locator('button').last().click()
+  await checkList(false)
+  assert.equal(await criterion.innerText(), last)
+  await page.setViewportSize({ width: 1460, height: 940 })
+  await checkList(true)
+}
+
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true })
   try {
@@ -82,8 +321,9 @@ async function run() {
       errors.push('Unexpected request ' + request.method() + ' ' + file)
       return route.abort()
     })
-    await page.goto(origin)
-    await page.locator('nav a[href="#coverage"]').click()
+    await checkQuestionStatus(page)
+    await checkListViews(page)
+    await checkWorkspaceNavigation(page)
     await page.getByLabel('Filter by trial').selectOption('synthetic-visit')
     const metrics = page.locator('.cov-metrics b')
     assert.deepEqual(await metrics.allTextContents(), ['2', '2 / 2', '2', '2 / 2'])
@@ -136,6 +376,8 @@ async function run() {
 
     await lab.getByRole('link', { name: 'Open evaluation' }).click()
     await page.waitForURL('**/#exports/synthetic-visit')
+    await page.locator('.crumb a[href="#exports"]').waitFor()
+    assert.equal(await page.locator('nav a[aria-current]').textContent(), 'Evaluation lab')
     await page.locator('.score-history .action-row').filter({ hasText: 'Report ai-1' }).click()
     const pair = page.locator('.rating-pair')
     await pair.getByRole('heading', { name: 'Human and model ratings' }).waitFor()
@@ -157,13 +399,46 @@ async function run() {
     await page.waitForURL('**/#feedback/ai-1')
     await page.getByRole('button', { name: 'Disagreements · 1' }).click()
     assert.equal(await page.locator('.loop-list button').count(), 1)
-    await page.getByText(/Disagrees on this answer/).waitFor()
-    await page.getByText(/Source evidence · 1/).click()
-    await page
-      .getByText(/Protocol A accepts observations/)
-      .first()
-      .waitFor()
+    assert.equal(await page.locator('.loop-list').isVisible(), false)
+    const item = page.locator('.loop-item')
+    const source = item.locator('.loop-source')
+    await source.getByText(/Protocol A accepts observations/).waitFor()
+    // Later example ratings already exist, but no feedback has been recorded yet.
+    assert.equal(await item.locator('.loop-log, .loop-retest').count(), 0)
+    assert.equal(await item.getByText('Build and retest', { exact: true }).count(), 0)
+    assert.ok(await source.getByText('Fictional protocol', { exact: false }).isVisible())
+    assert.match(
+      await source.getByRole('link', { name: 'Open source' }).getAttribute('href'),
+      /^#trial\/synthetic-visit\/source\/window\/ai-1\/q-window\/0$/,
+    )
+    const flow = await item
+      .locator('.loop-source, .loop-qa, .loop-ruling')
+      .evaluateAll((nodes) => nodes.map((node) => node.className))
+    assert.deepEqual(flow, ['loop-source', 'loop-qa', 'loop-ruling'])
+    const answer = item.locator('.loop-qa')
+    await answer.getByText(/A participant has an observation/).waitFor()
+    await answer.getByText('Synthetic answer 1 for P-001').waitFor()
+    const ratings = item.locator('.loop-rating')
+    assert.deepEqual(await ratings.locator('strong').allTextContents(), [
+      'AI judge',
+      'Human reviewer',
+    ])
+    assert.deepEqual(await ratings.locator('.loop-verdict').allTextContents(), ['unclear', 'fail'])
+    assert.ok(await ratings.last().getByText('No explanation recorded.').isVisible())
+    assert.ok(!(await item.locator('.loop-meta button').isVisible()))
     await checkLayout(page, 'feedback-disagreement')
+    await page.getByRole('button', { name: 'All · 4' }).click()
+    await page.locator('.loop-meta').scrollIntoViewIfNeeded()
+    await page.locator('.loop-list button').last().click()
+    await source
+      .getByRole('link', { name: 'Open source' })
+      .and(page.locator('[href*="/source/tie/"]'))
+      .waitFor()
+    await page.waitForFunction(() => {
+      const box = document.querySelector('.loop-source').getBoundingClientRect()
+      return box.top > 60 && box.bottom < window.innerHeight
+    })
+    await checkReviewPanes(page)
     assert.deepEqual(errors, [])
     console.log('Coverage, evaluation lab, paired ratings and feedback navigation passed offline.')
   } finally {

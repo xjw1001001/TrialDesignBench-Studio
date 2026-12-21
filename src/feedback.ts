@@ -129,7 +129,11 @@ function attemptId(r: Report, data: Studio) {
 export function retests(data: Studio, f: Finding) {
   const base = f.report
   const revision = f.events.filter((e) => e.kind === 'revision').at(-1)
-  const since = revision || f.events[0]
+  // A later score in a preloaded study isn't a retest of a review that hasn't happened.
+  const since =
+    f.events.filter((e) => e.kind === 'revision' || e.kind === 'reopen').at(-1) || f.events[0]
+  if (!since) return []
+  const reviewedAt = Math.max(Date.parse(base.time), Date.parse(since.time))
   const original = attemptId(base, data)
   return (data.calibrations || [])
     .flatMap((r) => {
@@ -138,7 +142,8 @@ export function retests(data: Studio, f: Finding) {
         r.mode === 'simulation' ||
         r.projectId !== base.projectId ||
         r.trialId !== base.trialId ||
-        !(Date.parse(r.time) > Date.parse(since?.time || base.time))
+        !(Date.parse(r.time) > reviewedAt) ||
+        f.peers.some((peer) => peer.id === r.id)
       )
         return []
       const q = r.links.find(

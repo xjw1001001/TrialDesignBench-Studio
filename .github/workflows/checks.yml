@@ -30,11 +30,14 @@ jobs:
       - name: Test Studio logic and build the interface
         run: |
           npm test
+          npm --prefix packages/tdb-solver test
           npm run build
       - name: Test the local API with temporary storage
         env:
           STUDIO_DATA_DIR: ${{ runner.temp }}/studio-tests
-        run: python -B -m unittest discover -s tests -p "backend*.py"
+        run: |
+          python -B -m unittest discover -s tests -p "backend*.py"
+          PYTHONPATH=packages python -B -m unittest discover -s packages/tdb_assist/tests
       - name: Compile and score the synthetic workshop offline
         run: python -B scripts/dev.py --check
       - name: Check the review loop and rating comparison in Chrome
@@ -44,3 +47,5 @@ jobs:
         run: |
           node tests/feedback_smoke.cjs
           node tests/lab_smoke.cjs
+          node tests/study_set_smoke.cjs
+          node tests/workflow_guides_smoke.cjs

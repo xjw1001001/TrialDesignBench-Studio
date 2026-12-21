@@ -6,6 +6,7 @@ import { DesignElementFields } from './DesignElementFields'
 import { AutoText } from './AutoText'
 import { FoldSection, FoldText } from './FoldSection'
 import { ReadingView } from './ReadingView'
+import { CriticButton } from './CriticAgent'
 import { LinkedRules } from './LinkedRules'
 import {
   defaultDesignElement,
@@ -248,6 +249,7 @@ export function Questions({
               <section className="panel block">
                 <div className="between">
                   <h2>Question {pos + 1}</h2>
+                  <CriticButton trial={trial} content={d} question={q} decision={d} />
                   {editable && (
                     <div className="actions">
                       <button

@@ -6,10 +6,14 @@ editor. Extra fields are preserved to permit additive changes to the UI.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from hashlib import sha256
+import json
 import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+from .extract import MAX_PAGES, MAX_TEXT
 
 Identifier = Annotated[str, Field(min_length=1, max_length=512)]
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
@@ -47,6 +51,53 @@ class Trial(Row):
     sourceUrl: str
     sourceName: str
     sections: list[Section]
+
+
+class WorkflowProtocol(Model):
+    name: str = Field(pattern=r"\S")
+    hash: Digest
+    url: str
+    pdfSha256: Digest | None = None
+    sections: list[Section] = Field(min_length=1, max_length=MAX_PAGES)
+
+    @model_validator(mode="after")
+    def check_pages(self):
+        if self.url and not re.fullmatch(
+            r"https://cdn\.clinicaltrials\.gov/large-docs/\d{2}/NCT\d{8}/[\w.-]+\.pdf",
+            self.url, re.I | re.ASCII,
+        ):
+            raise ValueError("Unsupported protocol PDF link")
+        pages = [s.text for s in self.sections]
+        if sum(map(len, pages)) > MAX_TEXT or not any(p.strip() for p in pages):
+            raise ValueError("A protocol needs selectable text within the extraction limit")
+        # Same UTF-8 encoding and page boundaries as JSON.stringify(pages).
+        raw = json.dumps(pages, ensure_ascii=False, separators=(",", ":")).encode()
+        if sha256(raw).hexdigest() != self.hash:
+            raise ValueError("Protocol text does not match the pinned version")
+        for n, section in enumerate(self.sections, 1):
+            if section.page != str(n) or section.id != f"protocol:{self.hash}:p{n}":
+                raise ValueError("Invalid protocol page identifier or page number")
+        return self
+
+
+def _protocol_pages(trial: Trial) -> dict[str, str]:
+    # Keep the additive field out of legacy exports and snapshots.
+    if "workflowProtocol" not in trial.model_fields_set:
+        return {}
+    doc = WorkflowProtocol.model_validate(trial.workflowProtocol)
+    sources = (trial.model_extra or {}).get("sourceDocuments", [])
+    if isinstance(sources, list):
+        for source in sources:
+            if not isinstance(source, dict) or not source.get("sha256"):
+                continue
+            label = str(source.get("name", "")).lower()
+            if label == "sap" and source["sha256"] == doc.pdfSha256:
+                raise ValueError("Cannot use the SAP as the protocol")
+            if label == "protocol" and (
+                source["sha256"] != doc.pdfSha256 or source.get("pages") != len(doc.sections)
+            ):
+                raise ValueError("Use the matching edition of the bundled protocol")
+    return {s.id: s.text for s in doc.sections}
 
 
 class Criterion(Row):
@@ -109,6 +160,29 @@ class Evidence(Model):
         if "aiSource" in self.model_fields_set:
             Source.model_validate(self.aiSource)
         return self
+
+
+def _check_protocol_refs(pages: dict[str, str], evidence: list[Evidence]):
+    if not any(e.sectionId.startswith("protocol:") for e in evidence):
+        return  # An existing SAP/notes snapshot retains its own source.
+    for e in evidence:
+        if not e.quote.strip() or e.quote not in pages.get(e.sectionId, ""):
+            raise ValueError("Use an exact quote from the indicated page of this trial's pinned protocol")
+
+
+class GuidedContent(Model):
+    evidence: list[Evidence]
+
+
+class GuidedSession(Model):
+    trialId: Identifier
+    draft: GuidedContent
+    base: GuidedContent | None = None
+    original: GuidedContent | None = None
+    candidate: GuidedContent | None = None
+
+
+guided_sessions = TypeAdapter(list[GuidedSession])
 
 
 class Content(Model):
@@ -398,7 +472,7 @@ def _check_feedback(extra: dict, cards: list[Scorecard]) -> None:
             raise ValueError("Retest the revised wording on a later version before resolution")
 
 
-def _check_ai(extra: dict, projects: dict, cards: list[Scorecard]) -> None:
+def _check_ai(extra: dict, projects: dict, cards: list[Scorecard], protocols: dict[str, dict[str, str]]) -> None:
     def indexed(key, adapter):
         rows = adapter.validate_python(extra.get(key, []), strict=True)
         index = {r.id: r for r in rows}
@@ -416,6 +490,9 @@ def _check_ai(extra: dict, projects: dict, cards: list[Scorecard]) -> None:
 
     runs = indexed("aiAttempts", attempts)
     judgments = indexed("aiGrades", grades)
+    for record in [*judgments.values(), *cards]:
+        for link in record.links:
+            _check_protocol_refs(protocols.get(record.trialId, {}), link.evidence)
     for grade in judgments.values():
         if not matches_attempt(grade, runs.get(grade.attemptId)):
             raise ValueError("An AI grade must match its original attempt, question order and prompts")
@@ -458,14 +535,23 @@ class Studio(Model):
             if len({r.id for r in rows}) != len(rows):
                 raise ValueError(f"Duplicate identifiers in {name}")
         sections = {t.id: {s.id for s in t.sections} for t in self.trials}
+        protocols = {t.id: _protocol_pages(t) for t in self.trials}
         projects = {p.id: set(p.trialIds) for p in self.projects}
+        for project in self.projects:
+            sessions = guided_sessions.validate_python((project.model_extra or {}).get("guided", []), strict=True)
+            for session in sessions:
+                if session.trialId not in projects[project.id] or session.trialId not in protocols:
+                    raise ValueError("Guided work needs a trial in this project")
+                for draft in (session.draft, session.base, session.original, session.candidate):
+                    if draft:
+                        _check_protocol_refs(protocols[session.trialId], draft.evidence)
         # Earlier workspace snapshots omit this field. Preserve that format on restore.
         cards = scorecards.validate_python((self.model_extra or {}).get("calibrations", []), strict=True)
         if len({c.id for c in cards}) != len(cards):
             raise ValueError("Duplicate scorecard IDs")
         if any(r.trialId not in projects.get(r.projectId, set()) for r in cards):
             raise ValueError("A scorecard refers to an unknown trial")
-        _check_ai(self.model_extra or {}, projects, cards)
+        _check_ai(self.model_extra or {}, projects, cards, protocols)
         _check_feedback(self.model_extra or {}, cards)
         for ids in projects.values():
             if ids.difference(sections):
@@ -475,7 +561,9 @@ class Studio(Model):
             if d.trialId not in projects.get(d.projectId, set()):
                 raise ValueError("Decision must reference a trial in its project")
             d.check_secondary_links(decisions)
+            _check_protocol_refs(protocols[d.trialId], d.evidence)
             for record in d.history:
+                _check_protocol_refs(protocols[d.trialId], record.content.evidence)
                 record.content.check_ai_evidence()
             if d.status != "draft":
                 if not d.history or d.history[-1].revision != d.revision or d.history[-1].author != d.author:
@@ -491,7 +579,8 @@ class Studio(Model):
             for evidence in d.evidence:
                 ref = evidence.sectionId
                 # Full text is served page by page separately from the notes.
-                if not ref or ref in sections[d.trialId] or re.fullmatch(r"page-[1-9][0-9]*", ref):
+                if (not ref or ref in sections[d.trialId] or ref in protocols[d.trialId]
+                        or re.fullmatch(r"page-[1-9][0-9]*", ref)):
                     continue
                 raise ValueError("Evidence refers to a missing source section")
         if any(r.decisionId not in decisions for r in self.reviews):

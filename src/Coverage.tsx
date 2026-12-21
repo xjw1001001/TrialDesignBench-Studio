@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, ChevronRight, Lightbulb, MessagesSquare, X } from 'lucide-react'
-import { Badge, Empty, PageTitle, urlD, useApp } from './core'
+import { Badge, Empty, PageTitle, nav, urlD, useApp } from './core'
+import { listPath } from './ListViews'
 import { NewQuestionButton, questionPath } from './QuestionLibrary'
 import { coverageMetrics, type CoverageRow } from './coverageMetrics'
 import './coverage.css'
@@ -61,9 +62,8 @@ function DecisionRow({ row, trial, filter }: { row: CoverageRow; trial: string; 
   )
 }
 
-export function Coverage() {
+export function Coverage({ trialId: trial }: { trialId: string }) {
   const { data, project, trials } = useApp()
-  const [trial, pick] = useState('')
   const [category, group] = useState('')
   const [filter, choose] = useState(0)
   const result = useMemo(() => coverageMetrics(data, project.id, trial), [data, project.id, trial])
@@ -84,7 +84,7 @@ export function Coverage() {
           aria-label="Filter by trial"
           value={trial}
           onChange={(e) => {
-            pick(e.target.value)
+            nav(listPath('coverage', e.target.value))
             group('')
             choose(0)
           }}
@@ -96,6 +96,9 @@ export function Coverage() {
             </option>
           ))}
         </select>
+        <a className="btn" href={'#' + listPath('map', trial)}>
+          Coverage map
+        </a>
         <NewQuestionButton trialId={trial} />
       </PageTitle>
       <section className="panel cov-metrics" aria-label="Current coverage">

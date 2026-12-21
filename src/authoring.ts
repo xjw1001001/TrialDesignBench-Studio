@@ -3,7 +3,7 @@ import { matchRange } from './search'
 
 export const singleLine = (s: string) => s.trim().replace(/\s+/g, ' ')
 export function sectionName(t: Trial, id: string) {
-  return t.sections.find((s) => s.id === id)?.title ?? 'PDF page ' + id.replace('page-', '')
+  return t.sections.find((s) => s.id === id)?.title ?? t.workflowProtocol?.sections.find(s=>s.id===id)?.title ?? 'PDF page ' + id.replace('page-', '')
 }
 export function firstReadable(sections: Section[]) {
   return sections.find((s) => s.text.trim()) || sections[0]

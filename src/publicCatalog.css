@@ -1,0 +1,112 @@
+.public-catalog {
+  margin-bottom: 22px;
+  overflow-wrap: anywhere;
+}
+.public-catalog > summary,
+.public-filters,
+.public-pages,
+.public-docs,
+.public-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.public-catalog > summary {
+  padding: 15px 18px;
+  color: var(--ink);
+  font-weight: 600;
+  list-style: none;
+}
+.public-catalog > summary::-webkit-details-marker {
+  display: none;
+}
+.public-catalog > summary svg {
+  color: var(--green);
+}
+.public-catalog > summary span {
+  margin-left: auto;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.public-catalog[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.public-filters,
+.public-catalog .catalog-notice {
+  padding: 0 18px 14px;
+}
+.public-filters {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.public-filters .with-icon {
+  flex: 1 1 295px;
+  min-width: 0;
+  max-width: 510px;
+}
+.public-pages {
+  gap: 5px;
+}
+.public-pages .icon {
+  padding: 9px;
+}
+.public-pages .hint {
+  margin-right: 6px;
+}
+.public-paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 16px 18px;
+  border-top: 1px solid var(--border);
+}
+.public-paper h3 {
+  margin: 4px 0 9px;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.public-docs {
+  flex-wrap: wrap;
+  gap: 8px 17px;
+}
+.public-docs .link {
+  font-size: 12px;
+  font-weight: 530;
+}
+.public-docs .link svg {
+  width: 13px;
+  height: 13px;
+}
+.public-actions {
+  flex-direction: column;
+  align-items: start;
+  max-width: 180px;
+}
+.public-actions .btn {
+  white-space: normal;
+}
+.paper-links {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+@media (max-width: 660px) {
+  .public-paper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .public-filters .with-icon {
+    max-width: none;
+  }
+  .public-pages {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .public-catalog > summary,
+  .public-filters,
+  .public-paper {
+    padding-inline: 13px;
+  }
+}

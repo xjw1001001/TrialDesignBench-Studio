@@ -1,6 +1,7 @@
 """End-to-end loopback API tests. No real accounts, browser, model calls or project data."""
 import base64
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import tempfile
@@ -33,6 +34,11 @@ MODELS = [{"slug": "first", "display_name": "First model"}, {"slug": "second", "
 LINE = "Synthetic follow-up is scheduled on day 28."
 PROMPT = dict(operation="decision", payload={"passage": LINE})
 VALUE = dict(title="Timing", rule=LINE, scope="Scheduled visits", exceptions="", quote=LINE, category="Other")
+SOLVER_QUESTION = {
+    "id": "P-005", "question": "When is the fictional follow-up?",
+    "design_element": "Others", "question_type": "extraction_only",
+    "output": {"extracted_value": None},
+}
 
 
 class PlanAPI(unittest.TestCase):
@@ -115,9 +121,69 @@ class PlanAPI(unittest.TestCase):
     def run_plan(self, preview, expected=200):
         return self.post("run", dict(PROMPT, confirm=True, ticket=preview["ticket"]), expected)
 
+    def test_solver_uses_plan_answer_model_and_invalidates_tickets_across_connections(self):
+        body = {"operation": "solver", "payload": {
+            "stage": "plan", "content": json.dumps({"question": SOLVER_QUESTION})
+        }}
+        direct = self.post("preview", body)
+        live = self.login()
+        self.post("run", dict(body, confirm=True, ticket=direct["ticket"]), 409)
+        old = self.post("preview", body)
+        self.post("settings", dict(models=dict(live["models"], answer="second"),
+                                   limits=live["limits"], ceiling=8))
+        self.post("run", dict(body, confirm=True, ticket=old["ticket"]), 409)
+        preview = self.post("preview", body)
+        self.assertEqual(preview["model"], "second")
+        self.assertIsNone(preview["maxTokens"])
+        self.assertEqual(json.loads(preview["content"]), {"question": SOLVER_QUESTION})
+        self.assertEqual(preview["schema"]["required"], ["requirements", "search_terms"])
+        self.post("run", dict(body, confirm=False, ticket=preview["ticket"]), 422)
+        self.plan.call.assert_not_called()
+        value = {"requirements": "Identify the visit day.", "search_terms": "follow-up day"}
+        self.plan.call.return_value["value"] = value
+        confirmed = dict(body, confirm=True, ticket=preview["ticket"])
+        result = self.post("run", confirmed)
+        self.assertEqual(result["value"], value)
+        receipt = result["receipt"]
+        self.assertEqual((receipt["operation"], receipt["billing"], receipt["status"]),
+                         ("solver", "chatgpt", "completed"))
+        self.assertEqual((receipt["requestedModel"], receipt["model"]), ("second", "resolved-model"))
+        self.assertEqual(receipt["requestHash"], preview["requestHash"])
+        self.post("run", confirmed, 409)
+        old = self.post("preview", body)
+        self.post("plan", {"action": "logout"})
+        self.post("run", dict(body, confirm=True, ticket=old["ticket"]), 409)
+        self.plan.call.assert_called_once_with(ACCESS, "second", preview["system"],
+                                              preview["content"], preview["schema"])
+        self.assertEqual(self.status()["count"], 1)
+
+    def test_single_solver_plan_run_uses_harbor_output_heading_and_no_key_fallback(self):
+        self.login()
+        instruction = (
+            "Fictional instructions.\n\n## Evaluation question\n"
+            + json.dumps({"prompt": [SOLVER_QUESTION]}, indent=2)
+            + "\n\n## Required output files\nProvide the answer and R script."
+            + "\n\n## External delivery\nRespond in JSON."
+            + "\n\n## Input document\n" + LINE
+        )
+        packet = {"instruction": instruction, "skillText": "Report the scheduled visit day."}
+        body = {"operation": "solver", "payload": {"stage": "single", "content": json.dumps(packet)}}
+        preview = self.post("preview", body)
+        self.plan.call.assert_not_called()
+        self.assertEqual(json.loads(preview["content"]), packet)
+        self.assertEqual(preview["schema"]["required"], ["extracted_value", "code"])
+        value = {"extracted_value": "Day 28", "code": "print(28)"}
+        self.plan.call.return_value["value"] = value
+        result = self.post("run", dict(body, confirm=True, ticket=preview["ticket"]))
+        self.assertEqual(result["value"], value)
+        self.assertEqual(result["receipt"]["billing"], "chatgpt")
+        self.plan.call.assert_called_once_with(ACCESS, "first", preview["system"],
+                                              preview["content"], preview["schema"])
+
     def test_decision_match_uses_plan_author_model_after_confirmation(self):
         live = self.login()
         self.assertTrue(live["supportsMatch"])
+        self.assertTrue(live["supportsHarborReceipts"])
         self.post("settings", dict(models=dict(live["models"], author="second"),
                                     limits=live["limits"], ceiling=8))
         rule = dict(title="Visits", scope="Follow-up", rule=LINE, exceptions="", evidence=[LINE])

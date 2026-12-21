@@ -35,6 +35,7 @@ export type Question = {
 }
 export type Section = { id: string; section: string; title: string; page: string; text: string }
 export type Trial = {
+  workflowProtocol?: import('./guided/protocol').Protocol
   id: string
   name: string
   title: string
@@ -43,10 +44,25 @@ export type Trial = {
   doi: string
   sourceUrl: string
   publicPdfUrl?: string
+  localPdfSha256?: string
+  sourceDocuments?: { name: string; url: string; sha256: string; pages: number; hfUrl?: string; revision?: string }[]
   sourceName: string
   sections: Section[]
 }
-export type Project = { id: string; name: string; description: string; trialIds: string[] }
+export type Project = {
+  questionSets?: import('./guided/studySet').StudySet[]
+  harborPairs?: import('./harbor').HarborPair[]
+  solverAttempts?: import('./solverTypes').SolverAttempt[]
+  guided?: import('./guided/state').Session[]
+  id: string
+  name: string
+  description: string
+  trialIds: string[]
+  publicCatalog?: { count: number; revision: string; upstream: string }
+  submissions?: import('./intakeProgress').ProgressSubmission[]
+  agentSessions?: import('./agentSession').AgentSession[]
+  criticReports?: import('./critic').CriticReport[]
+}
 export type Evidence = { sectionId: string; quote: string; aiSource?: DraftSource }
 export type Content = {
   title: string
@@ -60,7 +76,9 @@ export type Content = {
 export type Status = 'draft' | 'review' | 'changes' | 'approved'
 export type Revision = { revision: number; content: Content; author: string; submitted: string }
 export type Decision = Content & {
+  guidedId?: string
   id: string
+  intake?: { hash: string; promptId: string }
   projectId: string
   trialId: string
   status: Status
@@ -70,6 +88,10 @@ export type Decision = Content & {
   history: Revision[]
 }
 export type Review = {
+  guidedId?: string
+  questionId?: string
+  criterionId?: string
+  submissionHash?: string
   id: string
   decisionId: string
   revision: number

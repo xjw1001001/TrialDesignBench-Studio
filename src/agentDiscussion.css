@@ -1,0 +1,148 @@
+.agent-discussion {
+  color: var(--ink);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.agent-discussion > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  padding: 15px 16px;
+  font-size: 14px;
+  font-weight: 620;
+  list-style: none;
+}
+.agent-discussion > summary::-webkit-details-marker {
+  display: none;
+}
+.agent-discussion > summary svg {
+  color: var(--green);
+}
+.agent-discussion > summary span {
+  border-radius: 6px;
+  padding: 1px 6px;
+  color: var(--green);
+  background: var(--pale);
+  font-size: 12px;
+}
+.agent-discussion > summary svg:last-child {
+  margin-left: auto;
+}
+.agent-discussion[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.ad-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 16px 16px;
+}
+.ad-body textarea {
+  margin-top: 6px;
+}
+.ad-body > .actions {
+  gap: 7px;
+}
+.ad-body > .actions .btn {
+  padding: 8px 10px;
+}
+.ad-note,
+.ad-request {
+  padding: 9px;
+  border-radius: 8px;
+  background: #eef7f4;
+  color: #234943;
+  white-space: pre-wrap;
+}
+.ad-note:has(.icon) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px;
+  align-items: start;
+}
+.ad-note p {
+  color: inherit;
+}
+.ad-note .icon {
+  padding: 5px;
+}
+.ad-note .icon svg {
+  width: 14px;
+  height: 14px;
+}
+.ad-response,
+.ad-history > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.ad-response p,
+.ad-history p {
+  white-space: pre-wrap;
+}
+.ad-history summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 550;
+}
+.ad-history > div {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 0;
+}
+.ad-response legend {
+  font-weight: 600;
+  margin: 6px 0;
+}
+.ad-response fieldset label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px;
+  margin-top: 6px;
+  font-weight: 455;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ad-response fieldset label:hover {
+  background: #f7fafa;
+}
+.ad-response fieldset label:has(:checked) {
+  border-color: var(--green);
+  background: var(--pale);
+}
+.ad-response fieldset label small {
+  margin-top: 3px;
+  font-weight: 600;
+  color: var(--green);
+}
+.ad-response fieldset input[type='radio'] {
+  accent-color: var(--green);
+  margin-top: 0;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.ad-quote {
+  padding: 6px 10px;
+  border-left: 2px solid #80bcac;
+  font-size: 12px;
+  text-align: left;
+  color: var(--secondary);
+}
+.ad-quote b {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--green);
+}
+.ad-quote span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ad-quote:hover {
+  background: #f1faf7;
+}

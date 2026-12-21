@@ -14,7 +14,17 @@ import {
 import { Modal, PageTitle, ErrorBox, stamp } from './core'
 import './ai.css'
 
-export type Operation = 'decision' | 'questions' | 'answer' | 'judge' | 'compose' | 'match'
+export type Operation =
+  | 'study_set'
+  | 'evidence'
+  | 'decision'
+  | 'questions'
+  | 'answer'
+  | 'judge'
+  | 'compose'
+  | 'match'
+  | 'consult'
+  | 'critic'
 type Role = 'author' | 'answer' | 'judge'
 export type Receipt = {
   id: string
@@ -47,8 +57,11 @@ type Status = {
   host: string
   keySource: 'none' | 'environment' | 'session'
   models: Record<Role, string>
-  limits: Record<Exclude<Operation, 'compose' | 'match'>, number>
+  limits: Record<Exclude<Operation, 'compose' | 'match' | 'consult' | 'critic' | 'evidence' | 'study_set'>, number>
+  supportsEvidence?: boolean
+  supportsCritic?: boolean
   supportsMatch?: boolean
+  supportsConsult?: boolean
   ready: boolean
   problem: string
   count: number
@@ -69,6 +82,10 @@ type Preview = {
   status: Status
 }
 const names: Record<Operation, string> = {
+  study_set: 'Study question set',
+  evidence: 'Find protocol evidence',
+  critic: 'Critic Agent',
+  consult: 'Discuss the plan',
   match: 'Decision matching',
   compose: 'Question and rubric',
   decision: 'Decision draft',
@@ -77,6 +94,11 @@ const names: Record<Operation, string> = {
   judge: 'Rubric grading',
 }
 const descriptions: Record<Operation, string> = {
+  study_set: 'One authoring request sends the selected protocol text, topics, requested count and listed prompts for duplicate checking. Confirm that you may share this material. Drafts, answers and scoring criteria stay in the local review queue until people review and contribute them.',
+  evidence: 'Only the query and listed candidate passages are sent. Inspect the exact wording and confirm each source before using it.',
+  critic: 'Review the question, its type, the decision rule, selected excerpts and scoring criteria below. The critic receives no separate reference answer or review notes. Check for sensitive content before sending.',
+  consult:
+    'The authoring model receives your question, the topic, recent discussion, selected passages and existing prompts shown below. Review the suggestions before adding a direction to your plan.',
   match:
     'The authoring model receives this draft prompt and the shortlisted questions, along with decision titles, rules, scope, exceptions and evidence excerpts. Reference answer and rubric fields are excluded. Check the outgoing text for private information. You decide which suggestions to apply.',
   compose:
@@ -91,7 +113,7 @@ const descriptions: Record<Operation, string> = {
     'The judge receives the questions, answers, generated code and private grading criteria. It does not receive the full source. Code stays inert. Studio scores the verdicts locally. Review each rationale on the scorecard.',
 }
 const formats = (n: number | null) => (n === null ? '—' : n.toLocaleString('en-US'))
-async function request<T>(path: string, body?: object): Promise<T> {
+export async function request<T>(path: string, body?: object): Promise<T> {
   const response = await fetch(
     '/api/ai/' + path,
     body
@@ -110,6 +132,20 @@ async function request<T>(path: string, body?: object): Promise<T> {
         : 'Studio could not reach the local AI service. Check the server and retry.',
     )
   return json
+}
+export async function supportsCritic() {
+  try {
+    return (await request<Status>('status')).supportsCritic === true
+  } catch {
+    return false
+  }
+}
+export async function supportsConsult() {
+  try {
+    return (await request<Status>('status')).supportsConsult === true
+  } catch {
+    return false
+  }
 }
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Could not complete this action.')
 const settingNames: Record<Role, string> = {
@@ -489,7 +525,9 @@ export function AIAction({
       set(await request<Preview>('preview', { operation, payload: value }))
     } catch (e) {
       bad(
-        operation === 'match' && errText(e) === 'Unknown AI operation.'
+        operation === 'study_set' && errText(e) === 'Unknown AI operation.'
+          ? 'Restart Studio and reconnect your AI account to generate study question sets.'
+          : operation === 'match' && errText(e) === 'Unknown AI operation.'
           ? 'This server predates AI matching. You can use local suggestions now. To enable AI matching, save your work, restart Studio and reconnect your AI account.'
           : errText(e),
       )
@@ -910,7 +948,7 @@ export function AISettings() {
               <div key={r.id} className="sample between">
                 <div>
                   <b>
-                    {names[r.operation]} · {r.model} ·{' '}
+                    {names[r.operation] || (String(r.operation) === 'solver' ? 'API-only solver' : 'Review panel · ' + r.operation.replace('review_', ''))} · {r.model} ·{' '}
                     {r.billing === 'chatgpt' ? 'ChatGPT plan' : 'API'}
                   </b>
                   <p className="hint">

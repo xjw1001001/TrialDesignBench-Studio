@@ -145,6 +145,9 @@ function intro() {
     ) +
     (n ? '<small>' + n + ' / ' + total + ' ' + t('steps viewed', '步已看') + '</small>' : '') +
     '</div></section>' +
+    '<div class="walk-entry"><a href="../workflows/' + t('en','zh') + '.html">' +
+    t('Walk through six Studio workflows →', '逐步演练六个 Studio 工作流 →') +
+    '</a></div>' +
     criticEntry(t) +
     '<div class="grid">' +
     cards +

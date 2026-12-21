@@ -20,10 +20,12 @@ import { cats, content, ErrorBox, Modal, nav, urlD, newDecision, now, uid, useAp
 import { DecisionMatching, usePlacement } from './DecisionMatching'
 import { placeDraft, type Choice } from './placement'
 import { validateDecision } from './domain'
+import { topicCategory, type MapTopic } from './studyCoverage'
 import { DesignElementFields } from './DesignElementFields'
 import { AutoText } from './AutoText'
 import { FoldSection, FoldText } from './FoldSection'
 import { ReadingView } from './ReadingView'
+import { CriticButton } from './CriticAgent'
 import { quickParse, parseRubric, answerGrid, assignmentCriterion } from './quickParse'
 import {
   dapaPassages,
@@ -40,20 +42,21 @@ import './quickDraft.css'
 
 type Props = {
   trial: Trial
+  topic?: MapTopic
   evidence: Evidence[]
   add: (es: Evidence[]) => void
   remove: (index: number) => void
   locate: (e: Evidence) => void
   manual: () => void
 }
-type Stage = { choice?: Choice; draft: Content; origin: string; warnings: string[] }
+export type Stage = { choice?: Choice; draft: Content; origin: string; warnings: string[] }
 const sample =
   'Category: Analysis populations\nQuestion: Which group is used for the primary analysis after a dosing error?\nAnswer: Use the group assigned at randomization.\nRubric:\nHigh: Identifies the randomized group.\nMedium: Explains why actual exposure does not change the assignment.'
 const sampleIdea =
   'How does a dosing error affect the primary analysis group? Ask for the rule and its source.'
 const weights = { High: 3, Medium: 2, Low: 1 }
 const dims = ['Inputs used', 'Method', 'Calculated value']
-function DraftReview({
+export function DraftReview({
   trial,
   stage,
   change,
@@ -64,7 +67,7 @@ function DraftReview({
   stage: Stage
   change: (s: Stage) => void
   close: () => void
-  done: () => void
+  done: (saved: Decision) => void
 }) {
   const { project, user, create, ds, toast, patch: updateDecision } = useApp()
   const { draft, origin, warnings } = stage
@@ -134,7 +137,7 @@ function DraftReview({
       updateDecision(next.id, next)
       nav(urlD(next.id, next.status === 'review' ? 'review' : 'questions/' + q.id))
     } else create(next)
-    done()
+    done(next)
     toast(
       next.status === 'review'
         ? 'Submitted for local review'
@@ -198,6 +201,7 @@ function DraftReview({
           <b className="draft-origin">{origin}</b>
           <small>Unsaved preview</small>
           <ReadingView q={q} />
+          <CriticButton trial={trial} content={draft} question={q} />
         </div>
         {warnings.length > 0 && (
           <div className="warning">
@@ -606,9 +610,9 @@ function DraftReview({
   )
 }
 
-export function QuickDraft({ trial: t, evidence, add, remove, locate, manual }: Props) {
+export function QuickDraft({ trial: t, topic, evidence, add, remove, locate, manual }: Props) {
   const { project } = useApp()
-  const storageKey = 'quick:' + project.id + ':' + t.id
+  const storageKey = 'quick:' + project.id + ':' + t.id + (topic ? ':' + topic.id : '')
   const [mode, select] = useState<'idea' | 'paste' | 'manual'>('idea')
   const [texts, write] = useState(() => {
     try {
@@ -654,7 +658,15 @@ export function QuickDraft({ trial: t, evidence, add, remove, locate, manual }: 
     if (!scope && limits)
       warnings.push('Scope uses the selected source locations. Check when the rule applies.')
     load(
-      { title, rule, category, scope: limits, exceptions, evidence, questions: [question] },
+      {
+        title,
+        rule,
+        category,
+        scope: limits,
+        exceptions,
+        evidence,
+        questions: [question],
+      },
       'Local import',
       warnings,
     )
@@ -679,6 +691,17 @@ export function QuickDraft({ trial: t, evidence, add, remove, locate, manual }: 
           </button>
         )}
       </div>
+      {topic && (
+        <div className="map-draft-hint">
+          <b>{topic.label}</b>
+          <p>{topic.hint}</p>
+          {mode === 'idea' && !text && (
+            <button className="link" onClick={() => setText(topic.hint)}>
+              Use as idea <ArrowRight />
+            </button>
+          )}
+        </div>
+      )}
       <div className="segments quick-tabs">
         <button
           aria-pressed={mode === 'idea'}
@@ -889,10 +912,11 @@ export function QuickDraft({ trial: t, evidence, add, remove, locate, manual }: 
               className="btn brandbtn"
               onClick={() => {
                 const { question } = quickParse('')
+                if (topic) question.element = topic.name
                 load(
                   {
                     title: '',
-                    category: 'Other',
+                    category: topic ? topicCategory(topic) : 'Other',
                     scope: '',
                     rule: '',
                     exceptions: '',

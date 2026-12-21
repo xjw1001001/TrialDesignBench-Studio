@@ -1,0 +1,98 @@
+.solver-feedback {
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.solver-feedback .between > * {
+  min-width: 0;
+}
+.solver-feedback :is(.between, .actions) {
+  gap: 8px;
+}
+.solver-feedback .btn {
+  white-space: normal;
+}
+.solver-feedback label :is(textarea, select) {
+  margin-top: 0;
+}
+.solver-feedback .sf-model {
+  display: grid;
+  gap: 4px;
+  padding-left: 10px;
+  border-left: 3px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.solver-feedback .sf-model.matched {
+  border-color: #167762;
+}
+.solver-feedback .sf-model:is(.mixed, .labels-differ) {
+  border-color: #ba6b0e;
+}
+.solver-feedback .sf-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.solver-feedback .sf-grade {
+  display: grid;
+  align-content: start;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  gap: 4px;
+  font-size: 12px;
+  padding: 12px 14px;
+  background: #f5f8f9;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.solver-feedback .sf-grade:last-child {
+  background: var(--pale);
+  border-color: #b1d8cc;
+  color: #085648;
+}
+.solver-feedback .sf-grade b {
+  font-size: 21px;
+  margin-right: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.solver-feedback .sf-delta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.solver-feedback .sf-delta span {
+  color: var(--secondary);
+}
+.solver-feedback .loop-rating details {
+  margin-top: 8px;
+}
+.solver-feedback .loop-rating pre {
+  max-height: 220px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+@media (max-width: 800px) {
+  .solver-feedback .sf-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .solver-feedback .sf-grade {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 2px 6px;
+  }
+  .solver-feedback .sf-grade small {
+    grid-column: 1/-1;
+  }
+  .solver-feedback .sf-grade b {
+    font-size: 17px;
+  }
+  .solver-feedback .sf-delta {
+    flex-direction: column;
+  }
+}

@@ -1,5 +1,17 @@
 import { RunHistory } from './ModelRun'
+import { WorkflowLinks } from './guided/Hub'
+import { StudyMap } from './StudyMap'
+import { PublicCatalog, type CatalogItem } from './PublicCatalog'
+import { ImportProgress, PublicSummary, SourceLinks, SubmissionDetails } from './Progress'
 import { NewQuestionButton } from './QuestionLibrary'
+import {
+  ListContent,
+  TrialSelect,
+  questionPath,
+  listPath,
+  useListGroups,
+  useListView,
+} from './ListViews'
 import { BuildButton, Reports } from './task'
 import { useState, useMemo } from 'react'
 import {
@@ -47,32 +59,6 @@ function TrialLabel({ t }: { t: Trial }) {
       <i className={'trial-dot dot' + (trials.indexOf(t) % 4)} />
       {t.name}
     </span>
-  )
-}
-function TrialSelect({
-  value,
-  on,
-  setAll = true,
-}: {
-  value: string
-  on: (v: string) => void
-  setAll?: boolean
-}) {
-  const { trials } = useApp()
-  return (
-    <select
-      className="compact"
-      aria-label="Filter by trial"
-      value={value}
-      onChange={(e) => on(e.target.value)}
-    >
-      {setAll && <option value="">All trials</option>}
-      {trials.map((t) => (
-        <option key={t.id} value={t.id}>
-          {t.name}
-        </option>
-      ))}
-    </select>
   )
 }
 function Trend() {
@@ -126,14 +112,21 @@ function Trend() {
     </svg>
   )
 }
-export function Overview() {
-  const { project, trials, ds, dialog } = useApp()
+export function Overview({ trialId }: { trialId: string }) {
+  const { project, trials, dialog } = useApp()
+  const { view, selector } = useListView()
+  const selected = trials.filter((t) => !trialId || t.id === trialId)
+  const groups = useListGroups(trialId)
+  const questions = groups.flatMap(({ d, trial, questions }) =>
+    questions.map((q) => ({ d, q, trial })),
+  )
+  const total = questions.length
   const work =
-    ds.find((d) => d.status === 'draft') || ds.find((d) => d.status === 'changes') || ds[0]
-  const counts = statuses.map((s) => ds.filter((d) => d.status === s).length)
+    questions.find(({ d }) => d.status === 'draft') ||
+    questions.find(({ d }) => d.status === 'changes') ||
+    questions[0]
+  const counts = statuses.map((s) => questions.filter(({ d }) => d.status === s).length)
   const palette = ['#7d91ac', '#e6a347', '#d9705a', '#168571']
-  const trial = trials.find((t) => t.id === work?.trialId)
-  const qs = ds.reduce((a, d) => a + d.questions.length, 0)
   return (
     <>
       <PageTitle title="Project overview" description={project.description || project.name}>
@@ -141,20 +134,22 @@ export function Overview() {
           <FilePlus2 />
           Add trial
         </button>
-        <NewQuestionButton trialId={trial?.id} />
+        <NewQuestionButton trialId={trialId || work?.d.trialId} />
       </PageTitle>
+      <WorkflowLinks trialId={trialId} />
+      <PublicSummary />
       <a className="loop-banner" href="#feedback">
-        <span><b>Feedback loop</b> · Review an agent’s answer, refine the benchmark and test the change together.</span>
-        <ChevronRight size={17}/>
+        <span>
+          <b>Feedback loop</b> · Review an agent’s answer, refine the benchmark and test the change
+          together.
+        </span>
+        <ChevronRight size={17} />
       </a>
       <div className="metric-grid">
         <section className="panel pipeline">
           <div className="between">
-            <h2>Decision status</h2>
-            <span className="muted mini">
-              {trials.length} trial{trials.length !== 1 ? 's' : ''} · {qs} question
-              {qs !== 1 ? 's' : ''}
-            </span>
+            <h2>Question status</h2>
+            <TrialSelect value={trialId} on={(id) => nav(listPath('home', id))} />
           </div>
           <div className="pipe-content">
             <div className="donut-wrap">
@@ -162,9 +157,9 @@ export function Overview() {
                 <circle cx="66" cy="66" r="56" fill="none" stroke="#eff3f3" strokeWidth="14" />
                 {counts.map((n, i) => {
                   if (!n) return null
-                  const start = (counts.slice(0, i).reduce((a, b) => a + b, 0) / ds.length) * 100,
-                    len = (n / ds.length) * 100,
-                    gap = ds.length === n ? 0 : Math.min(1.4, len * 0.2)
+                  const start = (counts.slice(0, i).reduce((a, b) => a + b, 0) / total) * 100,
+                    len = (n / total) * 100,
+                    gap = total === n ? 0 : Math.min(1.4, len * 0.2)
                   return (
                     <circle
                       key={i}
@@ -183,13 +178,13 @@ export function Overview() {
                 })}
               </svg>
               <div>
-                <b>{ds.length}</b>
-                <span>Decision{ds.length === 1 ? '' : 's'}</span>
+                <b>{total}</b>
+                <span>Question{total === 1 ? '' : 's'}</span>
               </div>
             </div>
             <div className="legend">
               {statuses.map((s, i) => (
-                <button key={s} onClick={() => nav('decisions/' + s)}>
+                <button key={s} onClick={() => nav(listPath('questions', trialId, s))}>
                   <i style={{ background: palette[i] }} />
                   {states[s]}
                   <b>{counts[i]}</b>
@@ -215,13 +210,16 @@ export function Overview() {
                 </>
               )}
             </div>
-            <h2>{work?.title || (work ? 'Untitled decision' : 'Build your first benchmark')}</h2>
+            <h2>
+              {work
+                ? (work.d.intake?.promptId !== work.q.label && work.q.label.trim()) ||
+                  work.q.prompt.trim() ||
+                  'Untitled question'
+                : 'Create your first question'}
+            </h2>
             <p>
               {work
-                ? trial?.name +
-                  '   ·   ' +
-                  work.questions.length +
-                  (work.questions.length === 1 ? ' question' : ' questions')
+                ? [work.trial, states[work.d.status]].filter(Boolean).join(' · ')
                 : trials.length
                   ? 'Choose a trial and draft a question from the source document.'
                   : 'Add a trial and its source document.'}
@@ -229,49 +227,76 @@ export function Overview() {
             <button
               className="btn brandbtn small"
               onClick={() => {
-                if (work) nav(urlD(work.id, work.questions.length ? 'questions' : 'rule'))
-                else if (trials.length) nav('questions')
+                if (work) nav(questionPath(work.d, work.q))
+                else if (trialId) nav('trial/' + trialId)
+                else if (trials.length) nav('trials')
                 else dialog('trial')
               }}
             >
-              {work ? 'Open workspace' : trials.length ? 'Open Questions' : 'Add trial'}
+              {work
+                ? 'Open question'
+                : trialId
+                  ? 'Open source'
+                  : trials.length
+                    ? 'Choose a trial'
+                    : 'Add trial'}
               <ArrowRight />
             </button>
           </div>
         </section>
       </div>
-      <div className="section-title">
-        <h2>Recent decisions</h2>
-        <button className="link" onClick={() => nav('decisions')}>
-          View all <ArrowRight />
-        </button>
-      </div>
-      <DecisionsTable rows={ds.slice(0, 6)} />
+      <StudyMap trialId={trialId} />
+      {!!selected.length && (
+        <>
+          <div className="section-title tree-title">
+            <h2>
+              {view === 'trial'
+                ? 'Questions by trial'
+                : view === 'latest'
+                  ? 'Latest questions'
+                  : 'Questions by status'}
+            </h2>
+            <div className="actions">
+              {selector}
+              <a className="link" href={'#' + listPath('questions', trialId)}>
+                View all <ArrowRight />
+              </a>
+            </div>
+          </div>
+          {view !== 'trial' && !total ? (
+            <Empty title="No questions yet" />
+          ) : (
+            <ListContent
+              key={trialId}
+              groups={view === 'trial' ? groups : groups.filter((g) => g.questions.length)}
+              trials={selected}
+              mode="overview"
+              view={view}
+            />
+          )}
+        </>
+      )}
     </>
   )
 }
-function DecisionsTable({ rows, review = false }: { rows: Decision[]; review?: boolean }) {
+function DecisionsTable({ rows }: { rows: Decision[] }) {
   const { ds, trials, dialog } = useApp()
   const linkedCounts = new Map<string, number>()
-  if (!review) {
-    for (const d of ds) {
-      for (const q of d.questions) {
-        for (const id of new Set(q.linkedDecisions?.map((link) => link.id))) {
-          if (id !== d.id) linkedCounts.set(id, (linkedCounts.get(id) ?? 0) + 1)
-        }
+  for (const d of ds) {
+    for (const q of d.questions) {
+      for (const id of new Set(q.linkedDecisions?.map((link) => link.id))) {
+        if (id !== d.id) linkedCounts.set(id, (linkedCounts.get(id) ?? 0) + 1)
       }
     }
   }
   if (!rows.length)
     return (
       <div className="panel">
-        <Empty title={review ? 'No items in this queue' : 'No matching decisions'}>
-          {!review && (
-            <button className="btn" onClick={() => dialog('new')}>
-              <Plus />
-              New decision
-            </button>
-          )}
+        <Empty title="No matching decisions">
+          <button className="btn" onClick={() => dialog('new')}>
+            <Plus />
+            New decision
+          </button>
         </Empty>
       </div>
     )
@@ -284,14 +309,14 @@ function DecisionsTable({ rows, review = false }: { rows: Decision[]; review?: b
             <th>Trial</th>
             <th className="numcol">Questions</th>
             <th>Status</th>
-            <th className="datecol">{review ? 'Author' : 'Updated'}</th>
+            <th className="datecol">Updated</th>
             <th />
           </tr>
         </thead>
         <tbody>
           {rows.map((d) => {
             const t = trials.find((t) => t.id === d.trialId)!
-            const href = urlD(d.id, review ? 'review' : 'rule')
+            const href = urlD(d.id)
             const linked = linkedCounts.get(d.id) ?? 0
             const count = d.questions.length + linked
             return (
@@ -334,7 +359,7 @@ function DecisionsTable({ rows, review = false }: { rows: Decision[]; review?: b
                   <TrialLabel t={t} />
                 </td>
                 <td className="numcol">
-                  {!review && count ? (
+                  {count ? (
                     <a
                       className="linked-question-count"
                       href={'#questions/' + d.id}
@@ -359,7 +384,7 @@ function DecisionsTable({ rows, review = false }: { rows: Decision[]; review?: b
                   <Badge s={d.status} />
                 </td>
                 <td className="datecol" title={stamp(d.updated)}>
-                  {review ? d.author : fmt(d.updated)}
+                  {fmt(d.updated)}
                 </td>
                 <td>
                   <ChevronRight size={15} />
@@ -372,26 +397,40 @@ function DecisionsTable({ rows, review = false }: { rows: Decision[]; review?: b
     </div>
   )
 }
-export function DecisionList({ review }: { review: boolean }) {
-  const { ds, dialog } = useApp(),
-    init = location.hash.split('/')[1]
-  const [filter, set] = useState<string>(
-    review ? 'review' : statuses.includes(init as Status) ? init : '',
+export function DecisionList({ review, trialId }: { review: boolean; trialId: string }) {
+  const { dialog } = useApp()
+  const { view, selector } = useListView()
+  const initial = location.hash.split('/')[1]?.split('?')[0]
+  const [chosen, set] = useState<string | undefined>(
+    review ? undefined : (statuses.find((s) => s === initial) ?? ''),
   )
-  const [term, find] = useState(''),
-    [tid, select] = useState('')
-  const items = ds.filter(
-    (d) =>
-      (!tid || tid === d.trialId) &&
-      [d.title, d.rule, d.category, d.author].join(' ').toLowerCase().includes(term.toLowerCase()),
+  const filter = chosen ?? (view === 'status' ? '' : 'review')
+  const [term, find] = useState('')
+  const query = term.trim().toLowerCase()
+  const items = useListGroups(trialId).filter(
+    ({ trial, d }) =>
+      !query ||
+      [
+        trial,
+        d.title,
+        d.rule,
+        d.category,
+        d.author,
+        ...d.questions.flatMap((q) => [q.label, q.prompt]),
+      ]
+        .join(' ')
+        .toLowerCase()
+        .includes(query),
   )
+  const groups = items.filter(({ d }) => !filter || d.status === filter)
+  const visible = review ? groups.filter(({ d }) => d.status !== 'draft') : groups
   return (
-    <>
+    <div className="question-catalog">
       <PageTitle
         title={review ? 'Review queue' : 'Decision library'}
         description={
           review
-            ? 'Check the question, its decision and the supporting evidence before approval.'
+            ? 'Review each decision and its questions together. Tab counts show decisions.'
             : 'Open a decision to review its rule. Select a question count to see all questions that use it.'
         }
       >
@@ -402,11 +441,22 @@ export function DecisionList({ review }: { review: boolean }) {
           </button>
         )}
       </PageTitle>
+      {review&&<WorkflowLinks trialId={trialId} />}
       <div className="tabs list-tabs">
-        {(review ? ['review', 'changes', 'approved'] : ['', ...statuses]).map((s) => (
-          <button className={s === filter ? 'on' : ''} key={s} onClick={() => set(s)}>
+        {(review ? ['review', 'changes', 'approved', ''] : ['', ...statuses]).map((s) => (
+          <button
+            aria-pressed={s === filter}
+            className={s === filter ? 'on' : ''}
+            key={s}
+            onClick={() => set(s)}
+          >
             {s ? states[s as Status] : 'All'}
-            <span>{items.filter((d) => !s || d.status === s).length}</span>
+            <span>
+              {
+                items.filter(({ d }) => (s ? d.status === s : !review || d.status !== 'draft'))
+                  .length
+              }
+            </span>
           </button>
         ))}
       </div>
@@ -417,18 +467,39 @@ export function DecisionList({ review }: { review: boolean }) {
             type="search"
             value={term}
             onChange={(e) => find(e.target.value)}
-            placeholder="Search decisions…"
+            aria-label="Search decisions or questions"
+            placeholder="Search decisions or questions…"
           />
         </div>
-        <TrialSelect value={tid} on={select} />
+        <TrialSelect
+          value={trialId}
+          on={(id) => nav(listPath(review ? 'reviews' : 'decisions', id))}
+        />
+        {review && selector}
       </div>
-      <DecisionsTable rows={items.filter((d) => !filter || d.status === filter)} review={review} />
-    </>
+      {review && <SubmissionDetails />}
+      {!review ? (
+        <DecisionsTable rows={visible.map((g) => g.d)} />
+      ) : visible.length ? (
+        <ListContent
+          key={[trialId, filter, query].join('/')}
+          groups={visible}
+          mode="review"
+          view={view}
+          searching={!!query}
+        />
+      ) : (
+        <div className="panel">
+          <Empty title="No items in this queue" />
+        </div>
+      )}
+    </div>
   )
 }
-export function Library() {
-  const { trials, ds, dialog } = useApp(),
+export function Library({ catalogOpen = false }: { catalogOpen?: boolean }) {
+  const { trials, ds, dialog, project } = useApp(),
     [term, set] = useState('')
+  const [paper, setPaper] = useState<CatalogItem>()
   const list = trials.filter((t) =>
     [t.doi, t.indication, t.name, t.title].join(' ').toLowerCase().includes(term.toLowerCase()),
   )
@@ -438,11 +509,15 @@ export function Library() {
         title="Trial library"
         description="Read the source, select evidence and draft a question."
       >
+        <ImportProgress />
         <button className="btn brandbtn" onClick={() => dialog('trial')}>
           <Plus />
           Add trial
         </button>
       </PageTitle>
+      {project.publicCatalog && <PublicCatalog onAdd={setPaper} initialOpen={catalogOpen} />}
+      {paper && <TrialForm paper={paper} close={() => setPaper(undefined)} />}
+      <SubmissionDetails />
       <div className="with-icon library-search">
         <Search />
         <input
@@ -465,6 +540,7 @@ export function Library() {
               </a>
             </h2>
             <p>{t.indication}</p>
+            <SourceLinks trial={t} />
             <div className="trialmeta">
               <FileText />
               {t.sourceName}
@@ -488,10 +564,20 @@ export function Library() {
     </>
   )
 }
-export function TrialForm({ close }: { close: () => void }) {
+export function TrialForm({ close, paper }: { close: () => void; paper?: CatalogItem }) {
   const { edit, project, data, trials, toast } = useApp()
+  const [withAgent, setAgent] = useState(false)
+  const [withSet, setWithSet] = useState(
+    !paper && location.hash.startsWith('#workflow?') &&
+    new URLSearchParams(location.hash.split('?')[1]).get('mode') === 'set',
+  )
   const [mode, change] = useState<GuideMode>(''),
-    [info, setInfo] = useState<TrialInfo>({ name: '', title: '', doi: '', phase: '' }),
+    [info, setInfo] = useState<TrialInfo>({
+      name: paper?.name ?? '',
+      title: paper?.title ?? '',
+      doi: paper?.doi ?? '',
+      phase: paper?.phase ?? '',
+    }),
     [pdf, setPdf] = useState<File>(),
     [remember, setRemember] = useState(false),
     [publicPdfUrl, setPublicPdfUrl] = useState(''),
@@ -511,7 +597,7 @@ export function TrialForm({ close }: { close: () => void }) {
       ),
     }))
     close()
-    nav('trial/' + id)
+    nav(withSet ? 'workflow?mode=set&trial=' + encodeURIComponent(id) : (withAgent ? 'agent/' : 'trial/') + id)
   }
   async function upload(file: File | PublicDocument) {
     E('')
@@ -590,7 +676,7 @@ export function TrialForm({ close }: { close: () => void }) {
       title: title.trim() || name.trim(),
       phase,
       doi: doi.trim(),
-      indication: '',
+      indication: paper?.indication ?? '',
       sourceName: source || 'Pasted text',
       sourceUrl: '',
       ...(publicPdfUrl && { publicPdfUrl }),
@@ -601,7 +687,48 @@ export function TrialForm({ close }: { close: () => void }) {
   return (
     <Modal title="Add trial" close={() => !saving && close()} wide={!!mode}>
       <fieldset disabled={busy || saving} className={'trial-intake' + (mode ? ' with-guide' : '')}>
-        <GuideSwitch mode={mode} change={change} />
+        {paper ? (
+          <div className="catalog-docs">
+            <p>
+              Choose a public document to load, or upload a saved copy below. Loading a document
+              contacts Hugging Face.
+            </p>
+            {paper.protocolUrl && (
+              <button
+                className="btn"
+                type="button"
+                onClick={() =>
+                  upload({
+                    name: 'Protocol.pdf',
+                    label: 'Protocol',
+                    date: '',
+                    url: paper.protocolUrl!,
+                  })
+                }
+              >
+                Load protocol
+              </button>
+            )}
+            {paper.sapUrl && (
+              <button
+                className="btn"
+                type="button"
+                onClick={() =>
+                  upload({
+                    name: 'Study-document.pdf',
+                    label: 'Source',
+                    date: '',
+                    url: paper.sapUrl!,
+                  })
+                }
+              >
+                Load {paper.sapType || 'SAP'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <GuideSwitch mode={mode} change={change} />
+        )}
         <TrialGuide
           mode={mode}
           current={info}
@@ -610,7 +737,7 @@ export function TrialForm({ close }: { close: () => void }) {
           hasSource={!!pages.length || !!text.trim()}
         />
         <div className="stack trial-form">
-          {other.length > 0 && (
+          {!paper && other.length > 0 && (
             <label>
               Link a local trial
               <select value="" onChange={(e) => e.target.value && link(e.target.value)}>
@@ -638,7 +765,16 @@ export function TrialForm({ close }: { close: () => void }) {
               Phase
               <select value={phase} onChange={(e) => setInfo({ ...info, phase: e.target.value })}>
                 <option value="">Optional</option>
-                {['Phase I', 'Phase II', 'Phase III', 'Phase IV', 'Other'].map((t) => (
+                {Array.from(
+                  new Set([
+                    'Phase I',
+                    'Phase II',
+                    'Phase III',
+                    'Phase IV',
+                    'Other',
+                    ...(paper?.phase ? [paper.phase] : []),
+                  ]),
+                ).map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
@@ -729,6 +865,26 @@ export function TrialForm({ close }: { close: () => void }) {
           <button className="btn" onClick={close}>
             Cancel
           </button>
+          <div className="study-after-add">
+          <label className="agent-after-add">
+            <input
+              type="checkbox"
+              checked={withAgent}
+              onChange={(e) => {
+                setAgent(e.target.checked)
+                if (e.target.checked) setWithSet(false)
+              }}
+            />
+            Plan questions with Agent
+          </label>
+          <label className="agent-after-add">
+            <input type="checkbox" checked={withSet} onChange={(e) => {
+              setWithSet(e.target.checked)
+              if (e.target.checked) setAgent(false)
+            }}/>
+            Generate a question set after adding this trial
+          </label>
+          </div>
           <button className="btn brandbtn" disabled={busy || saving} onClick={submit}>
             {saving ? 'Adding trial…' : 'Add trial'}
           </button>

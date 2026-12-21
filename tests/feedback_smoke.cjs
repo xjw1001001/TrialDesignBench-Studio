@@ -50,11 +50,12 @@ function ready(child, base) {
 }
 
 async function exercise(browser, child, base) {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 1440, height: 960 },
     serviceWorkers: 'block',
   })
-  page.setDefaultTimeout(12000)
+  context.setDefaultTimeout(12000)
+  const page = await context.newPage()
   const errors = []
   let preview, confirmed
   page.on('pageerror', (error) => errors.push(error.message))
@@ -177,12 +178,33 @@ async function exercise(browser, child, base) {
     await link('Review feedback').click()
     const feedbackUrl = base + '/#feedback/' + first.id
     await page.waitForURL(feedbackUrl)
+    await page.locator('.loop-source').getByText(original.evidence[0].quote).waitFor()
+    await page.locator('.loop-qa').getByText('Recorded answer').waitFor()
+    assert.equal(await page.locator('.loop-rating strong').innerText(), 'Human reviewer')
     await page.locator('.loop-ruling').getByText(criterion.text, { exact: true }).waitFor()
+    const item = page.locator('.loop-item')
+    assert.equal(await item.locator('.loop-log, .loop-retest').count(), 0)
+    assert.equal(await item.getByText('Build and retest', { exact: true }).count(), 0)
     await page.getByLabel('What needs attention?').selectOption('rubric')
     const field = page.getByLabel('Review note')
     await field.fill(note)
+    const [reader] = await Promise.all([
+      page.context().waitForEvent('page', { timeout: 8000 }),
+      link('Open source').click(),
+    ])
+    await reader.locator('.reader-layout.reading-wide').waitFor({ timeout: 8000 })
+    assert.equal(await reader.getByLabel('Source section').inputValue(), 'window')
+    assert.equal(
+      await reader.locator('.reading mark').first().innerText(),
+      original.evidence[0].quote,
+    )
+    await reader.close()
+    assert.equal(await field.inputValue(), note)
     const noted = await save('Save note')
     assert.equal(noted.feedback[0].note, note)
+    await item.getByText(/Review history/i).waitFor()
+    await item.locator('.loop-log').getByText(note, { exact: true }).waitFor()
+    assert.equal(await item.locator('.loop-retest').count(), 0)
     await button('Revise criterion').click()
     assert.equal(await field.inputValue(), note)
     await button('Ask AI for a revision').click()
@@ -221,6 +243,12 @@ async function exercise(browser, child, base) {
     assert.equal(draft.feedback[1].before, criterion.text)
     assert.equal(draft.feedback[1].after, revised)
     assert.equal(draft.feedback[1].agent, 'example-author')
+    // A new draft alone should not offer a comparison with an empty result set.
+    const pending = await context.newPage()
+    await pending.goto(feedbackUrl)
+    await pending.locator('.loop-log').getByText(/Revision drafted/).waitFor()
+    assert.equal(await pending.locator('.loop-retest').count(), 0)
+    await pending.close()
     await button('Submit for review').click()
     assert.equal(decision(await save('Confirm submission')).status, 'review')
     await button('Switch profile').waitFor()
@@ -246,6 +274,7 @@ async function exercise(browser, child, base) {
     assert.notEqual(second.rubricHash, first.rubricHash)
     await page.goto(feedbackUrl)
     await field.fill(resolution)
+    await item.locator('.loop-retest').getByText('Compare retest results', { exact: true }).waitFor()
     assert.ok(await button('Resolve').isDisabled(), 'A revised criterion needs a follow-up')
     await page.getByLabel('Follow-up scorecard').selectOption(second.id)
     await page

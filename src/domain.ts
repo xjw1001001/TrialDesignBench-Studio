@@ -504,7 +504,7 @@ export function validateDecision(d: Content): string[] {
   return errors
 }
 
-function serializeQuestion(q: Question, i: number, category: string) {
+export function serializeQuestion(q: Question, i: number, category: string) {
   const dims = q.kind === 'extraction_only' ? [''] : dimensions
   return {
     id: `P-${String(i + 1).padStart(3, '0')}`,

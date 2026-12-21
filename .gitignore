@@ -6,6 +6,8 @@ __pycache__/
 .env*
 .venv/
 data/fulltext.json
+public/tdb-catalog.json
+public/tdb-docs/
 runtime/
 *.log
 *.pdf
@@ -21,6 +23,7 @@ chatgpt-registrations.json
 *.pyc
 *.tsbuildinfo
 .local/
+prototype/rationale-302/
 coverage/
 playwright-report/
 test-results/

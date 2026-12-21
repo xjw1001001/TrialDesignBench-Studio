@@ -1,0 +1,2 @@
+*.sh text eol=lf
+solver-skills/**/SKILL.md text eol=lf

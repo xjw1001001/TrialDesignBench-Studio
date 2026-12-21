@@ -1114,6 +1114,8 @@ dialog::backdrop {
     font-size: 0.72rem;
   }
 }
+.walk-entry { margin: 0 0 20px; }
+.walk-entry a { color: #086854; font-weight: 650; text-underline-offset: 4px; }
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
