@@ -24,6 +24,7 @@ import {
   type PlanStatus,
 } from './harborPlan'
 import { verifiedProtocol } from './guided/protocol'
+import { FigureCoverage } from './guided/FigureCoverage'
 import './harborLab.css'
 
 const arms: Arm[] = ['control', 'skill']
@@ -282,6 +283,7 @@ function Setup() {
                 {selected.q.element}
               </small>
               <p className="hb-lede">{selected.q.prompt}</p>
+              <FigureCoverage pages={selected.trial.workflowProtocol!.sections.map((s) => s.text)} />
             </div>
             <p>
               Use two fresh solver sessions with the same model, reasoning settings and time budget.

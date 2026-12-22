@@ -4,10 +4,15 @@ import json
 import re
 from pathlib import Path
 
-RECIPE = json.loads(
-    (Path(__file__).resolve().parents[1] / "packages/tdb-solver/stages.json").read_text(encoding="utf-8")
-)
+_PACKAGE = Path(__file__).resolve().parents[1] / "packages/tdb-solver"
+RECIPE = json.loads((_PACKAGE / "stages.json").read_text(encoding="utf-8"))
+LEGACY = json.loads((_PACKAGE / "stages-v1.json").read_text(encoding="utf-8"))
+RECIPES = {recipe["version"]: recipe for recipe in (LEGACY, RECIPE)}
 STEPS = {step["stage"]: step for step in RECIPE["steps"]}
+
+
+class SolverReplyError(ValueError):
+    """Safe validation detail, containing only fixed field names and reason codes."""
 
 
 def require(ok):
@@ -74,7 +79,9 @@ def single_question(data):
 def prepare_solver(payload):
     require(
         isinstance(payload, dict)
-        and set(payload) == {"stage", "content"}
+        and set(payload) in ({"stage", "content"}, {"stage", "content", "version"})
+        and isinstance(payload.get("version", RECIPE["version"]), str)
+        and payload.get("version", RECIPE["version"]) in RECIPES
         and isinstance(payload["stage"], str)
         and (payload["stage"] in STEPS or payload["stage"] == "single")
         and text(payload["content"], 800000 if payload["stage"] == "single" else 160000)
@@ -84,7 +91,10 @@ def prepare_solver(payload):
     except (ValueError, RecursionError):
         raise ValueError("Malformed solver request.") from None
     single = payload["stage"] == "single"
-    step = STEPS["final" if single else payload["stage"]]
+    recipe = RECIPES[payload.get("version", RECIPE["version"])]
+    require(not single or recipe is RECIPE)
+    name = "final" if single else payload["stage"]
+    step = next(s for s in recipe["steps"] if s["stage"] == name)
     if single:
         kind = single_question(data)
     else:
@@ -113,20 +123,67 @@ def prepare_solver(payload):
         "required": names,
         "additionalProperties": False,
     }
-    system = "\n".join(
-        [RECIPE["system"], step["prompt"]] + ([] if step["fields"] else [RECIPE["solution"]])
-    )
+    if recipe is RECIPE:
+        for field, spec in schema["properties"].items():
+            spec["description"] = recipe["descriptions"][field]
     if single:
-        system = (RECIPE["system"] + " Solve the public task in instruction. Apply skillText if present. "
-                  "Return only the answer fields in the schema, including the complete base R script "
-                  "in code. The client supplies the request hash and wraps the fields for external delivery.")
+        system = "\n".join([recipe["system"], recipe["single"]])
+    else:
+        system = "\n".join(
+            [recipe["system"], step["prompt"]] + ([] if step["fields"] else [recipe["solution"]])
+        )
     return system, json.dumps(data, ensure_ascii=False, separators=(",", ":")), schema
 
 
+# Match JavaScript String.trim and the question-only fallback in index.js.
+_SPACE = "\t\n\v\f\r \u00a0\u1680\u2028\u2029\u202f\u205f\u3000\ufeff" + "".join(
+    chr(i) for i in range(0x2000, 0x200B)
+)
+_SEPARATOR = re.compile("[" + re.escape(_SPACE + ".,;:!?()[]{}<>/，。；：！？、（）") + "]+")
+# Reject a known silent placeholder. Only the isolated verifier can check real output.
+_SILENT_LINE = re.compile(r"\s*(?:invisible\s*\(\s*NULL\s*\)\s*;?\s*)?(?:#.*)?")
+
+
+def _fallback(stage, field, question):
+    if stage == "plan":
+        prompt = question["question"].strip(_SPACE)
+        if field == "requirements":
+            return prompt[:1000].strip(_SPACE)
+        words = dict.fromkeys(word[:64] for word in _SEPARATOR.split(prompt) if word)
+        return ", ".join(list(words)[:12])
+    if stage == "method" and field == "formulas" and question["question_type"] == "extraction_only":
+        return RECIPE["extractionFormula"]
+    return ""
+
+
 def validate_solver(payload, value):
-    prepare_solver(payload)
-    if payload["stage"] == "single":
-        return validate_fields("final", single_question(json.loads(payload["content"])), value)
-    return validate_fields(
-        payload["stage"], json.loads(payload["content"])["question"]["question_type"], value
-    )
+    _, _, schema = prepare_solver(payload)
+    stage = payload["stage"]
+    modern = payload.get("version", RECIPE["version"]) == RECIPE["version"]
+    question = None if stage == "single" else json.loads(payload["content"])["question"]
+    names = schema["required"]
+    if not isinstance(value, dict) or set(value) != set(names):
+        raise SolverReplyError(f"{stage} requires exactly {', '.join(names)}.")
+    checked = {}
+    for field in names:
+        part = value[field]
+        label = f"{stage}.{field}"
+        limit = 16_000 if field == "code" else 5_000
+        if not isinstance(part, str):
+            raise SolverReplyError(f"{label} must be a string.")
+        if "\0" in part:
+            raise SolverReplyError(f"{label} contains an invalid character.")
+        if len(part) > limit:
+            raise SolverReplyError(f"{label} exceeds {limit:,} characters.")
+        if not part.strip(_SPACE):
+            part = _fallback(stage, field, question) if modern else ""
+            if not part:
+                raise SolverReplyError(f"{label} is blank.")
+        if modern and field == "code":
+            script = part.strip(_SPACE)
+            if (script.lower() in {"none", "n/a", "not applicable", "null", "output.r", "/app/output.r"}
+                    or script.startswith("```")
+                    or all(_SILENT_LINE.fullmatch(line) for line in script.splitlines())):
+                raise SolverReplyError(f"{label} must contain plain R statements.")
+        checked[field] = part
+    return checked

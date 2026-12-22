@@ -27,6 +27,9 @@ import { setUrl } from './studySet'
 import { verifiedProtocol } from './protocol'
 import { ReviewPanel, PanelHistory, Numbers } from './ReviewPanel'
 import { checkpointLabel, reviewIssue } from './panel'
+import { advanceQA, closeIssue, phase, phases, qaIssue, reopenQA, startQA } from './qa'
+import { QANav, QAStep, QARecord, TestBench } from './BenchmarkQA'
+import { RunHistory } from './TryDraft'
 import './workflow.css'
 
 const checks = [
@@ -191,6 +194,7 @@ function First({ s, update }: Props) {
 function EvidenceStep(props: Props) {
   const { s, trial, update } = props
   const review = s.mode === 'review'
+  if (review && phase(s) > 0) return <QAStep {...props} />
   const evidence = s.draft.evidence
   const setEvidence = (items: typeof evidence) => update(changeDraft(s, { evidence: items }))
   return (
@@ -206,9 +210,11 @@ function EvidenceStep(props: Props) {
             trial={trial}
             evidence={evidence}
             onChange={setEvidence}
-            initialQuery={[question(s).element, s.anchor?.prompt, s.intent]
-              .filter(Boolean)
-              .join(' ')}
+            initialQuery={
+              review
+                ? question(s).prompt
+                : [question(s).element, s.anchor?.prompt, s.intent].filter(Boolean).join(' ')
+            }
             renderAgent={(candidates, query) => (
               <EvidenceAssist
                 key={query}
@@ -239,7 +245,9 @@ function EvidenceStep(props: Props) {
                 {s.sourceLabel} · {s.assessment}
               </h2>
               <QuestionCard q={question(s)} />
-              <Critic {...props} />
+              <small>
+                Next, Critic checks this question against the linked passages and rubric.
+              </small>
             </>
           ) : s.questionSetId ? (
             <>
@@ -280,12 +288,10 @@ function EvidenceStep(props: Props) {
       </div>
       {review && (
         <>
-          <ReviewPanel {...props} />
-          <section className="wf-card stack">
-            <h2>Feedback on v{s.revision}</h2>
-            <FeedbackHistory s={s} />
+          <details className="wf-card">
+            <summary>Missing evidence? Leave feedback before pausing</summary>
             <Note {...props} />
-          </section>
+          </details>
         </>
       )}
     </>
@@ -298,7 +304,7 @@ function Peer(props: Props) {
   const mine = same(s.owner, user)
   const previous = s.original?.questions.find((q) => q.id === s.questionId) || s.anchor
   const checked = same(s.checksBy || '', user) ? s.checks : []
-  const issue = reviewIssue(s, trial, true)
+  const issue = reviewIssue(s, trial, true) || closeIssue(s, trial)
   return (
     <>
       {mine && (
@@ -325,6 +331,12 @@ function Peer(props: Props) {
           <ProtocolPicker trial={trial} evidence={s.draft.evidence} readOnly />
         </section>
       </div>
+      {s.qa ? <QARecord s={s} /> : <RunHistory runs={s.draftRuns} />}
+      {s.stress?.locked && (
+        <section className="wf-card stack">
+          <TestBench {...props} readOnly />
+        </section>
+      )}
       <ReviewPanel {...props} locked={mine} />
       <div className="wf-cols">
         <section className="wf-card stack">
@@ -360,6 +372,7 @@ function Peer(props: Props) {
               onChange={(e) => update({ checked: e.target.checked })}
             />
             I approve this exact question, rule and rubric for contribution.
+            {s.qa && ' Close this QA review and retain the test history.'}
           </label>
         </section>
         <section className="wf-card stack">
@@ -417,7 +430,9 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
   useEffect(() => {
     bad('')
     window.scrollTo(0, 0)
-  }, [s.step, s.paused, s.outcome])
+  }, [s.step, s.paused, s.outcome, s.qa?.stage])
+  const qaStep = review && s.step === 1
+  const stage = phase(s)
   function transaction(fn: (data: Studio) => Studio) {
     try {
       edit((data) => {
@@ -459,8 +474,8 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
         s.evidenceHash !== trial.workflowProtocol?.hash
       )
         return focus('Verify the linked protocol passages again.', '[data-testid=wf-verified]')
-      const issue = reviewIssue(s, trial, true)
-      if (issue) return focus(issue, '[data-testid=review-panel]')
+      const issue = qaIssue(s, trial, true)
+      if (issue) return focus(issue, '[data-testid=qa-nav]')
     }
     if (
       transaction((data) => {
@@ -468,6 +483,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
         return keep
           ? put(next, project.id, {
               ...checkpoint(s, user, 'Kept original with feedback' + checkpointLabel(s, trial)),
+              qa: advanceQA(s, trial, user, true),
               outcome: 'kept',
             })
           : next
@@ -485,7 +501,13 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
         return focus('Name a specific design element.', '.wf-card input')
       if (!review && !s.intent.trim())
         return focus('Describe what is still untested.', '[data-testid=wf-intent]')
-      update(checkpoint(s, user, review ? s.assessment : s.direction + ' · ' + s.intent))
+      update(
+        checkpoint(
+          review ? { ...s, qa: s.qa || startQA() } : s,
+          user,
+          review ? s.assessment : s.direction + ' · ' + s.intent,
+        ),
+      )
     } else if (s.step === 1) {
       if (!review && !s.intent.trim())
         return focus('Describe the case to draft.', '.wf-assist textarea')
@@ -493,17 +515,41 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
         return focus('Link a supporting protocol passage first.', '.protocol-pick')
       if (!s.verified)
         return focus('Confirm the linked text and its context.', '[data-testid=wf-verified]')
-      const issue = review && reviewIssue(s, trial, false)
-      if (issue) return focus(issue, '[data-testid=review-panel]')
-      if (review && !s.note.trim())
-        return focus('Write the change you want the author to make.', '[data-testid=wf-note]')
+      const issue = review && qaIssue(s, trial)
+      if (issue)
+        return focus(
+          issue,
+          stage === 3
+            ? '[data-testid=wf-note]'
+            : stage === 2
+              ? '[data-testid=qa-tests]'
+              : '[data-testid=qa-nav]',
+        )
+      if (review && stage < 3) {
+        update({ qa: advanceQA(s, trial, user) })
+        return
+      }
       transaction((data) => {
         const next = review ? saveReview(data, s, d!, user, 'comment', s.note) : data
         return put(
           next,
           project.id,
           checkpoint(
-            { ...s, note: '', target: 'prompt', critique: undefined, owner: user },
+            {
+              ...s,
+              note: '',
+              target: 'prompt',
+              critique: undefined,
+              owner: user,
+              ...(review ? { qa: advanceQA(s, trial, user) } : {}),
+              ...(s.heldDraft
+                ? {
+                    draft: changeDraft({ ...s, draft: s.heldDraft }, { evidence: s.draft.evidence })
+                      .draft!,
+                    heldDraft: undefined,
+                  }
+                : {}),
+            },
             user,
             'Verified ' +
               s.draft.evidence.length +
@@ -530,13 +576,26 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
             ['criterion', 'criterion'],
             ['criteria', 'criterion'],
           ].find(([part]) => why.includes(part))?.[1] || 'ready'
-        return focus(why || 'Confirm your draft before sending it.', '[data-testid=wf-' + key + ']')
+        return focus(
+          why || 'Confirm your draft before sending it.',
+          why.includes('locked answers')
+            ? '[data-testid=qa-tests]'
+            : '[data-testid=wf-' + key + ']',
+        )
       }
       transaction((data) => submit(data, project.id, s, user))
     } else if (s.step === 3) {
       if (locked) return dialog('profile')
-      const issue = reviewIssue(s, trial, true)
-      if (issue) return focus(issue, '[data-testid=review-panel]')
+      const issue = reviewIssue(s, trial, true) || closeIssue(s, trial)
+      if (issue)
+        return focus(
+          issue,
+          issue.includes('feedback')
+            ? '[data-testid=wf-note]'
+            : issue.includes('test answer')
+              ? '[data-testid=qa-tests]'
+              : '[data-testid=review-panel]',
+        )
       const missing = checks.find(
         ([key]) => !same(s.checksBy || '', user) || !s.checks.includes(key),
       )
@@ -635,6 +694,10 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
       {s.outcome ? (
         <section className="wf-card stack">
           <FeedbackHistory s={s} />
+          <QARecord s={s} />
+          <a className="link" href="#feedback">
+            Feedback loop
+          </a>
           <a className="link" href={hub(trial.id, 'review')}>
             Review another question
           </a>
@@ -706,6 +769,11 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
       ) : s.paused ? (
         <section className="wf-card stack">
           <h2>Paused at step {s.step + 1}</h2>
+          {qaStep && (
+            <p>
+              Benchmark QA · {stage + 1}/4 · {phases[stage]}
+            </p>
+          )}
           <p>
             Your draft and completed checks are kept in this project. Wait for the Studio saved
             indicator before closing the tab.
@@ -717,6 +785,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
       ) : (
         <>
           {s.step === 0 && <First {...props} />}
+          {qaStep && <QANav {...props} />}
           {s.step === 1 && <EvidenceStep {...props} />}
           {s.step === 2 && (
             <>
@@ -734,6 +803,14 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
             </>
           )}
           {s.step === 3 && <Peer {...props} />}
+          {s.step === 4 && s.qa?.resolution && (
+            <section className="wf-card stack">
+              <QARecord s={s} compact />
+              <a className="link" href="#feedback">
+                Open in Feedback loop
+              </a>
+            </section>
+          )}
           {s.step === 4 && d && (
             <Contribute
               trial={trial}
@@ -747,7 +824,12 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
           {s.step < 4 && (
             <footer className="wf-footer">
               <div>
-                {s.step > 0 && s.step < 3 ? (
+                {qaStep && stage > 0 ? (
+                  <button className="link" onClick={() => update(reopenQA(s, stage - 1))}>
+                    <ChevronLeft />
+                    Previous QA checkpoint
+                  </button>
+                ) : s.step > 0 && s.step < 3 ? (
                   <button className="link" onClick={() => update(rewind(s, s.step - 1))}>
                     <ChevronLeft /> Back · reopen {names[s.step - 1]}
                   </button>
@@ -756,14 +838,16 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
                 )}
               </div>
               <div className="actions">
-                {review && s.step === 1 && (
+                {qaStep && stage !== 2 && (
                   <>
                     <button className="btn" onClick={() => feedback()}>
                       Save feedback
                     </button>
-                    <button className="btn" onClick={() => feedback(true)}>
-                      Keep original
-                    </button>
+                    {stage === 3 && (
+                      <button className="btn" onClick={() => feedback(true)}>
+                        Keep original
+                      </button>
+                    )}
                   </>
                 )}
                 {s.step === 3 && !locked && (
@@ -788,9 +872,18 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
                     ? 'Switch to reviewer'
                     : s.step === 2 && !mine
                       ? 'Switch to author'
-                      : review && s.step === 1
-                        ? 'Revise with feedback'
-                        : forward[s.step]}{' '}
+                      : qaStep
+                        ? [
+                            'Continue to Critic',
+                            'Test the rubric',
+                            s.stress?.cases.length
+                              ? 'Review feedback'
+                              : 'Skip tests and review feedback',
+                            'Revise with feedback',
+                          ][stage]
+                        : s.step === 3 && s.qa
+                          ? 'Approve and close QA'
+                          : forward[s.step]}{' '}
                   <ArrowRight />
                 </button>
               </div>
@@ -806,6 +899,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
               {s.owner} · {trial.name} · Last saved edit {stamp(s.updated)}
             </p>
             <PanelHistory runs={s.panels} />
+            <QARecord s={s} />
             {s.manualPanel && (
               <p>
                 Manual review · {s.manualPanel.by} · {s.manualPanel.reason}

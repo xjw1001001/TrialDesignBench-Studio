@@ -31,6 +31,16 @@ python scripts/dev.py --check
 
 If PowerShell blocks activation, use `.\.venv\Scripts\python.exe` for each Python command and `npm.cmd` for npm. The check runs the real Python compiler and scorer against a temporary workshop and expects 87.5%. It starts no listening server.
 
+## Review figures before pinning a protocol
+
+In **Guided workflows**, open a study and select its protocol. If Studio flags possible figures, inspect the pages before pinning. Use **Review a figure first** or attach a matching PDF to check other pages. Captions and image detection can miss diagrams. A scanned file with no selectable text still needs OCR.
+
+Zoom in and compare the extracted text with the original. Enter the visible figure text manually or preview one page for the author model. Each confirmed transcription sends that page as a JPEG and uses one model request, separate from the six solver calls. Check permission to share the whole page before sending. Compare labels, decimals and arrowheads with the PDF. Editing a draft clears its checkmark. Only checked text is pinned, and old checkpoints stay tied to the earlier pages.
+
+Review the included pages in **Reviewed figure text** before comparing runs. The Skill and API solvers use the same frozen page strings. The API workflow retrieves a subset of those pages. Keep answers, interpretations and scoring instructions out of transcriptions. A changed transcription requires a new copy of the study and a new evaluation.
+
+For ChatGPT plan solvers, Studio allows up to five minutes for an active response stream. A silent connection still times out after 90 seconds without data. There are no automatic retries. If a request times out, check usage and resume from the last successful checkpoint.
+
 ## Explore a disagreement first
 
 Run `python scripts/dev.py --walkthrough` and open the [practice feedback queue](http://127.0.0.1:8767/#feedback). Two fictional agents answer the same questions. A sample reviewer and judge disagree about the explanation of the day 30 boundary. Expand **Source evidence**, compare their verdicts and decide what you would change. Use **Evaluation lab** to compare both attempts. The practice service stores data separately and discards edits on shutdown.
@@ -104,7 +114,7 @@ python -m pip install ./packages/tdb_assist
 python -B -m unittest discover -s packages/tdb_assist/tests
 ```
 
-After a build, run `python -B tests/serve_guided_fixture.py` and, in another terminal, `node tests/guided_smoke.cjs` with Playwright and Chrome installed. Restart this disposable server for a fresh run. The test uses a synthetic protocol, temporary SQLite storage, mock model responses and local downloads. It checks four previewed operations, pause and resume, revision, feedback and independent approval on the way to contribution. Set `QA_SHOTS` for optional screenshots. No HF credentials are needed.
+After a build, run `python -B tests/serve_guided_fixture.py` and, in another terminal, `node tests/guided_smoke.cjs` with Playwright and Chrome installed. The test uses a synthetic protocol, temporary SQLite storage, mock model responses and local downloads. It checks draft trials, the four QA checkpoints, pause and resume, revision, feedback and independent approval on the way to contribution. Restart the disposable server and run `node tests/guided_stress_smoke.cjs` to verify locked cases, local TDB scoring, manual ratings and revision retests. Set `QA_SHOTS` for optional screenshots of the first test. No HF credentials are needed.
 
 The public source PDFs live outside version control. Prepare the public collection as above or supply the matching protocol through the picker. See [Contribute](src/contribute/README.md) for optional server-side HF settings. Leave them unset to keep direct publishing disabled.
 
@@ -152,6 +162,9 @@ The public website is a fixed snapshot served from `docs/`. To regenerate the ga
 npm test
 npm run build
 python -B -m unittest discover -s tests -p "backend*.py"
+npm test --prefix packages/tdb-solver
+node tests/figure_review_smoke.cjs
+node packages/tdb-solver/tests/figure_review_smoke.cjs
 python -B scripts/dev.py --check
 ```
 

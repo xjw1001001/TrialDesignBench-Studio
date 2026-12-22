@@ -70,6 +70,25 @@ test('rejects cross-origin requests, unconfirmed calls and injected private fiel
   assert.equal(sent, false)
 })
 
+test('reports local fields without retrying and respects the selected recipe', async t => {
+  let sent = 0
+  const { post } = await setup(t, async () => {
+    sent++
+    const value = { requirements: 'Count items.', search_terms: '' }
+    return Response.json({ model, choices: [
+      { finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(value) } },
+    ] })
+  })
+  const res = await post({ ...body, version: '1.1.0' })
+  assert.equal(res.status, 200)
+  const received = await res.json()
+  assert.deepEqual(received.fallback, ['search_terms'])
+  assert.equal(received.value.search_terms, 'How, many, sample, items, are, in, both, boxes')
+  assert.equal((await post({ ...body, version: '1.0.0' })).status, 502)
+  assert.equal((await post({ ...body, version: '9.0.0' })).status, 422)
+  assert.equal(sent, 2)
+})
+
 test('rejects insecure endpoints and redacts provider failures', async t => {
   for (const url of ['http://provider.invalid', 'https://user:password@provider.invalid', 'https://test.invalid/?key=secret'])
     assert.throws(() => createSolverServer({ env: { SOLVER_BASE_URL: url } }))

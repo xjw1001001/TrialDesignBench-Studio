@@ -154,7 +154,7 @@ class PlanAPI(unittest.TestCase):
         self.post("plan", {"action": "logout"})
         self.post("run", dict(body, confirm=True, ticket=old["ticket"]), 409)
         self.plan.call.assert_called_once_with(ACCESS, "second", preview["system"],
-                                              preview["content"], preview["schema"])
+                                              preview["content"], preview["schema"], solver=True)
         self.assertEqual(self.status()["count"], 1)
 
     def test_single_solver_plan_run_uses_harbor_output_heading_and_no_key_fallback(self):
@@ -178,7 +178,7 @@ class PlanAPI(unittest.TestCase):
         self.assertEqual(result["value"], value)
         self.assertEqual(result["receipt"]["billing"], "chatgpt")
         self.plan.call.assert_called_once_with(ACCESS, "first", preview["system"],
-                                              preview["content"], preview["schema"])
+                                              preview["content"], preview["schema"], solver=True)
 
     def test_decision_match_uses_plan_author_model_after_confirmation(self):
         live = self.login()

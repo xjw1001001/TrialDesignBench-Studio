@@ -1,9 +1,11 @@
 import { createSolver, stages } from './index.js'
+import { figureLength } from './figures.js'
 
 const css = `
 :host{display:block;min-width:0;color:#193344;font:14px/1.55 Inter,system-ui,sans-serif}
 *{box-sizing:border-box}h2,h3,p{margin:0}h2{font-size:19px;letter-spacing:-.35px}h3{font-size:15px}
 p,small{color:#51697c}small{font-size:12px}b{font-weight:620}
+.omitted{padding:10px 12px;border-radius:8px;background:#fff5de;color:#77500a;overflow-wrap:anywhere}
 .grid{display:grid;grid-template-columns:minmax(175px,25%) minmax(0,1fr);border:1px solid #d4dfe6;border-radius:14px;overflow:hidden;background:white}
 nav{background:#f5f8f9;border-right:1px solid #dce6ea;padding:22px 14px}main{min-width:0;padding:24px}
 main,section{display:grid;align-content:start;gap:14px}
@@ -83,11 +85,33 @@ export async function mountSolver(
       list.append(li)
     }
     const current = el('section')
-    const meta = el('small', model + ' · ' + endpoint + ' · ' + input.pages.length + ' pages')
+    const meta = el(
+      'small',
+      model + ' · ' + endpoint + ' · ' + input.pages.length + ' pages · v' + trace.version,
+    )
     meta.style.overflowWrap = 'anywhere'
-    main.append(meta, current, alert)
+    main.append(meta)
+    for (const call of trace.calls) {
+      if (call.fallback) {
+        const note = el(
+          'p',
+          'Blank ' +
+            call.stage +
+            ' fields filled locally (' +
+            call.fallback.join(', ') +
+            '). ' +
+            (call.stage === 'plan'
+              ? 'Only the public question was used.'
+              : 'A formula is unnecessary for extraction.'),
+        )
+        note.dataset.testid = 'api-local-' + call.stage
+        main.append(note)
+      }
+    }
+    main.append(current, alert)
     if (request) {
-      const source = JSON.parse(request.content).source
+      const body = JSON.parse(request.content)
+      const source = body.source
       current.append(el('h2', stages[count].label))
       current.append(
         el(
@@ -101,11 +125,37 @@ export async function mountSolver(
               : 'Use the question and saved outputs from the preceding steps.',
         ),
       )
+      if (source) {
+        const figures = source.filter((p) => figureLength(p.text, p.page)).map((p) => p.page)
+        if (figures.length) {
+          const note = el('small', 'Reviewed figure text in this request · ' + figures.join(', '))
+          note.dataset.testid = 'api-included-figures'
+          current.append(note)
+        }
+        // Audit receives the draft and excerpts, not the evidence object. Refer
+        // to the saved citations here without adding any data to the request.
+        const cited = session.checkpoint().values.evidence?.pages || ''
+        const sent = new Set(source.map((p) => p.page))
+        const omitted = [...new Set((cited.match(/\d+/g) || []).map(Number))].filter(
+          (p) => !sent.has(p),
+        )
+        if (omitted.length) {
+          const note = el(
+            'p',
+            'Evidence cited pages missing from these excerpts · ' +
+              omitted.join(', ') +
+              '. Check the original before judging a claim of missing evidence.',
+            'omitted',
+          )
+          note.dataset.testid = 'api-omitted-citations'
+          current.append(note)
+        }
+      }
       const inspect = detail(
         'Inspect API request · ' + request.content.length.toLocaleString() + ' characters',
         request.system +
           '\n\n' +
-          JSON.stringify(JSON.parse(request.content), null, 2) +
+          JSON.stringify(body, null, 2) +
           '\n\n' +
           JSON.stringify(request.schema, null, 2),
       )

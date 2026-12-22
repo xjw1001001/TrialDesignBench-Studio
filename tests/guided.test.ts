@@ -2,6 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { Content, Decision, Question, Studio, Trial } from '../src/types'
 import { indexProtocol } from '../src/guided/protocol'
+import { advanceQA, closeIssue, reopenQA, startQA, qaIssue } from '../src/guided/qa'
+import { lockStress, recordStress } from '../src/guided/StressState'
+import { draftAnswer, draftJudge, publicDraft, sameRubric } from '../src/guided/draftRun'
+import type { Receipt } from '../src/ai'
 import {
   panelInput,
   snapshot,
@@ -577,4 +581,109 @@ test('requested changes reopen drafting and retain both submissions and all prio
   )
   assert.deepEqual(approved.reviews[2], initial.reviews[0])
   assert.deepEqual(data.decisions[0], decision)
+})
+
+test('draft trials separate public tasks from grading and invalidate only affected results', async () => {
+  const { trial, q } = await fixture()
+  const doc = trial.workflowProtocol!
+  const payload = publicDraft(doc, q.prompt)
+  assert.deepEqual(payload, {
+    instruction: doc.sections.map((p) => p.title + '\n' + p.text).join('\n\n'),
+    questions: [{ id: 'P-001', prompt: q.prompt }],
+  })
+  const receipt = { operation: 'answer', status: 'completed' } as Receipt
+  const row = { id: 'P-001', answer: 'Yes.', code: 'plain text only' }
+  const run = draftAnswer({ value: { answers: [row] }, receipt }, doc.hash, q.prompt, 1)
+  assert.throws(() =>
+    draftAnswer({ value: { answers: [row, row] }, receipt }, doc.hash, q.prompt, 1),
+  )
+  assert.throws(() => draftJudge(run, { ...q, prompt: 'Modified' }, doc.hash), /new answer/)
+  assert.throws(() => draftJudge(run, q, 'another protocol'), /new answer/)
+  const edited = { ...q, criteria: [{ ...q.criteria[0], text: 'Check the date.' }] }
+  const judge = draftJudge(run, edited, doc.hash)
+  assert.equal(judge.questions[0].code, row.code)
+  assert.equal(judge.questions[0].criteria[0].text, edited.criteria[0].text)
+  assert(!JSON.stringify(judge).includes(q.referenceAnswer!))
+  const grade = { criteria: q.criteria, receipt, marks: [], revision: 1 }
+  assert(sameRubric(grade, reload(q)))
+  assert(!sameRubric(grade, edited))
+})
+
+test('QA holds the original, requires fresh retesting and records explicit independent closure', async () => {
+  const { trial, review, data, q, decision } = await fixture()
+  const hash = trial.workflowProtocol!.hash
+  let s: Session = checkpoint({ ...review, qa: startQA() }, owner, 'Gap')
+  assert.throws(() => advanceQA(s, trial, owner), /Verify/)
+  s = { ...s, verified: true, evidenceHash: hash }
+  s.qa = advanceQA(s, trial, owner)
+  s.qa = advanceQA(s, trial, owner)
+  s = reload(s)
+  assert.equal(s.qa?.stage, 2)
+  assert.equal(reopenQA(s, 0).qa?.past.length, 2)
+  const locked = lockStress(
+    [
+      {
+        kind: 'omission',
+        expected: 'reject',
+        answer: 'An incomplete answer.',
+        reason: 'No date',
+        criterionIndex: null,
+      },
+    ],
+    owner,
+  )
+  const mark = { id: 'P-001/C-001', verdict: 'pass' as const, rationale: 'Synthetic' }
+  const score = { earned: 3, possible: 3, score: 1, version: '1' }
+  s.stress = recordStress(locked, q, { index: 0, by: owner, marks: [mark], score }, hash, 1)
+  s.qa = advanceQA(s, trial, owner)
+  s.note = 'Missing assessment of the last date.'
+  assert.match(qaIssue(s, trial, true), /expectation/)
+  const noted = saveReview(data, s, decision, owner, 'comment', s.note)
+  s = checkpoint({ ...s, qa: advanceQA(s, trial, owner), note: '' }, owner, 'Open revision')
+  const revised = { ...q, prompt: 'Is the final visit included?' }
+  s = { ...s, ...changeDraft(s, { questions: [revised] }), checked: true }
+  const reopened = rewind(s, 1)
+  assert.equal(question(reopened).prompt, q.prompt)
+  assert.equal(reopened.heldDraft?.questions[0].prompt, revised.prompt)
+  assert.throws(() => submit(noted, pid, s, owner), /locked answers/)
+  s.stress = recordStress(
+    s.stress!,
+    revised,
+    {
+      index: 0,
+      by: owner,
+      marks: [{ ...mark, verdict: 'fail' }],
+      score: { ...score, earned: 0, score: 0 },
+    },
+    hash,
+    2,
+  )
+  const submitted = reload(submit(noted, pid, s, owner))
+  const checked = reviewed(flow(submitted))
+  assert.match(closeIssue(checked, trial), /Explain/)
+  assert.throws(() => resolve(submitted, pid, checked, reviewer, true), /Explain/)
+  checked.note = 'Confirmed retest and inspected original rule.'
+  assert.throws(() => resolve(submitted, pid, checked, owner, true), /another reviewer/)
+  const closed = resolve(submitted, pid, checked, reviewer, true)
+  assert.equal(flow(closed).qa?.resolution?.by, reviewer)
+  assert.equal(flow(closed).qa?.resolution?.revision, 2)
+  assert.equal(flow(closed).qa?.points.length, 4)
+  assert.equal(flow(closed).stress?.rounds.length, 2)
+  assert.equal(closed.reviews[1].note, noted.reviews[0].note)
+  assert.equal(closed.decisions[0].history[0].content.questions[0].prompt, q.prompt)
+  assert.throws(() => reopenQA(flow(closed), 0))
+})
+
+test('keeping an original requires evidence and a rationale, and preserves skipped tests as skipped', async () => {
+  const { review, trial } = await fixture()
+  let s = checkpoint(
+    { ...review, verified: true, evidenceHash: trial.workflowProtocol!.hash },
+    owner,
+    'Complete',
+  )
+  for (let i = 0; i < 3; i++) s = { ...s, qa: advanceQA(s, trial, owner) }
+  assert.throws(() => advanceQA(s, trial, owner, true), /Describe/)
+  const qa = advanceQA({ ...s, note: 'Confirmed the original requirements.' }, trial, owner, true)
+  assert.equal(qa.resolution?.action, 'kept')
+  assert.match(qa.points[2].summary, /Skipped/)
 })

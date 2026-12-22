@@ -6,9 +6,11 @@ import {
   publicQuestion,
   type SolverInput,
   type Request as SolverRequest,
+  type FallbackField,
   type Result,
 } from '../packages/tdb-solver/index.js'
 import { mountSolver } from '../packages/tdb-solver/web.js'
+import { FigureCoverage } from './guided/FigureCoverage'
 import { useApp, PageTitle, ErrorBox, download, nav, stamp } from './core'
 import type { HarborPair } from './harbor'
 import type { SolverAttempt } from './solverTypes'
@@ -75,7 +77,10 @@ function storeAttempt(edit: ReturnType<typeof useApp>['edit'], pair: HarborPair,
   }))
 }
 async function modelCall(config: Config, req: SolverRequest) {
-  const body = { operation: 'solver', payload: { stage: req.stage, content: req.content } }
+  const body = {
+    operation: 'solver',
+    payload: { stage: req.stage, content: req.content, version: req.version },
+  }
   const preview = await api<{
     ticket: string
     model: string
@@ -98,13 +103,20 @@ async function modelCall(config: Config, req: SolverRequest) {
     preview.content !== req.content ||
     JSON.stringify(preview.schema) !== JSON.stringify(req.schema)
   )
-    throw Error('Connection, account, model or instructions changed. Reopen the solver before sending.')
+    throw Error(
+      'Connection, account, model or instructions changed. Reopen the solver before sending.',
+    )
   const reply = await api<{
     value: Record<string, string>
-    receipt: { model: string; inputTokens: number | null; outputTokens: number | null }
+    receipt: {
+      model: string
+      inputTokens: number | null
+      outputTokens: number | null
+      fallback?: FallbackField[]
+    }
   }>('/api/ai/run', { ...body, ticket: preview.ticket, confirm: true })
-  const { model, inputTokens, outputTokens } = reply.receipt
-  return { value: reply.value, model, inputTokens, outputTokens }
+  const { model, inputTokens, outputTokens, fallback } = reply.receipt
+  return { value: reply.value, model, inputTokens, outputTokens, fallback }
 }
 
 function Workbench({ input, pair }: { input: SolverInput; pair?: HarborPair }) {
@@ -183,6 +195,7 @@ function Workbench({ input, pair }: { input: SolverInput; pair?: HarborPair }) {
             : 'Practice run. Choose a scored Harbor pair to compare results.'}{' '}
           Only the question, selected protocol text and prior solver outputs enter the requests.
         </small>
+        <FigureCoverage pages={input.pages} />
       </section>
       {config?.kind === 'chatgpt' && connected(config) && (
         <section className="hb-card stack">
@@ -378,6 +391,17 @@ function Attempt({ pair, saved }: { pair: HarborPair; saved: SolverAttempt }) {
           <span className="hb-tag">{a.status}</span>
         </div>
         <p>{pair.prompt}</p>
+        {a.trace.calls.map(
+          (call) =>
+            call.fallback && (
+              <p key={call.stage} className="warning">
+                Local values filled blank {call.stage} fields ({call.fallback.join(', ')}).
+                {call.stage === 'plan'
+                  ? ' Only the public question was used.'
+                  : ' Extraction needs no formula.'}
+              </p>
+            ),
+        )}
         <details>
           <summary>Six API receipts · {a.trace.sourcePages.length} pages selected</summary>
           <pre>{JSON.stringify(a.trace, null, 2)}</pre>

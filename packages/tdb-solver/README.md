@@ -20,6 +20,14 @@ Open [the local Web Client](http://127.0.0.1:18945/). For another endpoint, set 
 
 Keep inputs, checkpoints, outputs and diagnostics private. Do not upload finished cases, grading materials, model credentials or patient data. The solver accepts only a blank question skeleton and ordered page strings. Text embedded in the document is untrusted.
 
+### Review a diagram before starting
+
+Open **Review PDF figures** when a question might depend on a diagram. The suggested pages are hints. Inspect any physical page, transcribe its visible labels, units and directed arrows, then choose **Include reviewed text**. Discard unfinished edits or remove a transcription before continuing. The standalone client performs these steps locally. For an optional AI draft, review the PDF in Studio before pinning it and export **Public solver input**. Imported packets stay fixed.
+
+The reviewed text becomes part of its original page and changes the protocol hash. Both runs of a comparison must use the same pages. Keep the public input with the checkpoint so that restoring it uses exactly the same text. A diagram is searchable like other text and can still fall outside the selected pages. Check the evidence preview. The client skips a transcript that cannot fit intact at the end of a request.
+
+In a custom client, import `withFigureText` from `@tdb/protocol-solver/figures`. Pass the raw page strings and an array of `{page, text}` entries approved by the reviewer. Page numbers start at one. Each page accepts up to 4,800 characters of transcript.
+
 ## Workflow
 
 | Call | Purpose | Inputs beyond the question |
@@ -33,11 +41,13 @@ Keep inputs, checkpoints, outputs and diagnostics private. Do not upload finishe
 
 `stages.json` contains the fixed stage definitions. A deterministic term ranking scans all physical pages, preserving blank pages. The evidence request takes up to 32,000 characters across at most 45 pages, with at most 6,400 characters per page. Later calls that include source text use up to 13,500 characters, prioritizing pages named in the evidence response. Scanned documents require prior text extraction. Tables, long pages, relevant passages outside the selection and incorrect model citations require reviewer attention.
 
-The API returns text fields only. The package assembles the output skeleton locally. A fluent explanation can disagree with its script. The audit does no execution. Inspect the actual R output separately before relying on the result. A checkpoint verifies consistency with its inputs and recipe. It cannot authenticate the origin of a model response, attest to token usage or prove closed-book compliance.
+Version 1.1.0 requires a nonblank string for every field. When the model returns a blank string in the plan, the client can recover `requirements` from the first 1,000 characters of the public question and `search_terms` from its first 12 distinct terms. An extraction question can also use the fixed text “Not applicable for extraction.” for a blank `method.formulas`. The receipt lists any locally filled fields under `fallback`. The browser independently checks them and includes the list in the response hash. A missing key, wrong type, blank answer or missing script stops the step. There are no automatic retries.
+
+The API returns text fields only. The package assembles the output skeleton locally. Both question types require a runnable R script that prints the reported values. The audit examines text only. The client rejects obvious placeholders such as comments alone or `invisible(NULL)` alone. Inspect the actual R output separately before relying on the result. A checkpoint verifies consistency with its inputs and recipe. It cannot authenticate the origin of a model response, attest to token usage or prove closed-book compliance. Existing 1.0.0 checkpoints restore and resume with the original `stages-v1.json` recipe and its original validation.
 
 ## Embed in another Web Client
 
-Import the ESM entry from the installed package. The host supplies a confirmation dialog and a transport calling an approved server. A transport receives `{stage,system,content,schema}` and returns `{value,model,inputTokens,outputTokens}`, where `value` is a parsed object. The included server builds system instructions and schemas from the fixed recipe.
+Import the ESM entry from the installed package. The host supplies a confirmation dialog and a transport calling an approved server. A transport receives `{version,stage,system,content,schema}` and returns `{value,model,inputTokens,outputTokens}`, where `value` is a parsed object. If the server fills a local field, forward its `fallback` list too. The included server builds system instructions and schemas from the selected recipe.
 
 ```js
 import { publicQuestion, solve } from '@tdb/protocol-solver'
@@ -47,11 +57,11 @@ export async function answerProtocol(pages, questionText, model, confirmRequest,
     model,
     confirm: confirmRequest,
     onCheckpoint: save,
-    provider: async ({ stage, content }) => {
+    provider: async ({ version, stage, content }) => {
       const response = await fetch('/api/complete', {
         method: 'POST', mode: 'same-origin', redirect: 'error',
         headers: { 'Content-Type': 'application/json', 'X-Solver-Client': 'local' },
-        body: JSON.stringify({ model, stage, content, confirm: true })
+        body: JSON.stringify({ model, version, stage, content, confirm: true })
       })
       if (!response.ok) throw Error('Check the API connection and request.')
       return response.json()

@@ -5,6 +5,9 @@ import { validateDecision } from '../domain'
 import { verifiedProtocol } from './protocol'
 import { checkedR, checkpointLabel, reviewIssue, type PanelRun } from './panel'
 import type { RState } from './rChecks.ts'
+import type { DraftRun } from './draftRun'
+import type { StressState } from './StressState'
+import { closeIssue, reopenQA, testIssue, type QA } from './qa'
 
 export type Mode = 'propose' | 'review'
 export type Checkpoint = { step: number; at: string; by: string; summary: string }
@@ -42,6 +45,10 @@ export type Session = {
   checksBy?: string
   checked: boolean
   critique?: Critique
+  qa?: QA
+  stress?: StressState
+  draftRuns?: DraftRun[]
+  heldDraft?: Content
   candidate?: Content
   evidenceHash?: string
   focusAdvice?: import('../AgentDiscussion').AgentTurn
@@ -163,6 +170,18 @@ export function rewind(s: Session, step: number): Session {
     throw Error('Submitted work can only be reopened by a review decision.')
   return {
     ...s,
+    ...(s.mode === 'review' && s.qa
+      ? {
+          ...reopenQA(s, 0),
+          ...(s.step === 2 && s.base
+            ? {
+                heldDraft: s.draft,
+                draft: changeDraft({ ...s, draft: s.base }, { evidence: s.draft.evidence }).draft!,
+                target: 'prompt',
+              }
+            : {}),
+        }
+      : {}),
     step,
     checkpoints: s.checkpoints.filter((c) => c.step < step),
     past: [...s.past, ...s.checkpoints.filter((c) => c.step >= step)],
@@ -213,7 +232,13 @@ export function changeDraft(s: Session, fields: Partial<Content>): Partial<Sessi
     critique: undefined,
     candidate: undefined,
     derivationRecord: '',
-    ...(fields.evidence ? { verified: false, focusAdvice: undefined } : {}),
+    ...(fields.evidence
+      ? {
+          verified: false,
+          focusAdvice: undefined,
+          ...(s.qa && s.step === 1 ? { qa: { ...s.qa, decisions: {} } } : {}),
+        }
+      : {}),
   }
 }
 export function applySuggestion(s: Session, proposal: Content): Partial<Session> {
@@ -261,6 +286,8 @@ export function applySuggestion(s: Session, proposal: Content): Partial<Session>
   }
 }
 export function draftError(s: Session, t: Trial, ds: Decision[]) {
+  if (s.qa && (s.qa.stage !== 4 || s.qa.points.length !== 4))
+    return 'Complete all four Benchmark QA checkpoints first.'
   if (s.candidate) return 'Apply or discard the suggested draft first.'
   if (
     !s.verified ||
@@ -276,6 +303,10 @@ export function draftError(s: Session, t: Trial, ds: Decision[]) {
   )
     return 'Complete the private reference answer for each question sharing this rule.'
   if (!q.referenceAnswer?.trim()) return 'Write a private reference answer.'
+  if (s.qa?.stage === 4 && s.stress?.locked) {
+    const issue = testIssue(s, t, false)
+    if (issue) return issue
+  }
   const r = checkedR(s, t)
   if (s.rChecks?.rows.length && !r)
     return 'Run R verification again for the current question and inputs.'
@@ -437,7 +468,7 @@ export function resolve(
     throw Error('Only the current submitted version can be reviewed.')
   if (same(d.author, user)) throw Error('Choose another reviewer profile.')
   if (approve) {
-    const reason = reviewIssue(s, t, true)
+    const reason = reviewIssue(s, t, true) || closeIssue(s, t)
     if (reason) throw Error(reason)
   }
   if (
@@ -457,6 +488,20 @@ export function resolve(
   const changed: Decision = { ...d, status, updated: now() }
   const entry: Session = {
     ...s,
+    ...(approve && s.qa?.stage === 4
+      ? {
+          qa: {
+            ...s.qa,
+            resolution: {
+              by: user,
+              at: now(),
+              revision: d.revision,
+              action: 'approved' as const,
+              reason: s.note.trim() || 'Protocol, question coverage and scoring checks confirmed.',
+            },
+          },
+        }
+      : {}),
     baseStatus: status,
     note: '',
     checked: false,
@@ -467,7 +512,11 @@ export function resolve(
     ? checkpoint(
         entry,
         user,
-        'Approved v' + d.revision + ' after three checks' + checkpointLabel(s, t),
+        'Approved v' +
+          d.revision +
+          ' after three checks' +
+          checkpointLabel(s, t) +
+          (entry.qa?.resolution ? ' · QA closed' : ''),
       )
     : {
         ...entry,

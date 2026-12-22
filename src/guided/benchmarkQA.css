@@ -1,0 +1,129 @@
+.wf [data-testid] {
+  scroll-margin-top: 90px;
+}
+.wf .wf-links button {
+  font-size: 13px;
+  padding: 5px 10px;
+}
+.qa-nav,
+.qa-record {
+  background: #fff;
+  border: 1px solid #d4e3e1;
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qa-nav {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr;
+  gap: 20px;
+}
+.qa-nav small {
+  display: block;
+}
+.qa-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.qa-steps button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: left;
+  padding: 10px;
+  background: #ecf6f1;
+  color: #146353;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.qa-steps button:disabled {
+  opacity: 1;
+  background: #f2f5f7;
+  color: #586675;
+}
+.qa-steps button[aria-current='step'],
+.wf-finding button[aria-pressed='true'] {
+  color: #0d584b;
+  background: #e5f5ef;
+  border-color: #299277;
+}
+.qa-steps span {
+  font-weight: 700;
+}
+.qa-badge {
+  font-size: 12px;
+  display: inline-flex;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: #e1f3ed;
+  color: #115d4d;
+  font-weight: 650;
+}
+.qa-answer,
+.qa-record p {
+  white-space: pre-wrap;
+}
+.qa-record details,
+.qa-runs details {
+  font-size: 13px;
+  min-width: 0;
+  white-space: normal;
+}
+.qa-record summary,
+.qa-runs summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.qa-record .wf-criterion {
+  padding: 12px;
+  border-left: 3px solid #b9d9d0;
+  margin: 10px 0;
+  background: #f6faf9;
+}
+.qa-record small,
+.qa-try small {
+  font-weight: 400;
+  line-height: 1.55;
+}
+.qa-record .between {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qa-grade strong[data-verdict='fail'],
+.qa-grade strong[data-verdict='unclear'] {
+  color: #9c431e;
+}
+.qa-grade strong[data-verdict='pass'] {
+  color: #166654;
+}
+.qa-try,
+.qa-grade,
+.qa-runs {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.qa-try pre,
+.qa-runs pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+@media (max-width: 860px) {
+  .qa-nav {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .qa-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qa-nav,
+  .qa-record {
+    padding: 12px;
+  }
+}

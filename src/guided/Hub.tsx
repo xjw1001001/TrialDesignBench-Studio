@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ArrowRight, ClipboardCheck, FilePenLine, Route } from 'lucide-react'
 import { PageTitle, useApp, stamp, nav, urlD } from '../core'
 import { setUrl } from './studySet'
+import { QARecord } from './BenchmarkQA'
+import { phases } from './qa'
 import type { Decision, Question, Trial } from '../types'
 import {
   active,
@@ -199,7 +201,8 @@ export function Hub({ trialId, mode }: { trialId: string; mode?: string }) {
                             : (s.paused ? 'Paused · ' : '') +
                               (s.step + 1) +
                               '/6 · ' +
-                              steps(s)[s.step]}
+                              steps(s)[s.step] +
+                              (s.qa && s.step === 1 ? ' · ' + phases[s.qa.stage] : '')}
                   </span>
                   <ArrowRight size={16} />
                 </a>
@@ -332,6 +335,9 @@ export function PreRunFeedback() {
                 {r.reviewer} · {stamp(r.time)} · {r.action}
               </small>
               <p>{r.note}</p>
+              {s?.qa && items.find((other) => other.guidedId === s.id) === r && (
+                <QARecord s={s} compact />
+              )}
               {r.criterionId && (
                 <small>{q?.criteria.find((c) => c.id === r.criterionId)?.text}</small>
               )}

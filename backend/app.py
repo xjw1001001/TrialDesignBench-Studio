@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from .extract import MAX_PDF_BYTES, extract_pages
+from .extract import MAX_PDF_BYTES, extract_document
 from .models import Snapshot, Studio
 from .ai_service import install_ai
 from .contribute import install_contribute
@@ -152,7 +152,7 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
     @app.post("/api/extract")
     async def extract(request: Request):
         raw = await read_payload(request, "application/pdf", MAX_PDF_BYTES)
-        return {"pages": await run_in_threadpool(extract_pages, raw)}
+        return await run_in_threadpool(extract_document, raw)
 
     @app.api_route("/{resource:path}", methods=["GET", "HEAD"])
     def frontend(resource: str):

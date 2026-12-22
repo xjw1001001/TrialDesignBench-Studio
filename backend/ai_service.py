@@ -22,9 +22,10 @@ from packages.tdb_assist import OPERATIONS as AUTHOR_OPERATIONS
 from . import ai_provider
 from .ai_provider import OPENAI_BASE, Provider, ProviderError, validate_provider
 from .ai_prompts import prepare, validate_result
+from .solver_api import SolverReplyError
 
 ROLES = ("author", "answer", "judge")
-ROLE_FOR = {**dict.fromkeys(AUTHOR_OPERATIONS, "author"), "answer": "answer", "solver": "answer", "judge": "judge"}
+ROLE_FOR = {**dict.fromkeys(AUTHOR_OPERATIONS, "author"), "figure": "author", "answer": "answer", "solver": "answer", "judge": "judge"}
 DEFAULT_LIMITS = {"decision": 2048, "questions": 4096, "answer": 8192, "judge": 8192}
 
 
@@ -110,6 +111,7 @@ class AIService:
                 "supportsMatch": True,
                 "supportsConsult": True,
                 "supportsEvidence": True,
+                "supportsFigure": True,
                 "supportsStudySet": True,
                 "supportsCritic": True,
                 "supportsPanel": True,
@@ -239,7 +241,8 @@ class AIService:
             return {
                 "ticket": ticket, "operation": op, "model": cfg.model, "system": system,
                 "content": content, "schema": schema, "maxTokens": limit, "requestHash": digest,
-                "characters": len(system) + len(content) + len(json.dumps(schema, ensure_ascii=False)),
+                "characters": len(system) + (len(content["image"]) if op == "figure" else len(content))
+                + len(json.dumps(schema, ensure_ascii=False)),
                 "status": self.status(),
             }
 
@@ -273,7 +276,8 @@ class AIService:
     def _complete(self, cfg, token, system, content, schema, limit, receipt):
         if cfg.kind == "chatgpt":
             try:
-                result = self.plan.call(token, cfg.model, system, content, schema)
+                options = {"solver": True} if receipt["operation"] == "solver" else {}
+                result = self.plan.call(token, cfg.model, system, content, schema, **options)
             except ProviderError as exc:
                 with self.lock:
                     self.plan.problem(exc)
@@ -298,11 +302,17 @@ class AIService:
             result = self._complete(cfg, access_token, system, content, schema, limit, receipt)
             try:
                 value = validate_result(op, payload, result)
+            except SolverReplyError as exc:
+                raise HTTPException(502, f"Solver response rejected. {exc} Nothing was applied.") from None
             except (ValueError, TypeError, KeyError, IndexError, RecursionError):
                 raise HTTPException(502, "The model response failed the evidence, ID or format checks. "
                                     "Nothing was applied. Review the request before trying again.") from None
-            if op == "solver" and payload["stage"] == "single":
-                receipt["responseHash"] = single_response_hash(value)
+            if op == "solver":
+                local_fields = [k for k in value if value[k] != result[k]]
+                if local_fields:
+                    receipt["fallback"] = local_fields
+                if payload["stage"] == "single":
+                    receipt["responseHash"] = single_response_hash(value)
             receipt["status"] = "completed"
             return {"value": value, "receipt": receipt}
         except (ProviderError, HTTPException):

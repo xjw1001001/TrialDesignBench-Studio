@@ -15,6 +15,7 @@ import { Modal, PageTitle, ErrorBox, stamp } from './core'
 import './ai.css'
 
 export type Operation =
+  | 'figure'
   | 'study_set'
   | 'evidence'
   | 'decision'
@@ -57,7 +58,8 @@ type Status = {
   host: string
   keySource: 'none' | 'environment' | 'session'
   models: Record<Role, string>
-  limits: Record<Exclude<Operation, 'compose' | 'match' | 'consult' | 'critic' | 'evidence' | 'study_set'>, number>
+  limits: Record<Exclude<Operation, 'compose' | 'match' | 'consult' | 'critic' | 'evidence' | 'study_set' | 'figure'>, number>
+  supportsFigure?: boolean
   supportsEvidence?: boolean
   supportsCritic?: boolean
   supportsMatch?: boolean
@@ -82,6 +84,7 @@ type Preview = {
   status: Status
 }
 const names: Record<Operation, string> = {
+  figure: 'Transcribe a protocol figure',
   study_set: 'Study question set',
   evidence: 'Find protocol evidence',
   critic: 'Critic Agent',
@@ -94,6 +97,7 @@ const names: Record<Operation, string> = {
   judge: 'Rubric grading',
 }
 const descriptions: Record<Operation, string> = {
+  figure: 'One image of the selected physical page goes to the authoring model. Check the diagram against the original before adding its text to the protocol.',
   study_set: 'One authoring request sends the selected protocol text, topics, requested count and listed prompts for duplicate checking. Confirm that you may share this material. Drafts, answers and scoring criteria stay in the local review queue until people review and contribute them.',
   evidence: 'Only the query and listed candidate passages are sent. Inspect the exact wording and confirm each source before using it.',
   critic: 'Review the question, its type, the decision rule, selected excerpts and scoring criteria below. The critic receives no separate reference answer or review notes. Check for sensitive content before sending.',

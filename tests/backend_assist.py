@@ -31,7 +31,9 @@ class AssistantTests(unittest.TestCase):
 
     def test_evidence_is_an_author_call_with_a_matching_preview(self):
         self.assertTrue(self.service.status()["supportsEvidence"])
-        self.assertEqual(tdb_assist.OPERATIONS, {op for op in ROLE_FOR if ROLE_FOR[op] == "author"})
+        # Figure transcription is a Studio image operation, separate from the portable text package.
+        self.assertEqual(set(tdb_assist.OPERATIONS) | {"figure"},
+                         {op for op in ROLE_FOR if ROLE_FOR[op] == "author"})
         preview = self.service.preview(REQUEST)
         self.assertEqual((preview["system"], preview["content"], preview["schema"]),
                          tdb_assist.prepare("evidence", PAYLOAD))

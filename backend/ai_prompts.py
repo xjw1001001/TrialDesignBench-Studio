@@ -116,8 +116,11 @@ def _request(operation: str, payload: dict):
     return request
 
 
-def prepare(operation: str, payload: dict) -> tuple[str, str, dict]:
-    """Return system instructions, serialized allowed input and the response schema."""
+def prepare(operation: str, payload: dict) -> tuple[str, str | dict, dict]:
+    """Return system instructions, validated input and the response schema."""
+    if operation == "figure":
+        from .figure_input import prepare_figure
+        return prepare_figure(payload)
     if operation == "solver":
         from .solver_api import prepare_solver
         return prepare_solver(payload)
@@ -137,6 +140,9 @@ def _ordered(rows, expected: list[str]) -> list[dict]:
 
 def validate_result(operation: str, payload: dict, value: dict) -> dict:
     """Check untrusted model output, retaining the input order of answers and verdicts."""
+    if operation == "figure":
+        from .figure_input import validate_figure
+        return validate_figure(value)
     if operation == "solver":
         from .solver_api import validate_solver
         return validate_solver(payload, value)

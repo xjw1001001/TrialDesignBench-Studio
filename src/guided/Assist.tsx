@@ -8,6 +8,7 @@ import { ErrorBox, useApp } from '../core'
 import type { Evidence, Trial, Question } from '../types'
 import { applySuggestion, question, type Session } from './state'
 import { protocolTrial } from './protocol'
+import { startQA } from './qa'
 
 export type Props = { s: Session; trial: Trial; update: (patch: Partial<Session>) => void }
 export function QuestionCard({ q, previous }: { q: Question; previous?: Question }) {
@@ -16,6 +17,7 @@ export function QuestionCard({ q, previous }: { q: Question; previous?: Question
       <small>
         {q.element} · {q.kind === 'extraction_only' ? 'Extraction' : 'Derivation with R'}
       </small>
+      <div className="wf-overline">Public question</div>
       <p className="wf-prompt">{q.prompt || 'Empty prompt'}</p>
       <div className="wf-overline">Private answer</div>
       <p>{q.referenceAnswer || 'No reference answer recorded'}</p>
@@ -46,7 +48,7 @@ export function QuestionCard({ q, previous }: { q: Question; previous?: Question
 }
 
 export function EvidenceAssist({
-  candidates,
+  candidates: matches,
   query,
   selected,
   add,
@@ -60,12 +62,51 @@ export function EvidenceAssist({
 }) {
   const [results, set] = useState<Evidence[]>([])
   const [error, bad] = useState('')
-  if (!candidates.length || !query.trim()) return null
+  const [pages, pick] = useState('')
+  const numbers = pages.trim()
+    ? pages
+        .trim()
+        .split(/[,，\s]+/)
+        .map(Number)
+    : []
+  const selectedPages = numbers.map((n) => trial.workflowProtocol?.sections[n - 1])
+  const invalid =
+    numbers.length > 80 ||
+    !!numbers.find((n) => !Number.isInteger(n)) ||
+    new Set(numbers).size !== numbers.length ||
+    selectedPages.some((p) => !p?.text.trim())
+  const candidates = numbers.length
+    ? selectedPages.flatMap((p) => (p ? [{ sectionId: p.id, quote: p.text }] : []))
+    : matches
+  const tooLarge = !!numbers.length && candidates.reduce((n, c) => n + c.quote.length, 0) > 40000
+  if (!query.trim()) return null
   return (
     <div className="wf-assist">
+      <details>
+        <summary>Choose specific protocol pages for AI</summary>
+        <label>
+          Page numbers
+          <input
+            data-testid="qa-pages"
+            value={pages}
+            placeholder="e.g. 7, 14, 31"
+            onChange={(e) => {
+              pick(e.target.value)
+              set([])
+              bad('')
+            }}
+          />
+        </label>
+        <small>
+          Send these complete pages with the search text. Clear to use the search excerpts.
+        </small>
+      </details>
+      {invalid && <small>Enter unique page numbers with selectable text.</small>}
+      {tooLarge && <small>Choose fewer pages, up to 40,000 characters.</small>}
       <AIAction
         operation="evidence"
         label="Find evidence with AI"
+        disabled={invalid || tooLarge || !candidates.length}
         payload={{ query: query.slice(0, 4000), evidence: candidates.map((e) => e.quote) }}
         onResult={({ value, receipt }) => {
           try {
@@ -94,7 +135,8 @@ export function EvidenceAssist({
         }}
       />
       <small>
-        Optional · Inspect the search text and {candidates.length} excerpts before sending.
+        Optional · Inspect the search text and {candidates.length}{' '}
+        {numbers.length ? 'selected pages' : 'excerpts'} before sending.
       </small>
       <ErrorBox error={error} />
       {results.map((e, i) => (
@@ -303,7 +345,9 @@ export function Writer({ s, update }: Props) {
 }
 
 export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: boolean }) {
-  const { ds } = useApp()
+  const { ds, user } = useApp()
+  const review = s.mode === 'review' && s.step === 1
+  const qa = s.qa || startQA()
   const [error, bad] = useState('')
   const q = question(s),
     doc = protocolTrial(trial)
@@ -312,10 +356,14 @@ export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: b
     ? 'Select a protocol passage to enable AI critique.'
     : blocked(input)
   const local = criticChecks(q, s.draft, doc, ds).filter((f) => f.category !== 'ambiguity')
-  function finding(f: CriticFinding, i: number) {
+  function finding(f: CriticFinding, i: number, ai = false) {
     const c = f.criterionIndex === null ? undefined : q.criteria[f.criterionIndex]
     const source = f.sourceIndex === null ? undefined : s.draft.evidence[f.sourceIndex]
     const text = f.issue + ' ' + f.suggestion
+    const choice = qa.decisions[i]
+    function decide(action: 'adopt' | 'dismiss' | 'defer', reason = '') {
+      update({ qa: { ...qa, decisions: { ...qa.decisions, [i]: { action, reason, by: user } } } })
+    }
     return (
       <div className="wf-finding" key={i}>
         <b>
@@ -326,6 +374,31 @@ export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: b
         <p>{f.issue}</p>
         <p>{f.suggestion}</p>
         {f.quote && <blockquote>{f.quote}</blockquote>}
+        {review && ai && (
+          <div className="stack" data-testid={'qa-finding-' + i}>
+            <div className="actions">
+              {(['adopt', 'dismiss', 'defer'] as const).map((action, index) => (
+                <button
+                  key={action}
+                  className="btn"
+                  aria-pressed={choice?.action === action}
+                  onClick={() => decide(action, choice?.action === action ? choice.reason : '')}
+                >
+                  {['Adopt', 'Dismiss', 'Defer'][index]}
+                </button>
+              ))}
+            </div>
+            {choice && choice.action !== 'adopt' && (
+              <label>
+                Reason for {choice.action === 'dismiss' ? 'dismissal' : 'deferral'}
+                <input
+                  value={choice.reason}
+                  onChange={(e) => decide(choice.action, e.target.value)}
+                />
+              </label>
+            )}
+          </div>
+        )}
         {canUse && (
           <button
             className="link"
@@ -350,7 +423,7 @@ export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: b
         Check every requested output against an Add criterion, then look for criteria the prompt
         never asks for. Confirm all rules in the protocol.
       </p>
-      {local.map(finding)}
+      {local.map((f, i) => finding(f, i))}
       <div>
         <AIAction
           operation="critic"
@@ -360,7 +433,10 @@ export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: b
           reason={why}
           onResult={(result) => {
             try {
-              update({ critique: readCritique(result, input) })
+              update({
+                critique: readCritique(result, input),
+                ...(review ? { qa: { ...qa, decisions: {} } } : {}),
+              })
               bad('')
             } catch (e) {
               bad((e as Error).message)
@@ -378,7 +454,7 @@ export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: b
           <b>
             {s.critique.receipt.model} · {s.critique.findings.length} findings
           </b>
-          {s.critique.findings.map(finding)}
+          {s.critique.findings.map((f, i) => finding(f, i, true))}
           {!!s.critique.challenges.length && (
             <details>
               <summary>Suggested answers to check</summary>

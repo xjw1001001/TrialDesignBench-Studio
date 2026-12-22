@@ -11,11 +11,16 @@ from time import monotonic
 
 import httpx
 
+from .figure_input import user_content
+
 from .ai_provider import (MAX_RESPONSE_BYTES, MAX_SECONDS, OPENAI_BASE, ProviderError,
                           _MODEL, _decode, _response_text, _tokens)
 
 # SSE includes per-token frames and repeated snapshots of the same result.
 MAX_STREAM_BYTES = 8 * 1024 * 1024
+# A full protocol plus a derivation can take several minutes even while the
+# model is continuously streaming. Keep the per-read and size limits intact.
+SOLVER_STREAM_SECONDS = 300
 _INVALID = "ChatGPT returned an unexpected response. Check the model and structured output support."
 _INTERRUPTED = "The ChatGPT stream ended before completion. Check usage before trying again."
 _LIMIT = "A ChatGPT usage limit was reached. Open Manage usage to check the app and plan limits."
@@ -155,7 +160,7 @@ def _stream(response, token, deadline):
     raise ProviderError(_INTERRUPTED, 502)
 
 
-def _request(token, payload, transport):
+def _request(token, payload, transport, *, solver=False):
     if (not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/-]{1,32768}=*", token)
             or token.lower().startswith(("sk-", "sk_"))):
         raise ProviderError(_DENIED, 401)
@@ -164,7 +169,7 @@ def _request(token, payload, transport):
     headers = {"Authorization": "Bearer " + token, "Accept-Encoding": "identity",
                "Accept": "text/event-stream" if streaming else "application/json"}
     timeout = httpx.Timeout(connect=10, read=90 if streaming else 20, write=20, pool=5)
-    deadline = monotonic() + MAX_SECONDS
+    deadline = monotonic() + (SOLVER_STREAM_SECONDS if streaming and solver else MAX_SECONDS)
     try:
         with httpx.Client(transport=transport, timeout=timeout, follow_redirects=False, trust_env=False) as client:
             with client.stream(method, OPENAI_BASE + path, json=payload, headers=headers) as response:
@@ -192,15 +197,15 @@ def list_models(token: str, *, transport: httpx.BaseTransport | None = None) -> 
     return _request(token, None, transport)
 
 
-def complete(token: str, model: str, system: str, content: str, schema: dict, *,
-             transport: httpx.BaseTransport | None = None) -> dict:
+def complete(token: str, model: str, system: str, content: str | dict, schema: dict, *,
+             transport: httpx.BaseTransport | None = None, solver: bool = False) -> dict:
     """Use only the supplied ChatGPT grant. Neither fallback nor retries are allowed."""
     if not isinstance(token, str) or not _valid_model(model, token):
         raise ProviderError("Select a model from the ChatGPT catalog.", 422)
     payload = {
-        "model": model, "instructions": system, "input": [{"role": "user", "content": content}],
+        "model": model, "instructions": system, "input": [{"role": "user", "content": user_content(content)}],
         "store": False, "stream": True,
         "text": {"format": {"type": "json_schema", "name": "studio_result",
                             "strict": True, "schema": schema}},
     }
-    return _request(token, payload, transport)
+    return _request(token, payload, transport, solver=solver)

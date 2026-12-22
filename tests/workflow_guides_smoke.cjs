@@ -11,7 +11,7 @@ const root = live
 async function run() {
   const browser = await chromium.launch({ channel: process.env.STUDIO_BROWSER_CHANNEL || 'chrome' })
   try {
-    const ids = ['set', 'propose', 'review', 'contribute', 'harbor', 'solver']
+    const ids = ['set', 'propose', 'review', 'contribute', 'draft', 'harbor', 'solver']
     for (const language of ['zh', 'en']) {
       const page = await browser.newPage({
         viewport: { width: language === 'zh' ? 390 : 1440, height: 960 },
@@ -48,6 +48,38 @@ async function run() {
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
           step,
         )
+        if (step.startsWith('#review/')) {
+          const card = page.locator('.frame > .question-card')
+          assert.match(await card.locator('.prompt').innerText(), /A/)
+          assert.equal(await card.locator('li').count(), Number(step.split('/')[1]) < 6 ? 1 : 2)
+          assert.match(await card.innerText(), /C1 · Add/)
+        }
+        if (step === '#review/4') {
+          assert.equal(await page.locator('.cell.warn').count(), 2)
+          assert.match(await page.locator('.screen-title').innerText(), /Rubric stress test/)
+        }
+        if (step === '#review/7') {
+          await page.locator('.previous summary').click()
+          assert.equal(await page.locator('.previous li:visible').count(), 1)
+          assert.match(await page.locator('.control').innerText(), /Approve and close QA/)
+        }
+        if (step === '#review/6' || step === '#propose/3') {
+          assert.equal(await page.locator('.guide-link').getAttribute('href'), '#draft/1')
+        }
+        if (step === '#draft/2') {
+          assert.equal(await page.locator('.question-card li').count(), 0)
+          assert.match(await page.locator('.control').innerText(), /Preview grading/)
+        }
+        if (step === '#draft/3') {
+          assert.match(await page.locator('.cell.warn').innerText(), /2\/2/)
+        }
+        if (step === '#draft/4') {
+          assert.match(await page.locator('.cell.warn').innerText(), /Out of date|已过期/)
+        }
+        if (step === '#draft/5') {
+          assert.equal(await page.locator('.cell.ok').count(), 2)
+          assert.match(await page.locator('.screen-title').innerText(), /TDB · 4\/4/)
+        }
         if (step === '#set/3') {
           const inputs = page.locator('.quota input')
           assert.equal(await inputs.count(), 5)
@@ -69,6 +101,19 @@ async function run() {
       }
       assert.deepEqual([...new Set([...seen].map((s) => s.slice(1).split('/')[0]))], ids)
       assert.ok(seen.size >= 30)
+      await page.goto(root + language + '.html#review/6')
+      await page.locator('.guide-link[href="#draft/1"]').click()
+      await page.locator('.steps a[href="#draft/1"][aria-current=step]').waitFor()
+      await page.locator('.steps a[href="#draft/4"]').click()
+      await page.locator('.guide-link[href="#review/4"]').click()
+      await page.locator('.steps a[href="#review/4"][aria-current=step]').waitFor()
+      await page.locator('.control').click()
+      assert.equal(await page.locator('#checkpoint:focus').count(), 1)
+      await page.locator('.steps a[href="#review/6"]').click()
+      await page.locator('.guide-link[href="#draft/1"]').click()
+      await page.locator('.steps a[href="#draft/5"]').click()
+      await page.locator('.guide-link[href="#review/7"]').click()
+      await page.locator('.steps a[href="#review/7"][aria-current=step]').waitFor()
       assert.deepEqual(errors, [])
       console.log(
         language,

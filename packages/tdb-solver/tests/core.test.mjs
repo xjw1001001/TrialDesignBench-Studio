@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createSolver, hash, publicQuestion, solve, stages, version } from '../index.js'
+import legacy from '../stages-v1.json' with { type: 'json' }
 
 const model = 'synthetic'
 const order = ['plan', 'evidence', 'method', 'draft', 'audit', 'final']
@@ -234,7 +235,7 @@ test('refusals, invalid replies, provider errors and concurrent calls never adva
     {},
     [],
     { ...value, private: 'extra' },
-    { ...value, requirements: ' ' },
+    { ...value, requirements: '\0' },
     { ...value, requirements: 'a'.repeat(5001) },
     { ...value, search_terms: null },
   ]) {
@@ -267,6 +268,125 @@ test('refusals, invalid replies, provider errors and concurrent calls never adva
   )
   assert.deepEqual(session.checkpoint(), first)
   assert.equal(session.preview().stage, 'evidence')
+})
+
+test('local fields are deterministic, verified and carried through restore and replay', async () => {
+  const { input, answer, replies } = fixture('extraction_only')
+  input.question.question = '  Counts/visits? Counts, Ω？ week one.  '
+  replies.plan = { requirements: '', search_terms: '\t\ufeff' }
+  replies.method.formulas = ' '
+  const plan = {
+    requirements: input.question.question.trim(),
+    search_terms: 'Counts, visits, Ω, week, one',
+  }
+  const session = await createSolver(input, { model })
+  const sent = []
+  const provider = (req) => {
+    sent.push(req.stage)
+    assert.equal(req.version, '1.1.0')
+    if (req.stage === 'evidence') assert.deepEqual(JSON.parse(req.content).plan, plan)
+    for (const field of Object.values(req.schema.properties))
+      assert.deepEqual(Object.keys(field).sort(), ['description', 'type'])
+    return answer(req)
+  }
+  while (session.preview()) await session.advance(provider, confirm)
+  assert.deepEqual(sent, order)
+  const checkpoint = session.checkpoint()
+  assert.deepEqual(checkpoint.values.plan, plan)
+  assert.deepEqual(checkpoint.calls[0].fallback, ['requirements', 'search_terms'])
+  assert.equal(checkpoint.values.method.formulas, 'Not applicable for extraction.')
+  assert.deepEqual(checkpoint.calls[2].fallback, ['formulas'])
+  assert.equal(checkpoint.calls[5].responseHash, await hash(replies.final))
+  assert.deepEqual((await createSolver(input, { model, checkpoint })).result(), session.result())
+  // A transport can normalize the same fields first. Independently validate each marker.
+  const viaServer = await createSolver(input, { model })
+  const prefixed = { model, value: plan, fallback: ['requirements', 'search_terms'] }
+  for (const invalid of [
+    { ...prefixed, value: { ...plan, requirements: 'unrelated text' } },
+    { ...prefixed, fallback: ['requirements', 'requirements'] },
+    { ...prefixed, fallback: ['other'] },
+  ])
+    await assert.rejects(viaServer.advance(() => invalid, confirm))
+  await viaServer.advance(() => prefixed, confirm)
+  assert.equal(viaServer.trace().calls[0].responseHash, checkpoint.calls[0].responseHash)
+  for (const change of [
+    (cp) => delete cp.calls[0].fallback,
+    (cp) => cp.calls[0].fallback.reverse(),
+    (cp) => (cp.values.method.formulas = ''),
+    (cp) => (cp.calls[5].fallback = ['code']),
+  ]) {
+    const mutated = structuredClone(checkpoint)
+    change(mutated)
+    await assert.rejects(createSolver(input, { model, checkpoint: mutated }))
+  }
+})
+
+test('malformed evidence, derivation, answer and code fields remain at the last checkpoint', async () => {
+  const { input, answer } = fixture()
+  const session = await createSolver(input, { model })
+  const invalid = {
+    evidence: { facts: '' },
+    method: { formulas: '\n' },
+    draft: { method: '', code: '# placeholder\n invisible(NULL) # no output' },
+    audit: { corrections: '  ' },
+    final: { code: '# comment only', calculated_value: '' },
+  }
+  while (session.preview()) {
+    const { stage } = session.preview()
+    const before = session.checkpoint()
+    for (const [field, value] of Object.entries(invalid[stage] || {})) {
+      const bad = answer({ stage })
+      bad.value[field] = value
+      await assert.rejects(
+        session.advance(() => bad, confirm),
+        new RegExp(stage + '\\.' + field),
+      )
+      assert.deepEqual(session.checkpoint(), before)
+    }
+    await session.advance(answer, confirm)
+  }
+})
+
+test('a 1.0.0 binding restores the exact legacy recipe, hash order and pending calls', async () => {
+  const { input, answer } = fixture()
+  assert.equal(
+    await hash(legacy),
+    '067eef0a6a683d6f930eecebffdb1181ec061ae96e43e15430c70ab3047d9bc9',
+  )
+  const binding = await hash([
+    legacy.version,
+    model,
+    input.question,
+    await hash(input.pages),
+    legacy,
+  ])
+  const before = { binding, calls: [], values: {} }
+  const session = await createSolver(input, { model, checkpoint: before })
+  const { version: selected, ...oldRequest } = session.preview()
+  assert.equal(selected, '1.0.0')
+  assert.deepEqual(oldRequest.schema.properties.search_terms, { type: 'string' })
+  const blank = answer(oldRequest)
+  blank.value.requirements = ''
+  await assert.rejects(session.advance(() => blank, confirm))
+  let checkpoint = await session.advance(answer, confirm)
+  assert.equal(checkpoint.calls[0].requestHash, await hash([model, oldRequest]))
+  const sent = []
+  const result = await solve(input, {
+    model,
+    checkpoint,
+    confirm,
+    provider(req) {
+      assert.equal(req.version, '1.0.0')
+      sent.push(req.stage)
+      return answer(req)
+    },
+    onCheckpoint(cp) {
+      checkpoint = cp
+    },
+  })
+  assert.deepEqual(sent, order.slice(1))
+  assert.equal(result.trace.version, '1.0.0')
+  assert.deepEqual((await createSolver(input, { model, checkpoint })).result(), result)
 })
 
 test('private metadata, prefilled answers and malformed inputs fail before preview or provider access', async () => {

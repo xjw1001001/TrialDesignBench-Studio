@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from .figure_input import user_content
+
 
 OPENAI_BASE = "https://api.openai.com/v1"
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -171,7 +173,7 @@ def _tokens(value: object) -> int | None:
     return value if type(value) is int and 0 <= value <= 2**31 - 1 else None
 
 
-def complete(config: Provider, system: str, content: str, schema: dict, max_tokens: int, *,
+def complete(config: Provider, system: str, content: str | dict, schema: dict, max_tokens: int, *,
              transport: httpx.BaseTransport | None = None) -> dict:
     """Make exactly one provider request and return a parsed JSON object plus usage."""
     validate_provider(config)
@@ -182,7 +184,8 @@ def complete(config: Provider, system: str, content: str, schema: dict, max_toke
     if official:
         url = OPENAI_BASE + "/responses"
         payload = {
-            "model": config.model, "instructions": system, "input": content,
+            "model": config.model, "instructions": system,
+            "input": content if isinstance(content, str) else [{"role": "user", "content": user_content(content)}],
             "max_output_tokens": max_tokens, "store": False,
             "text": {"format": {"type": "json_schema", **fmt}},
         }
@@ -190,7 +193,8 @@ def complete(config: Provider, system: str, content: str, schema: dict, max_toke
         url = config.base_url.rstrip("/") + "/chat/completions"
         payload = {
             "model": config.model, "max_tokens": max_tokens,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+            "messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": user_content(content, chat=True)}],
             "response_format": {"type": "json_schema", "json_schema": fmt},
         }
     raw = _post(url, config.key, payload, transport)

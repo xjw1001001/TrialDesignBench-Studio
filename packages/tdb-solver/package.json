@@ -1,6 +1,6 @@
 {
   "name": "@tdb/protocol-solver",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Fixed six-call protocol question solver for the browser and Node",
   "type": "module",
   "exports": {
@@ -8,12 +8,19 @@
       "types": "./index.d.ts",
       "default": "./index.js"
     },
-    "./web": "./web.js"
+    "./web": "./web.js",
+    "./figures": {
+      "types": "./figures.d.ts",
+      "default": "./figures.js"
+    }
   },
   "files": [
     "index.js",
     "index.d.ts",
     "stages.json",
+    "stages-v1.json",
+    "figures.js",
+    "figures.d.ts",
     "web.js",
     "web.d.ts",
     "app.js",

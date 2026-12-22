@@ -212,6 +212,14 @@ aside .eyebrow {
 .chapters a[aria-current] svg {
   color: var(--brand);
 }
+.after-approval {
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+  margin-top: 5px;
+  padding: 14px 12px 0;
+  font-size: 12px;
+  font-weight: 650;
+}
 .aside-note {
   border-top: 1px solid var(--line);
   padding: 20px 11px;
@@ -365,6 +373,20 @@ h2 {
 .recovery[open] summary svg:last-child {
   transform: rotate(180deg);
 }
+.guide-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand);
+  font-size: 14px;
+  font-weight: 650;
+  margin-top: 16px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.guide-link svg {
+  width: 16px;
+}
 .screen {
   --blueprint: #e0eeed;
   background-color: var(--blueprint);
@@ -460,6 +482,53 @@ h2 {
   font-weight: 700;
   letter-spacing: -0.25px;
   margin-bottom: 13px;
+}
+.question-card {
+  color: #354e5c;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.46;
+  margin-bottom: 13px;
+}
+.question-card h3 {
+  margin: 9px 0 2px;
+  font-size: 12px;
+  color: var(--quiet);
+}
+.question-card .prompt {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.question-card ul {
+  list-style: none;
+  padding: 0;
+  margin: 3px 0;
+}
+.question-card li + li {
+  margin-top: 5px;
+}
+.question-card b {
+  background: #e9f3f1;
+  color: #175849;
+  font-size: 11.5px;
+  display: inline-block;
+  padding: 2px 5px;
+  white-space: nowrap;
+  border-radius: 4px;
+  margin-right: 3px;
+}
+.previous {
+  margin-bottom: 11px;
+}
+.previous summary {
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.previous .question-card {
+  margin-top: 7px;
 }
 .cells {
   display: grid;
@@ -903,6 +972,17 @@ h2 {
   }
   .pager {
     font-size: 11.5px;
+  }
+}
+@media (max-width: 519px) {
+  .steps:has(a:nth-child(7)) {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .steps:has(a:nth-child(7)) a {
+    gap: 4px;
+    padding-block: 3px;
+    min-height: 48px;
   }
 }
 @media (max-width: 370px) {

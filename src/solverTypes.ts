@@ -1,10 +1,11 @@
 import type { HarborAnswer, HarborReplay, HarborScore } from './harbor'
 
 export type SolverTrace = {
-  version: '1.0.0'
+  version: '1.0.0' | '1.1.0'
   protocolHash: string
   model: string
   calls: {
+    fallback?: ('requirements' | 'search_terms' | 'formulas')[]
     stage: 'plan' | 'evidence' | 'method' | 'draft' | 'audit' | 'final'
     requestHash: string
     responseHash: string

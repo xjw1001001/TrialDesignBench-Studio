@@ -16,6 +16,10 @@ button{background:#086957;color:white;cursor:pointer;font-weight:600}button:disa
 textarea{resize:vertical}details{padding:12px 16px}details p{margin-top:10px;white-space:pre-wrap}
 summary{cursor:pointer;color:#086957;font-weight:600}[role=alert]{color:#942914} [role=alert]:empty,[hidden]{display:none}
 #workspace{min-width:0}small{font-weight:400;font-size:12px} #model{overflow-wrap:anywhere}
+#figure-review{background:#f3faf7}#figure-review label,#figure-review .row{margin-top:12px}
+#figure-page{max-width:160px}#figure-image{overflow:auto;max-height:54vh}
+#figure-image canvas{display:block;width:100%;min-width:680px;height:auto}
+#figure-review input[type=checkbox]{width:auto}
 @media(max-width:600px){main,header>div{padding:15px} form{padding:15px}}
 </style></head>
 <body><header><div><b>Trial design &nbsp; / &nbsp; Protocol solver</b><span id="model">Checking model…</span></div></header>
@@ -24,6 +28,16 @@ summary{cursor:pointer;color:#086957;font-weight:600}[role=alert]{color:#942914}
 <form id="form">
 <label>Input format<select id="mode"><option value="file">Protocol and question</option><option value="packet">Public solver input from Studio</option></select></label>
 <label id="filelabel"><span id="filetitle">Protocol · text PDF, TXT or Markdown</span><input required id="source" type="file" accept=".pdf,.txt,.md"></label>
+<details hidden id="figure-review">
+<summary id="figure-heading">Review PDF figures</summary>
+<p>Text extraction can miss labels and arrows. Check the diagram against the page and add its literal text here. For AI transcription, prepare the protocol in Studio and import its public solver input.</p>
+<p id="figure-hints"></p>
+<div class="row"><label>Physical page<select id="figure-page"></select></label><small id="figure-count" aria-live="polite"></small></div>
+<div id="figure-image"></div>
+<label>Figure text for this page<textarea id="figure-text" maxlength="4800" rows="4" placeholder="Caption, nodes, values, arrows with direction, units and footnotes. Omit answers and interpretations."></textarea></label>
+<div class="row"><button id="figure-apply" type="button">Include reviewed text</button><button id="figure-discard" type="button">Discard edits</button><button id="figure-remove" type="button">Remove from input</button></div>
+<p id="figure-state" role="status"></p>
+</details>
 <fieldset id="fields"><label>Question<textarea id="question" required rows="4" maxlength="16000" placeholder="Enter the public question exactly as written."></textarea></label>
 <div class="row"><label>Question ID<input id="qid" value="P-001" pattern="P-[0-9]{3}" required></label>
 <label>Answer type<select id="kind"><option value="derivation_required">Derivation required</option><option value="extraction_only">Extraction only</option></select></label>

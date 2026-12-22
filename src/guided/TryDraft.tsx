@@ -1,0 +1,221 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AIAction } from '../ai'
+import { addCriteria, readGrade } from '../critic'
+import { criticChecks } from '../criticChecks'
+import { ErrorBox, stamp, useApp } from '../core'
+import type { Props } from './Assist'
+import {
+  draftAnswer,
+  draftJudge,
+  matchesDraft,
+  publicDraft,
+  sameRubric,
+  type DraftGrade,
+  type DraftRun,
+} from './draftRun'
+import { reviewVersion } from './panel'
+import { protocolTrial } from './protocol'
+import { question } from './state'
+import { scoreMarks } from './StressState'
+
+export function GradeDetails({ grade }: { grade: DraftGrade }) {
+  const { score } = grade
+  const unclear = grade.marks.some((m) => m.verdict === 'unclear')
+  return (
+    <div className="stack qa-grade" data-testid="draft-grade">
+      <div className="between">
+        <b>
+          {score
+            ? score.score === null
+              ? 'Unscored'
+              : score.earned + ' / ' + score.possible + ' points'
+            : 'TDB score pending'}
+        </b>
+        <small>
+          v{grade.revision} · {grade.receipt.model} {score && ' · TDB ' + score.version}
+        </small>
+      </div>
+      {unclear && <p className="warning">Unclear marks need manual review.</p>}
+      {grade.marks.map((m, i) => (
+        <div className="wf-criterion" key={m.id}>
+          <strong data-verdict={m.verdict}>
+            {i + 1} · {m.verdict} · {grade.criteria[i].importance}
+          </strong>
+          <p>{grade.criteria[i].text}</p>
+          <small>{m.rationale}</small>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+export function RunHistory({ runs }: { runs?: DraftRun[] }) {
+  if (!runs?.length) return null
+  return (
+    <details className="qa-runs">
+      <summary>Draft trials · {runs.length} answers</summary>
+      {runs.map((r) => (
+        <details className="wf-criterion" key={r.receipt.id}>
+          <summary>
+            v{r.revision} · {r.receipt.model} · {stamp(r.receipt.time)} · {r.grades.length} grades
+          </summary>
+          <p>
+            <b>{r.prompt}</b>
+          </p>
+          <p>{r.answer}</p>
+          {r.code && <pre className="answer-copy">{r.code}</pre>}
+          <small>
+            Protocol {r.protocol.slice(0, 12)} · Answer {r.receipt.requestHash.slice(0, 12)}
+          </small>
+          {r.grades.map((g) => (
+            <GradeDetails key={g.receipt.id} grade={g} />
+          ))}
+        </details>
+      ))}
+    </details>
+  )
+}
+export function TryDraft({ s, trial, update }: Props) {
+  const { ds } = useApp()
+  const doc = trial.workflowProtocol
+  const q = question(s)
+  const rev = reviewVersion(s)
+  const runs = s.draftRuns || []
+  const run = runs[0]
+  const current = !!run && matchesDraft(run, q, doc?.hash)
+  const grade = current && run.grades[0] && sameRubric(run.grades[0], q) ? run.grades[0] : undefined
+  const [error, bad] = useState('')
+  const [retry, retryScore] = useState(0)
+  const payload = useMemo(() => (doc ? publicDraft(doc, q.prompt) : undefined), [doc, q.prompt])
+  const criteria = addCriteria(q.criteria)
+  const risk = criticChecks(q, s.draft, protocolTrial(trial), ds).some(
+    (f) => f.category === 'leakage',
+  )
+  const why = risk
+    ? 'Check the possible answer leak in the public question.'
+    : !payload || !doc
+      ? 'Pin a protocol first.'
+      : !q.prompt.trim()
+        ? 'Write the public question first.'
+        : payload.instruction.length > 600000
+          ? 'The pinned text exceeds the 600,000 character preview limit. No pages were dropped.'
+          : ''
+  const gradeWhy =
+    why ||
+    (!criteria.length || criteria.length > 80 || criteria.some((c) => !c.text.trim())
+      ? 'Complete 1–80 Add criteria to grade this answer.'
+      : '')
+  const judge = current ? draftJudge(run, q, doc?.hash) : undefined
+  function save(next: DraftRun) {
+    update({ draftRuns: [next, ...runs.slice(1)], checked: false })
+  }
+  // Commit judge marks before requesting arithmetic. A reload or a local scoring
+  // error can then be retried without another model request.
+  const latest = useRef(save)
+  latest.current = save
+  useEffect(() => {
+    bad('')
+    if (!grade || grade.score) return
+    let active = true
+    scoreMarks(q, grade.marks)
+      .then((score) => {
+        if (active)
+          latest.current({ ...run, grades: [{ ...grade, score }, ...run.grades.slice(1)] })
+      })
+      .catch((e) => {
+        if (active) bad(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [grade, run, retry])
+  return (
+    <section className="wf-assist stack qa-try" data-testid="try-draft">
+      <div className="between">
+        <h3>Try this draft</h3>
+        <span className="qa-badge">v{rev} · Private</span>
+      </div>
+      <p>
+        Preview a blind model answer from the pinned protocol and question. Then inspect the judge’s
+        marks and TDB points while you edit.
+      </p>
+      {run && !current && (
+        <p className="warning">
+          Question or protocol changed. Generate a fresh answer. Previous trials are saved below.
+        </p>
+      )}
+      {current && run.grades.length > 0 && !grade && (
+        <p className="warning">Rubric changed. Regrade the same answer to see the effect.</p>
+      )}
+      <div className="actions">
+        <AIAction
+          operation="answer"
+          label="Preview model answer"
+          disabled={!!why}
+          reason={why}
+          payload={payload || {}}
+          onResult={(result) => {
+            try {
+              const next = draftAnswer(result, doc!.hash, q.prompt, rev)
+              update({ draftRuns: [next, ...runs], checked: false })
+              bad('')
+            } catch (e) {
+              bad((e as Error).message)
+            }
+          }}
+        />
+      </div>
+      <small>
+        {why ||
+          doc!.sections.length +
+            ' protocol pages · Answer model sees only the public text and prompt.'}
+      </small>
+      {current && judge && (
+        <>
+          <b>Model answer · {run.receipt.model}</b>
+          <p className="qa-answer">{run.answer}</p>
+          {run.code && (
+            <details>
+              <summary>Code · never executed here</summary>
+              <pre className="answer-copy">{run.code}</pre>
+            </details>
+          )}
+          <div className="actions">
+            <AIAction
+              operation="judge"
+              label="Preview grading"
+              disabled={!!gradeWhy}
+              reason={gradeWhy}
+              payload={judge}
+              onResult={(result) => {
+                try {
+                  const graded = readGrade(result, judge)
+                  save({ ...run, grades: [{ ...graded, criteria, revision: rev }, ...run.grades] })
+                  bad('')
+                } catch (e) {
+                  bad((e as Error).message)
+                }
+              }}
+            />
+          </div>
+          <small>
+            {gradeWhy ||
+              'Judge receives the prompt, response and Add criteria. Reference answer and review notes stay private.'}
+          </small>
+          {grade && <GradeDetails grade={grade} />}
+          {error && grade && !grade.score && (
+            <button className="btn" onClick={() => retryScore((x) => x + 1)}>
+              Retry TDB scoring
+            </button>
+          )}
+        </>
+      )}
+      <ErrorBox error={error} />
+      <small>
+        Draft diagnostic only · Add points via the local TrialDesignBench Python package. Deduct, R
+        execution and release checks are excluded. A high score alone cannot verify rubric coverage.
+      </small>
+      <RunHistory runs={runs} />
+    </section>
+  )
+}

@@ -87,16 +87,22 @@ def _protocol_pages(trial: Trial) -> dict[str, str]:
     doc = WorkflowProtocol.model_validate(trial.workflowProtocol)
     sources = (trial.model_extra or {}).get("sourceDocuments", [])
     if isinstance(sources, list):
+        matches_sap = False
+        matches_protocol = False
         for source in sources:
             if not isinstance(source, dict) or not source.get("sha256"):
                 continue
             label = str(source.get("name", "")).lower()
             if label == "sap" and source["sha256"] == doc.pdfSha256:
-                raise ValueError("Cannot use the SAP as the protocol")
-            if label == "protocol" and (
-                source["sha256"] != doc.pdfSha256 or source.get("pages") != len(doc.sections)
-            ):
-                raise ValueError("Use the matching edition of the bundled protocol")
+                matches_sap = True
+            if label == "protocol":
+                count = source.get("pages")
+                if source["sha256"] != doc.pdfSha256 or type(count) is not int or count != len(doc.sections):
+                    raise ValueError("Use the matching edition of the bundled protocol")
+                matches_protocol = True
+        # Some registries file one complete PDF under both document types.
+        if matches_sap and not matches_protocol:
+            raise ValueError("Cannot use the SAP as the protocol")
     return {s.id: s.text for s in doc.sections}
 
 

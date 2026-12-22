@@ -209,6 +209,35 @@ class WorkflowTest(unittest.TestCase):
             self.service.call("replay", self.body)
         self.launch.assert_not_called()
 
+    def test_reviewed_figure_reaches_both_solvers_without_changing_a_frozen_task(self):
+        path = self.root / "harbor" / PAIR
+        previous = read(path / "task.json")
+        text = ("[Studio reviewed figure · physical page 1]\n"
+                "Figure 1. Left -> Right [0.25]\n[End of figure transcript]\n\n" + TEXT)
+        doc = self.data["trials"][0]["workflowProtocol"]
+        doc["sections"][0]["text"] = text
+        doc["hash"] = digest([text])
+        with self.assertRaises(ValueError):
+            self.service.call("preview", {"pairId": PAIR})
+        with patch("backend.harbor_service.SKILL", self.root / "SKILL.md"):
+            frozen = prepare(self.data, SELECT)
+        key = "c" * 32
+        new = path.parent / key
+        new.mkdir()
+        frozen["pair"].update(id=key, status="scored")
+        self.data["projects"][0]["harborPairs"].append(frozen["pair"])
+        task = {**frozen.pop("public"), "runId": key}
+        write(new / "task.json", task)
+        write(new / "state.json", frozen)
+        preview = self.service.call("preview", {"pairId": key})
+        self.assertEqual(preview["pages"], [text])
+        self.assertEqual(preview["protocolHash"], digest([text]))
+        self.assertEqual(task["instruction"].count(text), 1)
+        self.assertNotIn("PRIVATE", task["instruction"])
+        self.assertNotIn(SKILL_TEXT, json.dumps(preview))
+        self.assertEqual(read(path / "task.json"), previous)
+        self.launch.assert_not_called()
+
     def test_invalid_receipts_answers_and_missing_confirmation(self):
         trace = self.body["trace"]
         for changes in (
@@ -233,6 +262,22 @@ class WorkflowTest(unittest.TestCase):
             with patch.dict(target, changes), self.assertRaises(ValueError):
                 self.service.call("replay", self.body)
         self.launch.assert_not_called()
+
+    def test_only_current_plan_can_report_a_fallback_for_derivation(self):
+        trace = self.body["trace"]
+        for version, stage, fallback in [
+            ("1.0.0", 0, ["requirements"]),
+            ("1.1.0", 0, ["unknown"]),
+            ("1.1.0", 0, ["search_terms", "search_terms"]),
+            ("1.1.0", 2, ["formulas"]),
+            ("1.1.0", 5, ["code"]),
+        ]:
+            trace["version"] = version
+            with patch.dict(trace["calls"][stage], fallback=fallback), self.assertRaises(ValueError):
+                self.service.call("replay", self.body)
+        self.launch.assert_not_called()
+        trace["calls"][0]["fallback"] = ["requirements", "search_terms"]
+        self.replay()
 
     def test_closed_grades_are_independent_and_immutable(self):
         report = self.replay()

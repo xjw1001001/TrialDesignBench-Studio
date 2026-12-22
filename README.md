@@ -8,7 +8,7 @@ This is an independent, local research prototype built around [TrialDesignBench]
 
 [English walkthroughs](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html) · [中文工作流演练](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/zh.html)
 
-Follow a fictional study from question drafting to independent review, contribution, Harbor comparisons and feedback. Each step shows what you do, what Studio does and where you can resume. These static guides run without signing in or sending data to a model. The [local application](INSTALL.md) runs the actual workflows.
+Follow a fictional study from question drafting through feedback and contribution. Open [Review and Benchmark QA](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html#review/1) to see the question and private rubric together, or [Try this draft](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html#draft/1) to see how a model answer is graded while the author edits. The guides work without signing in or sending data to a model. The [local application](INSTALL.md) runs the actual workflows.
 
 ## Generate a question set for a new study
 
@@ -30,9 +30,9 @@ The [optional local collection](INSTALL.md#add-the-public-collection) adds edita
 Open **Guided workflows** in Studio. With the public collection installed, start from [RATIONALE-302 P-003 · Propose](http://127.0.0.1:8765/#public/workflow?trial=tdb-rationale-302&mode=propose&find=P-003) or [P-007 · Review](http://127.0.0.1:8765/#public/workflow?trial=tdb-rationale-302&mode=review&find=P-007). Use the full trial filter to see the other questions.
 
 1. Pick a design element and an untested case, or make an independent assessment of the original question. A new proposal gets its own draft. Review preserves the original question ID.
-2. Pin the protocol, inspect the relevant pages and confirm the linked quotations. The default SAP and its citations stay separate. The reviewer can save feedback for the current question, version and criterion before any model has answered. Keep the original, pause or proceed to revision.
-3. Edit the public question, private solution, decision rule and Add criteria. For calculations, record an independent R check. Studio never runs generated R in the host process.
-4. Switch to a different local reviewer. Compare both versions, verify the source, check rubric coverage and test whether the scoring is reproducible. Requesting changes reopens the draft. A new submission needs fresh checks.
+2. Pin the protocol and verify the linked quotations. For an existing question, **Evidence & feedback** has four checkpoints. Verify evidence, assess Critic findings, try the optional rubric stress test and record feedback. Lock the expected outcomes for synthetic answers before scoring. Keep the original if the checks pass, pause or proceed to revision.
+3. Edit the public question, private solution, decision rule and Add criteria. **Try this draft** previews a blind model answer and a separate grading request. The local TrialDesignBench Python package calculates points from the judge’s marks. A change to the question or protocol needs a fresh answer. A rubric edit lets you regrade the same answer. Retest any locked synthetic cases before submitting. For calculations, record an independent R check. Studio never runs generated R in the host process.
+4. Switch to a different local reviewer. Compare both versions, verify the source, inspect the retest and check rubric coverage. Requesting changes reopens the draft. Approval closes the QA review and preserves the evidence and ratings in **Feedback loop**. Harbor comparisons are optional after approval.
 5. Inspect the full question set in **Contribute**, including every unchanged original. Resolve flagged rows before submitting to HF. [Handoff and operator settings](src/contribute/README.md) cover local export, manual submission and the optional confirmed direct upload.
 6. Check the receipt. A local file remains pending HF submission. A user-supplied record is matched locally. A direct upload requires a readback at the committed revision.
 

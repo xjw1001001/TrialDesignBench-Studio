@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { FileUp, Maximize2, Minimize2, Minus, Plus } from 'lucide-react'
 import { attachPdf, forgetPdf, readPdf, verifyPdf } from './pdfStorage'
+import { withoutFigureText } from '../packages/tdb-solver/figures.js'
 import { dapaHF, downloadPublicPdf } from './trialLookup'
 import { dapaPassages } from './authoring'
 import type { Trial, Section, Evidence } from './types'
@@ -37,7 +38,12 @@ export function PdfReader({ trial, section, query, focus, onSelection, onPage, c
   const [zoom, setZoom] = useState(100)
   const [wide, expand] = useState(false)
   const [failed, setFailed] = useState(false)
-  const pages = () => trial.sections.map((s) => s.text)
+  const pages = () => {
+    const text = trial.sections.map((s) => s.text)
+    return trial.workflowProtocol && trial.sections[0]?.id.startsWith('protocol:')
+      ? withoutFigureText(text)
+      : text
+  }
   useEffect(() => {
     let alive = true
     setChecking(!!trial.localPdfSha256)

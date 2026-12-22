@@ -6,6 +6,8 @@ import { ProtocolPicker } from './ProtocolPicker'
 import { Critic, QuestionCard, Writer, type Props } from './Assist'
 import { PanelHistory, Numbers } from './ReviewPanel'
 import { checkedR } from './panel'
+import { TryDraft } from './TryDraft'
+import { TestBench, QARecord } from './BenchmarkQA'
 
 export function FeedbackHistory({ s }: { s: Session }) {
   const { data } = useApp()
@@ -99,12 +101,37 @@ export function Draft(props: Props) {
   }
   const error = draftError(s, trial, ds)
   const derive = q.kind === 'derivation_required'
+  const jump = (selector: string) =>
+    document
+      .querySelector<HTMLElement>('[data-testid="' + selector + '"]')
+      ?.scrollIntoView({ block: 'start' })
   return (
     <>
+      <div className="wf-links">
+        <b>Draft · v{s.base ? s.revision + 1 : s.revision}</b>
+        <button className="link" onClick={() => jump('wf-prompt')}>
+          Question
+        </button>
+        <button className="link" onClick={() => jump('edit-rubric')}>
+          Private rubric · {q.criteria.length}
+        </button>
+        <button className="link" onClick={() => jump('try-draft')}>
+          Try this draft
+        </button>
+        {s.stress?.locked && (
+          <button className="link" onClick={() => jump('qa-tests')}>
+            Retest
+          </button>
+        )}
+        <button className="link" onClick={() => jump('wf-validation')}>
+          Submission checks
+        </button>
+      </div>
       <div className="wf-cols">
         <div className="wf-card stack">
           <h2>{s.mode === 'review' ? 'Original & feedback' : 'Your focus'}</h2>
           <PanelHistory runs={s.panels} />
+          <QARecord s={s} compact />
           <FeedbackHistory s={s} />
           {s.intent && (
             <p>
@@ -226,7 +253,7 @@ export function Draft(props: Props) {
       </div>
       <div className="wf-cols">
         <div className="wf-card stack">
-          <h2>Private rubric · {q.criteria.length}</h2>
+          <h2 data-testid="edit-rubric">Private rubric · {q.criteria.length}</h2>
           <p>
             Write one independently checkable requirement per row. V1 awards Add points. Deduct is
             pending upstream support.
@@ -317,6 +344,7 @@ export function Draft(props: Props) {
           )}
         </div>
         <div className="wf-card stack">
+          <TryDraft {...props} />
           <Critic {...props} canUse={false} />
           {draft.questions.length > 1 && <DecisionSummary s={s} />}
           {draft.questions
@@ -364,27 +392,34 @@ export function Draft(props: Props) {
                 </div>
               )
             })}
-          <h3>Before you submit</h3>
-          <p data-testid="wf-validation" className={error ? 'warning' : 'info'}>
-            {error ||
-              'All required fields are complete. Check the answer and each scoring item against the source.'}
-          </p>
-          <label className="wf-check">
-            <input
-              data-testid="wf-ready"
-              type="checkbox"
-              checked={s.checked}
-              disabled={!!error}
-              onChange={(e) => update({ checked: e.target.checked })}
-            />
-            I verified the private answer, every scoring item and the shared rule against the
-            protocol.
-          </label>
-          <small>
-            Sending locks this version and routes it to a different local reviewer profile.
-          </small>
         </div>
       </div>
+      {s.stress?.locked && (
+        <section className="wf-card stack">
+          <TestBench {...props} />
+        </section>
+      )}
+      <section className="wf-card stack">
+        <h3>Before you submit</h3>
+        <p data-testid="wf-validation" className={error ? 'warning' : 'info'}>
+          {error ||
+            'All required fields are complete. Check the answer and each scoring item against the source.'}
+        </p>
+        <label className="wf-check">
+          <input
+            data-testid="wf-ready"
+            type="checkbox"
+            checked={s.checked}
+            disabled={!!error}
+            onChange={(e) => update({ checked: e.target.checked })}
+          />
+          I verified the private answer, every scoring item and the shared rule against the
+          protocol.
+        </label>
+        <small>
+          Sending locks this version and routes it to a different local reviewer profile.
+        </small>
+      </section>
     </>
   )
 }

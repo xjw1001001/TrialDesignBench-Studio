@@ -11,19 +11,26 @@ import {
   X,
 } from 'lucide-react'
 import { ErrorBox, Modal, useApp } from '../core'
-import { attachPdf, readPdf } from '../pdfStorage'
+import { attachPdf } from '../pdfStorage'
 import { mergeQuotes } from '../authoring'
 import type { Evidence, Section, Trial } from '../types'
+import { FigureReview } from './FigureReview'
+import { FigureCoverage } from './FigureCoverage'
 import {
   bundledProtocol,
   primaryAvailable,
-  primaryProtocol,
   protocolCandidates,
-  protocolFromPDF,
   protocolTrial,
   readBundledProtocol,
+  readPinnedPdf,
+  readPrimaryProtocol,
+  readProtocolPDF,
+  rejectSapOnly,
+  reviewedProtocol,
   verifiedProtocol,
+  type FigureDrafts,
   type Protocol,
+  type ProtocolSource,
 } from './protocol'
 import './protocol.css'
 
@@ -41,11 +48,11 @@ const compact = (s: string) => s.replace(/\s+/g, ' ').trim()
 const included = (items: Evidence[], hit: Evidence) =>
   items.some((e) => e.sectionId === hit.sectionId && e.quote === hit.quote)
 
-type Source = { doc: Protocol; file?: File }
-
 export function PinSource({ trial }: { trial: Trial }) {
   const { edit } = useApp()
-  const [manual, setManual] = useState<Source>()
+  const [manual, setManual] = useState<ProtocolSource>()
+  const [drafts, setDrafts] = useState<FigureDrafts>({})
+  const [sending, setSending] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const bundled = bundledProtocol(trial)
@@ -57,12 +64,13 @@ export function PinSource({ trial }: { trial: Trial }) {
       active.current = false
     }
   }, [])
-  async function save({ doc, file }: Source) {
+  async function save({ doc: original, file }: ProtocolSource, checked: FigureDrafts = {}) {
+    const doc = await reviewedProtocol(original, checked)
     if (file)
       await attachPdf(
         attachment(trial, doc),
         file,
-        doc.sections.map((s) => s.text),
+        original.sections.map((s) => s.text),
       )
     if (!active.current) return
     edit((data) => {
@@ -79,19 +87,27 @@ export function PinSource({ trial }: { trial: Trial }) {
       return next
     })
   }
-  async function pin(file?: File) {
+  async function pin(file?: File, inspect = false) {
+    if (busy || sending || trial.workflowProtocol) return
     setBusy(true)
     setError('')
     try {
-      if (file) {
-        setManual(undefined)
-        const doc = await protocolFromPDF(file, bundled)
-        if (trial.sourceDocuments?.some((s) => /^sap$/i.test(s.name) && s.sha256 === doc.pdfSha256))
-          throw Error('This PDF matches the original SAP. Choose the study protocol.')
-        if (active.current) setManual({ doc, file })
-      } else if (manual) await save(manual)
-      else if (bundled) await save(await readBundledProtocol(trial))
-      else if (primary) await save({ doc: await primaryProtocol(trial) })
+      if (manual && !file) return await save(manual, drafts)
+      const source = file
+        ? await readProtocolPDF(file, bundled)
+        : bundled
+          ? await readBundledProtocol(trial)
+          : await readPrimaryProtocol(trial)
+      if (!active.current) return
+      rejectSapOnly(trial, source.doc.pdfSha256)
+      if (inspect && !source.file)
+        throw Error(
+          'No original PDF is available in this browser. Attach the study protocol PDF below.',
+        )
+      if (file || inspect || source.figurePages.length) {
+        setDrafts({})
+        setManual(source)
+      } else await save(source)
     } catch (e) {
       if (active.current) setError((e as Error).message)
     } finally {
@@ -119,30 +135,43 @@ export function PinSource({ trial }: { trial: Trial }) {
         their citations stay intact.
       </small>
       {!manual && (bundled || primary) && (
-        <button
-          type="button"
-          className="btn brandbtn"
-          data-testid="protocol-pin"
-          disabled={busy}
-          onClick={() => pin()}
-        >
-          {bundled ? 'Use bundled protocol' : 'Use indexed protocol'}
-        </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn brandbtn"
+            data-testid="protocol-pin"
+            disabled={busy}
+            onClick={() => pin()}
+          >
+            {bundled ? 'Use bundled protocol' : 'Use indexed protocol'}
+          </button>
+          <button
+            type="button"
+            className="btn"
+            data-testid="protocol-inspect"
+            disabled={busy}
+            onClick={() => pin(undefined, true)}
+          >
+            Review a figure first
+          </button>
+        </div>
       )}
-      <label>
-        {bundled ? 'Or attach the matching protocol PDF' : 'Attach a local protocol PDF'}
-        <input
-          type="file"
-          data-testid="protocol-upload"
-          disabled={busy}
-          accept=".pdf,application/pdf"
-          onChange={(event) => {
-            const f = event.target.files?.[0]
-            event.target.value = ''
-            if (f) void pin(f)
-          }}
-        />
-      </label>
+      {!manual && (
+        <label>
+          {bundled ? 'Or attach the matching protocol PDF' : 'Attach a local protocol PDF'}
+          <input
+            type="file"
+            data-testid="protocol-upload"
+            disabled={busy}
+            accept=".pdf,application/pdf"
+            onChange={(event) => {
+              const f = event.target.files?.[0]
+              event.target.value = ''
+              if (f) void pin(f)
+            }}
+          />
+        </label>
+      )}
       {manual && (
         <div className="protocol-choice">
           <b>
@@ -154,17 +183,29 @@ export function PinSource({ trial }: { trial: Trial }) {
             <input
               value={manual.doc.name}
               maxLength={240}
+              disabled={busy || sending}
               onChange={(event) =>
                 setManual({ ...manual, doc: { ...manual.doc, name: event.target.value } })
               }
             />
           </label>
+          {manual.file && (
+            <FigureReview
+              file={manual.file}
+              doc={manual.doc}
+              candidates={manual.figurePages}
+              drafts={drafts}
+              update={setDrafts}
+              onBusy={setSending}
+              disabled={busy || sending}
+            />
+          )}
           <div className="actions">
             <button
               type="button"
               className="btn brandbtn"
               data-testid="protocol-pin"
-              disabled={busy || !manual.doc.name.trim()}
+              disabled={busy || sending || !manual.doc.name.trim()}
               onClick={() => pin()}
             >
               Confirm trial and pin protocol
@@ -172,8 +213,12 @@ export function PinSource({ trial }: { trial: Trial }) {
             <button
               type="button"
               className="btn"
-              disabled={busy}
-              onClick={() => setManual(undefined)}
+              disabled={busy || sending}
+              onClick={() => {
+                setManual(undefined)
+                setDrafts({})
+                setError('')
+              }}
             >
               Cancel
             </button>
@@ -215,18 +260,7 @@ function Reader({
     let live = true
     let objectUrl = ''
     if (doc.pdfSha256 || /\.pdf$/i.test(doc.name)) {
-      // Browser originals attached before the workflow use the trial ID.
-      // The PDF store checks the precise text fingerprint in both cases.
-      const key = doc.pdfSha256 ? attachment(trial, doc) : trial.id
-      const local =
-        bundledProtocol(trial)?.sha256 === doc.pdfSha256 || trial.localPdfSha256 === doc.pdfSha256
-          ? doc.pdfSha256
-          : undefined
-      readPdf(
-        key,
-        doc.sections.map((s) => s.text),
-        local,
-      )
+      readPinnedPdf(trial, doc, attachment(trial, doc))
         .then((record) => {
           if (live && record) {
             // A user-supplied file name and media type are not trusted.
@@ -480,6 +514,7 @@ export function ProtocolPicker({
         Pinned text · {doc.hash.slice(0, 12)} · {evidence.length} linked passage
         {evidence.length === 1 ? '' : 's'}
       </small>
+      <FigureCoverage pages={doc.sections.map((s) => s.text)} />
       {!!evidence.length && evidence.map((e, i) => passage(e, i, true))}
       {editable && (
         <>
@@ -505,7 +540,7 @@ export function ProtocolPicker({
                 '. Check the full conditions before linking each quote.'
               : 'No local match. Try another phrase or browse pages. An empty search does not establish absence.'}
           </small>
-          {!!hits.length && renderAgent && (
+          {renderAgent && (
             <div key={doc.hash + query}>{renderAgent(hits, query)}</div>
           )}
           {hits.slice(0, more ? hits.length : 2).map((e, i) => passage(e, i, false))}

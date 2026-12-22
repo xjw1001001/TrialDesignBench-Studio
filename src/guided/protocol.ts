@@ -1,5 +1,7 @@
 import type { Evidence, Section, Trial } from '../types'
 import { matchRange } from '../search'
+import { readPdf } from '../pdfStorage'
+import { withFigureText, withoutFigureText } from '../../packages/tdb-solver/figures.js'
 
 /**
  * Distinct from the default trial document. A page number from an imported SAP
@@ -14,6 +16,10 @@ export type Protocol = {
 }
 
 type DocumentSource = NonNullable<Trial['sourceDocuments']>[number]
+// Temporary import state only. Only the reviewed text goes into the pinned Protocol.
+export type ProtocolSource = { doc: Protocol; file?: File; figurePages: number[] }
+export type FigureDraft = { text: string; checked: boolean; uncertainties?: string; model?: string }
+export type FigureDrafts = Record<number, FigureDraft>
 const digestPattern = /^[a-f0-9]{64}$/
 const maxPDF = 25 * 1024 * 1024
 const localOnly: RequestInit = { mode: 'same-origin', redirect: 'error' }
@@ -105,6 +111,48 @@ export function bundledProtocol(t: Trial) {
   )
 }
 
+export function rejectSapOnly(t: Trial, hash?: string) {
+  if (
+    hash &&
+    bundledProtocol(t)?.sha256 !== hash &&
+    t.sourceDocuments?.some((s) => /^sap$/i.test(s.name) && s.sha256 === hash)
+  ) {
+    throw Error('This PDF matches the original SAP. Choose the study protocol.')
+  }
+}
+
+export function originalPages(doc: Protocol) {
+  const pages = doc.sections.map((s) => s.text)
+  return doc.pdfSha256 ? withoutFigureText(pages) : pages
+}
+
+// A remembered indexed original can outlive the per-protocol tab cache. Require
+// the exact PDF bytes as well as a match on the original extracted text layer.
+export async function readPinnedPdf(t: Trial, doc: Protocol, key: string) {
+  const pages = originalPages(doc)
+  if (!doc.pdfSha256) return readPdf(t.id, pages)
+  const bundled = bundledProtocol(t)?.sha256 === doc.pdfSha256 || t.localPdfSha256 === doc.pdfSha256
+  const current = await readPdf(key, pages, bundled ? doc.pdfSha256 : undefined)
+  if (current && (await digest(await current.file.arrayBuffer())) === doc.pdfSha256) return current
+  const indexed = await readPdf(t.id, pages)
+  if (indexed && (await digest(await indexed.file.arrayBuffer())) === doc.pdfSha256) return indexed
+}
+
+export async function reviewedProtocol(doc: Protocol, drafts: FigureDrafts) {
+  const checked = Object.entries(drafts).filter(([, draft]) => draft.checked)
+  if (!checked.length) return doc
+  const notes = checked.map(([key, draft]) => ({ page: Number(key), text: draft.text.trim() }))
+  return indexProtocol(
+    doc.name,
+    withFigureText(
+      doc.sections.map((s) => s.text),
+      notes,
+    ),
+    doc.url,
+    doc.pdfSha256,
+  )
+}
+
 const protocolLabel = /protocol|(?:^|[\W_])prot[_-]/i
 const sapLabel = /(?:^|[\W_])sap(?:[\W_]|$)|statistical[\s_-]+analysis[\s_-]+plan/i
 
@@ -119,6 +167,7 @@ export function primaryAvailable(t: Trial) {
 
 export async function primaryProtocol(t: Trial) {
   if (!primaryAvailable(t)) throw Error('The existing source is not a protocol.')
+  rejectSapOnly(t, t.localPdfSha256)
   let pages: string[]
   if (t.sourceUrl) {
     const res = await fetch('/api/pages/' + encodeURIComponent(t.id), localOnly)
@@ -135,7 +184,7 @@ export async function primaryProtocol(t: Trial) {
   )
 }
 
-export async function protocolFromPDF(file: File, expected?: DocumentSource) {
+export async function readProtocolPDF(file: File, expected?: DocumentSource) {
   if (file.size > maxPDF) throw Error('Choose a protocol no larger than 25 MiB.')
   if (!expected && !protocolLabel.test(file.name) && sapLabel.test(file.name))
     throw Error('This file is labeled as a SAP. Choose the study protocol.')
@@ -151,7 +200,33 @@ export async function protocolFromPDF(file: File, expected?: DocumentSource) {
   if (!res.ok) throw Error(data.detail || 'Could not read the protocol PDF.')
   if (expected && data.pages?.length !== expected.pages)
     throw Error('The protocol page count differs from the selected edition.')
-  return indexProtocol(file.name, data.pages, expected?.url, hash)
+  const doc = await indexProtocol(file.name, data.pages, expected?.url, hash)
+  const numbers: unknown[] = Array.isArray(data.figurePages) ? data.figurePages : []
+  const valid = numbers.filter(
+    (p): p is number =>
+      typeof p === 'number' && Number.isInteger(p) && p > 0 && p <= doc.sections.length,
+  )
+  return { file, doc, figurePages: [...new Set(valid)].sort((a, b) => a - b) }
+}
+
+export async function protocolFromPDF(file: File, expected?: DocumentSource) {
+  return (await readProtocolPDF(file, expected)).doc
+}
+
+export async function readPrimaryProtocol(t: Trial): Promise<ProtocolSource> {
+  const doc = await primaryProtocol(t)
+  const attachment = await readPdf(
+    t.id,
+    doc.sections.map((s) => s.text),
+    t.localPdfSha256,
+  )
+  if (!attachment) return { doc, figurePages: [] }
+  // Re-extract to detect figures even for PDF imports made before figure support.
+  const source = await readProtocolPDF(attachment.file)
+  if (source.doc.hash !== doc.hash || (doc.pdfSha256 && source.doc.pdfSha256 !== doc.pdfSha256))
+    throw Error('The original PDF differs from the indexed pages. Attach the matching protocol.')
+  rejectSapOnly(t, source.doc.pdfSha256)
+  return { ...source, doc: { ...doc, pdfSha256: source.doc.pdfSha256 } }
 }
 
 export async function readBundledProtocol(t: Trial) {
@@ -161,8 +236,7 @@ export async function readBundledProtocol(t: Trial) {
   if (!res.ok || Number(res.headers.get('Content-Length')) > maxPDF)
     throw Error('Bundled protocol unavailable. Attach the matching local PDF.')
   const file = new File([await res.blob()], t.name + ' Protocol.pdf', { type: 'application/pdf' })
-  const doc = await protocolFromPDF(file, src)
-  return { file, doc }
+  return readProtocolPDF(file, src)
 }
 
 // Synonyms improve retrieval only. No design assumptions or answers are added

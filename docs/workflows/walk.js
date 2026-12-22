@@ -7,6 +7,7 @@
     propose: 'm14 6 4 4M4 20l4-1L21 6l-4-4L4 15Zm0-14h6M4 10h2m8 10h6',
     review: 'M16 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6M8 12l3 3L21 4',
     contribute: 'M4 15v5h16v-5m-8 0V3m-5 5 5-5 5 5',
+    draft: 'M5 3h10l4 4v14H5zM14 3v5h5m-9 2 5 3-5 3z',
     harbor: 'M6 4h13v5H6zM6 15h13v5H6zM2 6.5h.1M2 17.5h.1M10 4v5m5 6v5',
     solver: 'M21 9a9 9 0 0 0-15-4L3 8m0-5v5h5m-5 7a9 9 0 0 0 15 4l3-3m0 5v-5h-5M12 9v6m-3-3h6',
     user: 'M8 8a4 4 0 1 1 8 0 4 4 0 1 1-8 0ZM4 21v-1a8 6 0 0 1 16 0v1',
@@ -20,7 +21,8 @@
     info: 'M12 11v5m0-9h.1M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9Z',
     down: 'm6 9 6 6 6-6',
   }
-  const icon = (name) => `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`
+  const icon = (name) =>
+    `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[name]}"/></svg>`
   const num = (n) => String(n).padStart(2, '0')
   const key = 'tdb-walkthrough-v1'
   // Save only guide positions, never Studio data. Progress is optional on file://.
@@ -41,6 +43,41 @@
   }
   const addr = (route, n) => '#' + route.id + '/' + n
   let route, step, chapter
+  const links = {
+    draft: ['#draft/1', t('Try a draft while editing', '编辑时试跑草稿')],
+    stress: ['#review/4', t('See the fixed test samples', '查看固定压测样例')],
+    peer: ['#review/7', t('Continue to peer review', '进入同行复核')],
+  }
+  function sampleCard(version, publicOnly) {
+    const revised = version === 'v2'
+    const prompt = revised
+      ? t(
+          'For each result of A, success and failure, state whether to test B or stop.',
+          '请分别说明 A 成功和失败时，应检验 B 还是停止。',
+        )
+      : t('What happens to test B if A succeeds or fails?', 'A 成功或失败时，检验 B 如何处理？')
+    const criterion = (id, text) => `<li><b>${id} · Add · ${t('Medium', '中等')}</b> ${text}</li>`
+    const privateFields = `
+      <h3>${t('Private answer', '私有参考答案')}</h3>
+      <p>${t('Test B on success. Stop on failure.', '成功时检验 B，失败时停止。')}</p>
+      <h3>${t('Private rubric', '私有评分标准')} · ${revised ? 2 : 1}</h3>
+      <ul>
+        ${criterion('C1', t('Tests B if A succeeds.', 'A 成功时检验 B。'))}
+        ${revised ? criterion('C2', t('Stops if A fails.', 'A 失败时停止。')) : ''}
+      </ul>`
+    return `<div class="question-card">
+      <h3>${t('Public question · Demo 01', '公开题干 · 示例题 01')} · ${version}</h3>
+      <p class="prompt">${prompt}</p>
+      ${publicOnly ? '' : privateFields}
+    </div>`
+  }
+  function questionExample({ sample, previous, publicOnly }) {
+    if (!sample) return ''
+    const before = previous
+      ? `<details class="previous"><summary>${t('Before revision · v1', '修订前 · v1')}</summary>${sampleCard('v1')}</details>`
+      : ''
+    return sampleCard(sample, publicOnly) + before
+  }
   function demoCounts(entry) {
     const grid = guide.querySelector('.cells')
     grid.classList.add('quota')
@@ -85,6 +122,7 @@
     step = Number.isInteger(+raw) && +raw > 0 && +raw <= total ? +raw : 1
     remember(route.id, step)
     const entry = route.steps[step - 1]
+    const link = links[entry.example.link]
     const hash = addr(route, step)
     const last = step === total
     const prev =
@@ -125,7 +163,11 @@
           <nav class="chapters" aria-label="${heading}">
             ${journeys
               .map(
-                (j, i) => `<a href="${addr(j, recalled(j))}" ${j === route ? 'aria-current="page"' : ''}>
+                (
+                  j,
+                  i,
+                ) => `${j.id === 'harbor' ? '<div class="after-approval">' + t('Optional after approval', '获批后可选') + '</div>' : ''}
+              <a href="${addr(j, recalled(j))}" ${j === route ? 'aria-current="page"' : ''}>
               ${icon(j.id)}<span>${j.name}</span><small>${num(i + 1)}</small></a>`,
               )
               .join('')}
@@ -153,6 +195,7 @@
                 <div class="minihead"><span>${icon('set')} Studio</span><i></i><i></i><i></i></div>
                 <div class="frame">
                   <div class="screen-title" lang="en">${entry.screen}</div>
+                  ${questionExample(entry.example)}
                   <div class="cells">
                     ${entry.rows.map(([k, v, tone]) => `<div class="cell ${tone}"><span>${k}</span><b>${v}</b>${tone === 'ok' ? icon('check') : ''}</div>`).join('')}
                   </div>
@@ -175,6 +218,7 @@
                 )
                 .join('')}
               <details class="recovery"><summary>${icon('help')}${t('If you get stuck', '遇到问题怎么办')}${icon('down')}</summary><p>${entry.recovery}</p></details>
+              ${link ? `<a class="guide-link" href="${link[0]}">${link[1]} ${icon('next')}</a>` : ''}
             </section>
           </article>
           <div class="move">
@@ -224,7 +268,13 @@
     guide.querySelector('[aria-current="step"]').focus({ preventScroll: true })
   })
   document.addEventListener('keydown', (e) => {
-    if (e.target.closest('select, input, textarea') || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+    if (
+      e.target.closest('select, input, textarea') ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey
+    )
       return
     const direction = e.key === 'ArrowRight' ? 'next' : e.key === 'ArrowLeft' ? 'prev' : null
     if (direction) {

@@ -1,0 +1,70 @@
+.stress {
+  container-type: inline-size;
+  font-size: 13px;
+}
+.stress h3 {
+  margin: 0;
+}
+.stress .actions {
+  flex-wrap: wrap;
+}
+.stress .wf-row select {
+  width: auto;
+}
+.stress p {
+  white-space: pre-wrap;
+}
+.stress-list {
+  display: grid;
+  gap: 3px;
+}
+.stress-row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+  padding: 9px 11px;
+  font-size: 13px;
+  text-align: left;
+}
+.stress-row:has(> :nth-child(4)) {
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+}
+div.stress-row {
+  color: #546e7b;
+  font-size: 12px;
+}
+button.stress-row {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+button.stress-row:hover,
+button.stress-row[aria-pressed='true'] {
+  background: #ebf8f3;
+  color: #075f50;
+  border-color: #439181;
+}
+.stress [data-outcome='mismatch'],
+.stress [data-outcome='unclear'] {
+  color: #934605;
+  font-weight: 650;
+}
+.stress-compare {
+  display: grid;
+  gap: 9px;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+}
+.stress .wf-finding:last-child {
+  padding-bottom: 0;
+}
+@container (max-width: 460px) {
+  .stress-row {
+    font-size: 12px;
+    padding: 8px 5px;
+    gap: 5px;
+  }
+  .stress-row:has(> :nth-child(4)) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) repeat(2, minmax(0, 0.9fr));
+  }
+}

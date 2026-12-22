@@ -221,6 +221,71 @@ class SolverServiceTests(unittest.TestCase):
     def test_six_step_extraction(self):
         self.workflow(True)
 
+    def test_plan_repairs_only_blank_strings_using_the_public_question_and_reports_them(self):
+        question = {**task(True), "question": "  Counts/visits? Counts, Ω？ week one.  "}
+        body = request("plan", {"question": question})
+        body["payload"]["version"] = "1.1.0"
+        preview = self.post("preview", body)
+        for spec in preview["schema"]["properties"].values():
+            self.assertEqual(set(spec), {"type", "description"})
+            self.assertTrue(spec["description"].strip())
+        self.provider.return_value = reply({"requirements": " ", "search_terms": "\t\ufeff"})
+        result = self.execute(body, preview["ticket"])
+        self.assertEqual(result["receipt"]["fallback"], ["requirements", "search_terms"])
+        self.assertEqual(result["value"], {
+            "requirements": question["question"].strip(),
+            "search_terms": "Counts, visits, Ω, week, one",
+        })
+        evidence = request("evidence", {"question": question, "plan": result["value"], "source": [SOURCE]})
+        self.post("preview", evidence)
+        self.provider.assert_called_once()
+
+    def test_old_recipe_keeps_its_original_schema_and_no_repairs(self):
+        body = self.plan
+        body["payload"]["version"] = "1.0.0"
+        preview = self.post("preview", body)
+        self.assertEqual(preview["schema"]["properties"]["search_terms"], {"type": "string"})
+        self.provider.return_value = reply({**PLAN, "search_terms": ""})
+        error = self.execute(body, preview["ticket"], 502)
+        self.assertIn("plan.search_terms is blank", error["detail"])
+        for version in ("9.0.0", None, [], {}):
+            body["payload"]["version"] = version
+            self.post("preview", body, 422)
+        single = request("single", {"instruction": instruction(task())})
+        single["payload"]["version"] = "1.0.0"
+        self.post("preview", single, 422)
+        self.provider.assert_called_once()
+
+    def test_only_extraction_can_omit_a_formula(self):
+        for extraction in (True, False):
+            body = request("method", {
+                "question": task(extraction),
+                "source": [SOURCE],
+                "evidence": {"facts": "Two and four", "pages": "1", "gaps": "none"},
+            })
+            self.provider.return_value = reply({"approach": "Read", "formulas": "", "checks": "Both weeks"})
+            result = self.execute(body, self.post("preview", body)["ticket"], 200 if extraction else 502)
+            if extraction:
+                self.assertEqual(result["receipt"]["fallback"], ["formulas"])
+                self.assertEqual(result["value"]["formulas"], "Not applicable for extraction.")
+            else:
+                self.assertIn("method.formulas is blank", result["detail"])
+        self.assertEqual(self.provider.call_count, 2)
+
+    def test_single_rejects_missing_answer_and_non_script_with_safe_detail(self):
+        body = request("single", {"instruction": instruction(task(True)), "skillText": "Verify units."})
+        solution = {"extracted_value": PRIVATE, "code": "print(c(2, 4))"}
+        for field, raw in [
+            ("extracted_value", " "), ("code", ""), ("code", "output.R"),
+            ("code", "# " + PRIVATE), ("code", "None"), ("code", "```r\nprint(1)\n```"),
+            ("code", "# nothing to print\n invisible(NULL) # placeholder"),
+        ]:
+            self.provider.return_value = reply({**solution, field: raw})
+            result = self.execute(body, self.post("preview", body)["ticket"], 502)
+            self.assertIn("single." + field, result["detail"])
+        self.assertEqual(self.provider.call_count, 7)
+        self.assertNotIn(PRIVATE, json.dumps(self.service.status()))
+
     def test_gate_binds_exact_preview_and_rejects_reuse(self):
         r = self.client.post("/api/ai/preview", json=self.plan)
         self.assertEqual(r.status_code, 403)
@@ -260,7 +325,7 @@ class SolverServiceTests(unittest.TestCase):
         for value in [
             {**PLAN, "note": PRIVATE},
             {"requirements": PRIVATE},
-            {**PLAN, "search_terms": " "},
+            {**PLAN, "search_terms": None},
             {**PLAN, "requirements": "a" * 5001},
         ]:
             self.provider.return_value = reply(value)

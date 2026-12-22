@@ -3,14 +3,19 @@ import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { isDeepStrictEqual } from 'node:util'
 import { pathToFileURL } from 'node:url'
-import { formatRequest, publicQuestion } from './index.js'
+import { checkedReply, formatRequest, publicQuestion } from './index.js'
 import recipe from './stages.json' with { type: 'json' }
 
 const assets = new Map([
-  ...['index.html', 'app.js', 'web.js', 'index.js', 'stages.json'].map((name) => [
-    '/' + name,
-    new URL(name, import.meta.url),
-  ]),
+  ...[
+    'index.html',
+    'app.js',
+    'web.js',
+    'index.js',
+    'figures.js',
+    'stages.json',
+    'stages-v1.json',
+  ].map((name) => ['/' + name, new URL(name, import.meta.url)]),
   ...['pdf.mjs', 'pdf.worker.mjs'].map((name) => [
     '/' + name,
     new URL(import.meta.resolve('pdfjs-dist/build/' + name)),
@@ -38,14 +43,17 @@ const text = (x) => typeof x === 'string' && x.trim() && !x.includes('\0')
 
 function prepare(body, model) {
   if (
-    !keys(body, ['stage', 'content', 'confirm', 'model']) ||
+    !(
+      keys(body, ['stage', 'content', 'confirm', 'model']) ||
+      keys(body, ['stage', 'content', 'confirm', 'model', 'version'])
+    ) ||
     body.confirm !== true ||
     body.model !== model ||
     !text(body.content)
   )
     throw Error('Unconfirmed request')
   const input = JSON.parse(body.content)
-  const request = formatRequest(body.stage, input)
+  const request = formatRequest(body.stage, input, body.version)
   const q = input.question
   const empty = publicQuestion(q.question, {
     id: q.id,
@@ -106,7 +114,8 @@ export function createSolverServer({ env = process.env, request = fetch } = {}) 
     throw Error('Invalid provider configuration')
   url.pathname = url.pathname.replace(/\/+$/, '') + '/chat/completions'
 
-  async function complete({ stage, system, content, schema }) {
+  async function complete(task) {
+    const { stage, system, content, schema } = task
     const reply = await request(url.href, {
       method: 'POST',
       redirect: 'error',
@@ -143,18 +152,16 @@ export function createSolverServer({ env = process.env, request = fetch } = {}) 
       message.function_call
     )
       throw Error('Incomplete answer')
-    const value = JSON.parse(message.content)
+    const checked = checkedReply(task, { value: JSON.parse(message.content) })
     const actual = result.model || model
     if (
       !text(actual) ||
-      !keys(value, schema.required) ||
-      !Object.values(value).every(text) ||
-      (key && [actual, ...Object.values(value)].some((x) => x.includes(key)))
+      (key && [actual, ...Object.values(checked.value)].some((x) => x.includes(key)))
     )
       throw Error('Invalid answer')
     const tokens = (n) => (Number.isSafeInteger(n) && n >= 0 ? n : null)
     return {
-      value,
+      ...checked,
       model: actual,
       inputTokens: tokens(result.usage?.prompt_tokens),
       outputTokens: tokens(result.usage?.completion_tokens),

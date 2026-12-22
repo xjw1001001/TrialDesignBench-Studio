@@ -1,4 +1,6 @@
 export type Stage = 'plan' | 'evidence' | 'method' | 'draft' | 'audit' | 'final'
+export type Version = '1.0.0' | '1.1.0'
+export type FallbackField = 'requirements' | 'search_terms' | 'formulas'
 export type Question = {
   id: string
   design_element: string
@@ -8,12 +10,14 @@ export type Question = {
 }
 export type SolverInput = { question: Question; pages: string[] }
 export type Request = {
+  version: Version
   stage: Stage
   system: string
   content: string
   schema: Record<string, unknown>
 }
 export type Reply = {
+  fallback?: FallbackField[]
   value: Record<string, string>
   model?: string
   inputTokens?: number | null
@@ -21,6 +25,7 @@ export type Reply = {
 }
 export type Provider = (request: Request) => Promise<Reply>
 export type Receipt = {
+  fallback?: FallbackField[]
   stage: Stage
   model: string
   inputTokens: number | null
@@ -29,7 +34,7 @@ export type Receipt = {
   responseHash: string
 }
 export type Trace = {
-  version: '1.0.0'
+  version: Version
   model: string
   protocolHash: string
   calls: Receipt[]
@@ -49,13 +54,18 @@ export type Session = {
   result(): Result | null
   advance(provider: Provider, confirm: Confirm): Promise<Checkpoint>
 }
-export const version: '1.0.0'
+export const version: '1.1.0'
 export const stages: readonly { stage: Stage; label: string }[]
 export function publicQuestion(
   text: string,
   options?: { id?: string; kind?: Question['question_type']; element?: string },
 ): Question
-export function formatRequest(stage: Stage, input: Record<string, unknown>): Request
+export function formatRequest(
+  stage: Stage,
+  input: Record<string, unknown>,
+  version?: Version,
+): Request
+export function checkedReply(request: Request, reply: Reply): Pick<Reply, 'value' | 'fallback'>
 export function hash(value: unknown): Promise<string>
 export function createSolver(
   input: SolverInput,

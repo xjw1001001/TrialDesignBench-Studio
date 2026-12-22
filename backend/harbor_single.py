@@ -16,7 +16,6 @@ from scripts.harbor_pair.contract import MAX_ANSWER, check_submission, parse
 
 from .harbor_scoring import _convert, judge_packet, score_single, validate_submission
 from .harbor_service import (
-    ROOT,
     VERSION,
     check,
     digest,
@@ -27,6 +26,7 @@ from .harbor_service import (
     selected,
     write,
 )
+from .solver_api import RECIPE, RECIPES
 
 STAGES = ("plan", "evidence", "method", "draft", "audit", "final")
 HASHES = ("taskHash", "protocolHash", "rubricHash")
@@ -38,12 +38,23 @@ def _id(value):
     return value
 
 
-def _trace(trace, protocol_hash, page_count):
+def _valid_fallback(call, stage, version, kind):
+    if "fallback" not in call:
+        return True
+    if version != RECIPE["version"]:
+        return False
+    if stage == "plan":
+        return call["fallback"] in (["requirements"], ["search_terms"], ["requirements", "search_terms"])
+    return stage == "method" and kind == "extraction_only" and call["fallback"] == ["formulas"]
+
+
+def _trace(trace, protocol_hash, page_count, kind):
     """Check the shape of browser receipts. They do not attest to provider identity."""
     check(
         isinstance(trace, dict)
         and set(trace) == {"version", "model", "protocolHash", "calls", "sourcePages"}
-        and trace["version"] == "1.0.0"
+        and isinstance(trace["version"], str)
+        and trace["version"] in RECIPES
         and trace["protocolHash"] == protocol_hash
         and isinstance(trace["model"], str)
         and 0 < len(trace["model"].strip()) <= 200,
@@ -62,9 +73,10 @@ def _trace(trace, protocol_hash, page_count):
     for stage, call in zip(STAGES, calls, strict=True):
         check(
             isinstance(call, dict)
-            and set(call)
+            and set(call) - {"fallback"}
             == {"stage", "requestHash", "responseHash", "inputTokens", "outputTokens", "model"}
             and call["stage"] == stage
+            and _valid_fallback(call, stage, trace["version"], kind)
             and isinstance(call["model"], str)
             and 0 < len(call["model"].strip()) <= 200
             and call["model"] == calls[0]["model"]
@@ -83,8 +95,7 @@ def _trace(trace, protocol_hash, page_count):
 def _bind_final(trace, answer):
     # Match the solver's JSON.stringify(value) in recipe field order, including
     # literal Unicode. Canonical key sorting would change this receipt.
-    recipe = read(ROOT / "packages" / "tdb-solver" / "stages.json")
-    check(recipe["version"] == trace["version"], "Check the solver package version.")
+    recipe = RECIPES[trace["version"]]
     row = answer["output"]["output"][0]
     extraction = row["question_type"] == "extraction_only"
     fields = recipe["extraction" if extraction else "derivation"]
@@ -183,7 +194,7 @@ class SingleService:
         public, frozen, instruction = self.source(body["pairId"])
         pair = frozen["pair"]
         answer, trace = body["answer"], body["trace"]
-        _trace(trace, pair["protocolHash"], len(public["pages"]))
+        _trace(trace, pair["protocolHash"], len(public["pages"]), public["question"]["question_type"])
         check_submission(answer, pair["promptId"])
         check(len(encode(answer)) <= MAX_ANSWER, "Keep the workflow answer under 1 MiB.")
         validate_submission(frozen["prompt"], answer)

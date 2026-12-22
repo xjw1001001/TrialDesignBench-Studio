@@ -164,6 +164,27 @@ class PlanTransport(TestCase):
         with patch("backend.plan_transport.monotonic", side_effect=[0.0, 200.0]):
             self.reject(lambda req: stream(answer()), 504)
 
+    def test_active_solver_stream_can_exceed_two_minutes_but_never_retries(self):
+        seen = []
+
+        def handle(req):
+            seen.append(req)
+            self.assertEqual(req.extensions["timeout"]["read"], 90)
+            return stream(answer(), step=100000)
+
+        def solve():
+            return complete(TOKEN, "test", "Use only the protocol.", PROMPT, SCHEMA,
+                            transport=httpx.MockTransport(handle), solver=True)
+
+        with patch("backend.plan_transport.monotonic", side_effect=[0.0, 122.0]):
+            self.assertEqual(solve()["value"], {"title": "测试"})
+        self.assertEqual(len(seen), 1)
+        with patch("backend.plan_transport.monotonic", side_effect=[0.0, 301.0]):
+            with self.assertRaises(ProviderError) as err:
+                solve()
+        self.assertEqual(err.exception.status, 504)
+        self.assertEqual(len(seen), 2)
+
     def test_network_errors_do_not_trigger_a_retry(self):
         for exc, status in ((httpx.ReadTimeout, 504), (httpx.ConnectError, 502)):
             def failed(req):
