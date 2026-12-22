@@ -9,6 +9,14 @@ python -m pip install ./packages/tdb_assist
 python -B -m unittest discover -s packages/tdb_assist/tests
 ```
 
+## Question difficulty
+
+New proposals and study sets default to `"difficulty": "hard"`. Set `"difficulty": "standard"` to ask for direct applications or extraction. A pasted item and a standalone critique retain their original scope by default. Pass the same setting through evidence, discussion, drafting and critique. The helpers carry it from the search into a new idea and its review.
+
+Hard asks for linked decisions and a changed input with a checkable consequence. Each hard draft needs at least two scoring criteria including a High criterion. The critic checks for shortcuts and hidden assumptions. These checks establish a design target. Use independent attempts to measure actual difficulty.
+
+Hard `questions` can return fewer items than requested, including zero. For `study_set`, every underfilled category needs a reason. For `compose`, a gap returns an empty list with an explanation. The difficulty setting stays on the authoring side.
+
 ## Run one step at a time
 
 `invoke` validates a closed input record and passes an immutable `Preview` to your approval callback. Only the literal value `True` allows a single call to `complete`. Your callback can use any provider and must return a decoded JSON object. The supplied `chat_completions` adapter accepts a client method that supports structured JSON output and a `max_tokens` limit. Configure endpoint, credentials, timeout, retries and spending limits in the host. Disable automatic retries when each attempt requires a new approval.

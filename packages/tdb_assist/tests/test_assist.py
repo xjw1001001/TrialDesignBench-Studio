@@ -10,7 +10,7 @@ from unittest.mock import Mock
 from tdb_assist import chat_completions, compose_input, critic_input, invoke, prepare, validate_result
 
 QUOTE = "The visit occurs on\nday 30."
-SEARCH = {"query": "Timing of visit", "evidence": ["Overview", "Timing\n" + QUOTE]}
+SEARCH = {"query": "Timing of visit", "evidence": ["Overview", "Timing\n" + QUOTE], "difficulty": "standard"}
 SELECTED = {"citations": [{"sourceIndex": 1, "quote": QUOTE}], "missing": ""}
 ITEM = {
     "title": "Follow-up", "category": "Other", "rule": "Schedule the visit at day 30.",
@@ -42,6 +42,44 @@ CRITIQUE = {
 
 
 class AuthoringTests(unittest.TestCase):
+    def test_hard_default_and_private_review_handoff(self):
+        search = {k: v for k, v in SEARCH.items() if k != "difficulty"}
+        self.assertIn("Hard difficulty", prepare("evidence", search)[0])
+        req = compose_input(search, SELECTED, text="Two linked decisions")
+        self.assertEqual(req["difficulty"], "hard")
+        self.assertIn("linked decisions", prepare("compose", req)[0])
+        with self.assertRaisesRegex(ValueError, "separate checks"):
+            validate_result("compose", req, DRAFT)
+        incomplete = dict(drafts=[], missing="The protocol gives no rule for the second decision.")
+        self.assertEqual(validate_result("compose", req, incomplete), incomplete)
+        item = deepcopy(DRAFT)
+        item["drafts"][0]["question"]["criteria"].append(
+            dict(text="Identifies the downstream consequence.", dimension="", importance="Medium")
+        )
+        review = critic_input(req, item)
+        self.assertNotIn("referenceAnswer", review)
+        self.assertEqual(review["difficulty"], "hard")
+        self.assertIn("hard-coded intermediate", prepare("critic", review)[0])
+        self.assertNotIn("Hard difficulty", prepare("critic", dict(review, difficulty="standard"))[0])
+        paste = compose_input(search, SELECTED, text="Existing item", mode="paste")
+        self.assertEqual(paste["difficulty"], "standard")
+        self.assertEqual(validate_result("compose", paste, DRAFT), DRAFT)
+
+    def test_hard_questions_can_skip_but_never_exceed_quota(self):
+        request = dict(title="Schedule", rule="Timing rule", exceptions="", scope="Visit", evidence=[QUOTE], count=1)
+        self.assertIn("maximum", prepare("questions", request)[0])
+        self.assertEqual(validate_result("questions", request, {"questions": []}), {"questions": []})
+        with self.assertRaises(ValueError):
+            validate_result("questions", dict(request, difficulty="standard"), {"questions": []})
+        weak = deepcopy(ITEM["question"])
+        weak["criteria"][0]["importance"] = "Low"
+        weak["criteria"].append(dict(text="Gives a date.", importance="Medium", dimension=""))
+        with self.assertRaisesRegex(ValueError, "High criterion"):
+            validate_result("questions", request, {"questions": [weak]})
+        weak["criteria"][0]["importance"] = "High"
+        with self.assertRaises(ValueError):
+            validate_result("questions", request, {"questions": [weak, dict(weak, prompt="Which timing?")]})
+
     def test_three_separate_human_approved_calls(self):
         approve = Mock(return_value=True)
         complete = Mock(side_effect=[SELECTED, DRAFT, CRITIQUE])

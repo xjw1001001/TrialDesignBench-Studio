@@ -5,6 +5,7 @@ import { interimStatus } from './investigate'
 import { mapTopics, type TopicId, type MapTopic } from './studyCoverage'
 import type { Brief, Direction } from './agentProposals'
 import type { Trial, Evidence, Studio, Decision } from './types'
+import { defaultDifficulty, type Difficulty } from './authoring'
 
 export type Answer = {
   status: Finding['status']
@@ -22,6 +23,7 @@ export type Candidate = {
   rejected?: string
 }
 export type AgentSession = {
+  difficulty?: Difficulty
   trialId: string
   scope: TopicId[]
   answers: Partial<Record<TopicId, Answer>>
@@ -48,6 +50,7 @@ export function sessionFor(trialId: string, sessions: AgentSession[] = []): Agen
   return (
     sessions.find((s) => s.trialId === trialId) ?? {
       trialId,
+      difficulty: defaultDifficulty,
       scope: [],
       answers: {},
       plans: [],

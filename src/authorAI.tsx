@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { AIAction } from './ai'
+import { defaultDifficulty, type Difficulty } from './authoring'
+import { DifficultySelect } from './DifficultySelect'
 import { cats, Modal, stamp, uid, useApp } from './core'
 import type { Content, Criterion, Decision, DraftSource, Evidence, Question, Section } from './types'
 import './authorAI.css'
@@ -150,13 +152,19 @@ export function canGenerateAIQuestions(d: Decision) {
 
 export function AIQuestions({ d, preview }: { d: Decision; preview: (items: Question[]) => void }) {
   const [count, choose] = useState(3)
+  const [difficulty, setDifficulty] = useState<Difficulty>(defaultDifficulty)
   const { toast } = useApp()
   const { title, rule, scope, exceptions } = d
   const evidence = d.evidence.map((e) => e.quote)
   const ready = canGenerateAIQuestions(d)
   function review(items: SuggestedQuestion[], receipt: DraftSource) {
+    if (difficulty === 'hard' && items.length === 0) {
+      toast('No hard questions were supported. Link more evidence or try Standard.')
+      return
+    }
     if (
-      items.length !== count ||
+      items.length > count ||
+      (difficulty === 'standard' && items.length !== count) ||
       items.some((q) => !Number.isInteger(q.evidenceIndex) || !evidence[q.evidenceIndex])
     ) {
       toast('The proposed questions could not be matched to this evidence.')
@@ -182,10 +190,12 @@ export function AIQuestions({ d, preview }: { d: Decision; preview: (items: Ques
   }
   return (
     <div className="author-count">
+      <DifficultySelect compact multiple value={difficulty} onChange={setDifficulty} />
       <AIAction
+        key={difficulty}
         operation="questions"
         label="AI questions"
-        payload={{ title, rule, scope, exceptions, evidence, count }}
+        payload={{ title, rule, scope, exceptions, evidence, count, difficulty }}
         disabled={!ready}
         reason={
           ready

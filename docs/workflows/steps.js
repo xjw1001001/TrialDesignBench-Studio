@@ -71,9 +71,9 @@ const journeys = (() => {
         step(
           'Scope|划范围',
           'Choose what the set should cover|设定题量和设计要素',
-          'Set a separate maximum of 0–10 for each design element. Zero skips a topic. The first four default to one each. Others starts at zero and covers additional rules such as analysis populations. Try the sample counters.|每个设计要素单独设置 0–10 题，填 0 跳过。前四类各默认 1 题。Others 默认 0，可涵盖分析人群等额外规则。试着修改示例数字。',
+          'New sets default to Hard for linked decisions. Choose Standard for direct applications. Set 0–10 per design element. Zero skips a topic. The first four start at one each. Others starts at zero. Try the sample counters.|新题集默认 Hard，要求推演相互关联的决策。直接应用方案规则可选 Standard。每类设置 0–10 题，填 0 跳过。前四类默认各 1 题，Others 默认 0。试着修改示例数字。',
           'Studio checks duplicates locally. Include existing prompts in the request only if needed and authorized. Keep answers and reviewer notes private.|Studio 会在本地查重。仅在确有需要且获授权时勾选发送已有题干。答案和复核意见应保密。',
-          'Check the total, number of requests and PDF page range. Confirm the preview contains only material you can share.|核对总题数、请求次数及 PDF 页码范围。确保预览只包含允许发送的材料。',
+          'Check difficulty, total, request count and PDF range before sending. The chosen difficulty stays with all batches and retries.|发送前核对难度、总题数、请求次数和 PDF 页码范围。后续批次和重试沿用同一难度。',
           'If a rule depends on a missing table, expand the range. Fewer supported topics are better than invented cases.|规则引用了范围外的表格时，扩大页码范围。证据有限时可减少选题。',
           'Maximum per design element',
           [
@@ -141,13 +141,14 @@ const journeys = (() => {
         step(
           'Focus|选焦点',
           'Find the untested branch|找出尚未考到的分支',
-          'In Guided workflows choose the trial and Propose question. Use Propose from this beside a related prompt, or Propose a new question. Select a design element and describe the gap.|在 Guided workflows 选择研究和 Propose question。可在相关题旁点 Propose from this，或点 Propose a new question。选择设计要素并写清缺口。',
+          'Choose Propose from this or Propose a new question. Pick a design element. Hard is the default. Describe how a changed input could affect the next decision. Choose Standard for a direct application.|选择 Propose from this 或 Propose a new question，然后选设计要素。新题默认 Hard，写清改变哪个输入可能影响下一步决策。直接应用方案规则时可选 Standard。',
           'Studio starts a separate draft. Here the earlier prompt tests only what happens when A succeeds. A second hypothetical case can test what happens when A fails.|Studio 新建独立草稿。示例旧题只涉及 A 成功时的处理，补充一个假设情形就能检查 A 失败时的路径。',
           'Your focus names a verifiable action. The original prompt stays intact.|焦点写明了可核验的动作，原题保留。',
           'If the protocol never defines the second branch, choose another rule. Label any invented results as hypothetical.|如果方案没有规定第二个分支，换一条规则。虚构检验结果必须明确标为假设情形。',
           'Choose focus',
           [
             ['Design element|设计要素', 'Multiplicity control|多重性控制'],
+            ['Question difficulty|出题难度', 'Hard · default|Hard · 默认'],
             ['Direction|方向', 'Apply a rule to contrasting cases|对照情形应用同一规则', 'pick'],
             ['Gap|缺口', 'What if A fails?|若 A 失败呢？'],
           ],

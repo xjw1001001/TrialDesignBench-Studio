@@ -16,7 +16,7 @@ from backend_critic import RESULT
 
 def guided_response(request):
     data = json.loads(json.loads(request.content)["input"])
-    if set(data) == {"quotas", "evidence", "existing"}:
+    if set(data) - {"difficulty"} == {"quotas", "evidence", "existing"}:
         # Reuse the offline protocol and both authoring formats from the API test.
         from backend_study_set import FIRST, SECOND, PAGES
 
@@ -26,7 +26,13 @@ def guided_response(request):
             dict(element="Others", count=2),
         ]
         assert data["evidence"] == PAGES and not data["existing"]
-        result = dict(drafts=[FIRST, SECOND],
+        first = FIRST
+        if data.get("difficulty") == "hard":
+            first = dict(FIRST, question=dict(FIRST["question"], criteria=[
+                *FIRST["question"]["criteria"],
+                dict(text="Distinguishes the assessment date from group enrollment.", importance="High", dimension=""),
+            ]))
+        result = dict(drafts=[first, SECOND],
                       missing=[dict(element="Others", reason="No other prespecified rule.")])
     elif "query" in data:
         result = dict(citations=[dict(sourceIndex=0, quote=data["evidence"][0])], missing="")

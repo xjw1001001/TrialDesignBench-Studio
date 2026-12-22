@@ -252,7 +252,7 @@ function ReviewItem({ f, drafts }: { f: Finding; drafts: Map<string, ReviewDraft
               <AIAction
                 operation="compose"
                 label="Ask AI for a revision"
-                payload={request}
+                payload={{ ...request, difficulty: 'standard' }}
                 disabled={!note.trim() || !q.evidence.length || request.text.length > 16000}
                 reason="Add a concise note and verify source evidence before sending"
                 onResult={({ value, receipt }) => {

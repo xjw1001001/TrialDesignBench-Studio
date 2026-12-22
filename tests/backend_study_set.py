@@ -15,7 +15,7 @@ OP = "study_set"
 TOPICS = ["Hypotheses/Endpoints", "Sample size and power"]
 QUOTAS = [dict(element=topic, count=1) for topic in TOPICS]
 PAGES = ["Example protocol", "The score is measured\nat day 5.", "Group A has two places. Group B has four."]
-REQUEST = dict(evidence=PAGES, quotas=QUOTAS, existing=["What is the allocation?"])
+REQUEST = dict(evidence=PAGES, quotas=QUOTAS, existing=["What is the allocation?"], difficulty="standard")
 FIRST = dict(
     title="Assessment", category="Endpoints", rule="Measure the score at day five.",
     scope="Main comparison", exceptions="", referenceAnswer="The assessment is on day five.",
@@ -48,6 +48,20 @@ GAPS = [
 
 
 class StudySetTests(unittest.TestCase):
+    def test_hard_default_checks_every_draft_and_preserves_gaps(self):
+        hard = {k: v for k, v in REQUEST.items() if k != "difficulty"}
+        self.assertIn("Hard difficulty", prepare(OP, hard)[0])
+        self.assertNotIn("Hard difficulty", prepare(OP, REQUEST)[0])
+        with self.assertRaisesRegex(ValueError, "separate checks"):
+            validate_result(OP, hard, RESULT)
+        for approved, gaps in [([SECOND], [GAPS[0]]), ([], GAPS)]:
+            response = dict(drafts=approved, missing=gaps)
+            self.assertEqual(validate_result(OP, hard, response), response)
+            with self.assertRaises(ValueError):
+                validate_result(OP, hard, dict(response, missing=[]))
+        with self.assertRaises(ValueError):
+            prepare(OP, dict(hard, difficulty="expert"))
+
     def test_preview_one_author_call_and_matching_ticket(self):
         with TemporaryDirectory() as tmp:
             call = Mock(return_value=dict(value=RESULT, model="author", inputTokens=42, outputTokens=12))

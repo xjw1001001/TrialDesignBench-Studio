@@ -16,6 +16,7 @@ import {
   Quote,
 } from 'lucide-react'
 import { AIAction } from './ai'
+import { DifficultySelect } from './DifficultySelect'
 import { cats, content, ErrorBox, Modal, nav, urlD, newDecision, now, uid, useApp } from './core'
 import { DecisionMatching, usePlacement } from './DecisionMatching'
 import { placeDraft, type Choice } from './placement'
@@ -29,6 +30,8 @@ import { CriticButton } from './CriticAgent'
 import { quickParse, parseRubric, answerGrid, assignmentCriterion } from './quickParse'
 import {
   dapaPassages,
+  defaultDifficulty,
+  difficultyLabel,
   exampleIdea,
   findPassages,
   fromComposition,
@@ -36,6 +39,7 @@ import {
   singleLine,
   sourceTopics,
   workedExample,
+  type Difficulty,
 } from './authoring'
 import type { Content, Criterion, Decision, Evidence, Question, Trial } from './types'
 import './quickDraft.css'
@@ -49,7 +53,13 @@ type Props = {
   locate: (e: Evidence) => void
   manual: () => void
 }
-export type Stage = { choice?: Choice; draft: Content; origin: string; warnings: string[] }
+export type Stage = {
+  choice?: Choice
+  draft: Content
+  origin: string
+  warnings: string[]
+  difficulty?: Difficulty
+}
 const sample =
   'Category: Analysis populations\nQuestion: Which group is used for the primary analysis after a dosing error?\nAnswer: Use the group assigned at randomization.\nRubric:\nHigh: Identifies the randomized group.\nMedium: Explains why actual exposure does not change the assignment.'
 const sampleIdea =
@@ -198,10 +208,12 @@ export function DraftReview({
     <Modal wide title="Review question and rubric" close={close}>
       <div ref={panel} className="stack draft-review">
         <div className="between">
-          <b className="draft-origin">{origin}</b>
+          <b className="draft-origin">
+            {origin}{stage.difficulty && ' · ' + difficultyLabel(stage.difficulty)}
+          </b>
           <small>Unsaved preview</small>
           <ReadingView q={q} />
-          <CriticButton trial={trial} content={draft} question={q} />
+          <CriticButton trial={trial} content={draft} question={q} difficulty={stage.difficulty} />
         </div>
         {warnings.length > 0 && (
           <div className="warning">
@@ -615,11 +627,14 @@ export function QuickDraft({ trial: t, topic, evidence, add, remove, locate, man
   const storageKey = 'quick:' + project.id + ':' + t.id + (topic ? ':' + topic.id : '')
   const [mode, select] = useState<'idea' | 'paste' | 'manual'>('idea')
   const [texts, write] = useState(() => {
+    const empty = { idea: '', paste: '', difficulty: defaultDifficulty }
     try {
-      const raw = JSON.parse(sessionStorage.getItem(storageKey) || '{}')
-      return { idea: String(raw.idea || ''), paste: String(raw.paste || '') }
+      const raw = JSON.parse(sessionStorage.getItem(storageKey) || 'null')
+      if (!raw) return empty
+      const difficulty: Difficulty = raw.difficulty === 'hard' ? 'hard' : 'standard'
+      return { idea: String(raw.idea || ''), paste: String(raw.paste || ''), difficulty }
     } catch {
-      return { idea: '', paste: '' }
+      return empty
     }
   })
   const [preview, stage] = useState<Stage>()
@@ -629,20 +644,23 @@ export function QuickDraft({ trial: t, topic, evidence, add, remove, locate, man
   const example = useMemo(() => dapaPassages(t), [t])
   const topics = useMemo(() => sourceTopics(t), [t])
   const paste = mode === 'paste'
+  const difficulty = paste ? 'standard' : texts.difficulty
   const text = paste ? texts.paste : texts.idea
-  const setText = (v: string) => {
-    const next = { ...texts, [mode]: v }
+  const remember = (next: typeof texts) => {
     write(next)
     bad('')
-    show([])
     try {
       sessionStorage.setItem(storageKey, JSON.stringify(next))
     } catch {
       /* In-memory editing still works. */
     }
   }
-  const load = (draft: Content, origin: string, warnings: string[] = []) => {
-    stage({ draft, origin, warnings })
+  const setText = (v: string) => {
+    remember({ ...texts, [mode]: v })
+    show([])
+  }
+  const load = (draft: Content, origin: string, warnings: string[] = [], level?: Difficulty) => {
+    stage({ draft, origin, warnings, difficulty: level })
     bad('')
     open(true)
   }
@@ -905,6 +923,12 @@ export function QuickDraft({ trial: t, topic, evidence, add, remove, locate, man
           For AI, use up to 16,000 input characters and 80 excerpts totaling 40,000 characters.
         </p>
       )}
+      {mode === 'idea' && (
+        <DifficultySelect
+          value={difficulty}
+          onChange={(level) => remember({ ...texts, difficulty: level })}
+        />
+      )}
       <div className="actions quick-actions">
         {mode === 'manual' ? (
           <>
@@ -941,10 +965,16 @@ export function QuickDraft({ trial: t, topic, evidence, add, remove, locate, man
               </button>
             )}
             <AIAction
+              key={mode + difficulty}
               operation="compose"
               className={paste ? 'btn' : 'btn brandbtn'}
               label={paste ? 'Use AI' : 'Draft with AI'}
-              payload={{ mode, text, evidence: evidence.map((e) => e.quote) }}
+              payload={{
+                mode,
+                text,
+                evidence: evidence.map((e) => e.quote),
+                difficulty,
+              }}
               disabled={!canGenerate}
               reason={
                 canGenerate
@@ -960,6 +990,8 @@ export function QuickDraft({ trial: t, topic, evidence, add, remove, locate, man
                   load(
                     fromComposition(value.drafts[0], evidence, receipt),
                     'AI draft · ' + receipt.model,
+                    [],
+                    difficulty,
                   )
                 } catch (e) {
                   bad(e instanceof Error ? e.message : 'Check the selected text and try again.')

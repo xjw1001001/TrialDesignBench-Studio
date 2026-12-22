@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ListChecks, Plus, Save, X } from 'lucide-react'
 import { AIAction, supportsCritic } from './ai'
-import { findPassages, sectionName, singleLine } from './authoring'
+import { findPassages, sectionName, singleLine, type Difficulty } from './authoring'
 import { ErrorBox, Marked, Modal, now, stamp, uid, useApp, urlD } from './core'
 import {
   actions,
@@ -21,7 +21,13 @@ import { matchRange } from './search'
 import type { Content, Criterion, Decision, Evidence, Question, Trial } from './types'
 import './critic.css'
 
-type Props = { trial: Trial; content: Content; question: Question; decision?: Decision }
+type Props = {
+  trial: Trial
+  content: Content
+  question: Question
+  decision?: Decision
+  difficulty?: Difficulty
+}
 export function CriticButton(props: Props) {
   const [open, set] = useState(false)
   return (
@@ -264,6 +270,7 @@ function PastReport({
 }
 
 function CriticDialog({
+  difficulty,
   trial,
   content: d,
   question: q,
@@ -333,7 +340,7 @@ function CriticDialog({
   }, [source, decision, q])
   const t = source ?? trial
   const selected = chosen ?? verified(t, d.evidence)
-  const input = criticPayload(q, d, t, selected)
+  const input = { ...criticPayload(q, d, t, selected), difficulty }
   const checks = useMemo(() => criticChecks(q, d, t, ds), [q, d, t, ds])
   const reason =
     blocked(input) ||

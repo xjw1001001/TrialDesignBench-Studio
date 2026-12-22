@@ -18,6 +18,7 @@ import {
   active,
   applySuggestion,
   begin,
+  changeDifficulty,
   changeDraft,
   checkpoint,
   copyContent,
@@ -29,6 +30,7 @@ import {
   resolve,
   rewind,
   saveReview,
+  sessionDifficulty,
   submit,
   validateContext,
   type Session,
@@ -130,6 +132,32 @@ async function fixture() {
 function reviewed(s: Session): Session {
   return { ...s, checked: true, checks: ['source', 'coverage', 'fair'], checksBy: reviewer }
 }
+
+test('difficulty is private authoring state and changing it invalidates only suggestions and checks', async () => {
+  const { trial, proposal, review } = await fixture()
+  const created = begin('propose', trial, owner)
+  assert.equal(sessionDifficulty(created), 'hard')
+  assert.equal(sessionDifficulty({ ...created, difficulty: undefined }), 'standard')
+  assert.equal(sessionDifficulty(review), undefined)
+  const initial = checkpoint(created, owner, 'Choose focus')
+  const saved = reload({
+    ...initial,
+    draft: proposal,
+    candidate: proposal,
+    focusAdvice: { role: 'agent', text: 'Old suggestion' },
+    critique: { findings: [], challenges: [] },
+    checked: true,
+  })
+  const edited = { ...saved, ...changeDifficulty('standard') }
+  assert.equal(edited.difficulty, 'standard')
+  assert.equal(edited.candidate, undefined)
+  assert.equal(edited.critique, undefined)
+  assert.equal(edited.focusAdvice, undefined)
+  assert.equal(edited.checked, false)
+  assert.deepEqual(edited.draft, proposal)
+  assert.equal(saved.checkpoints[0].difficulty, 'hard')
+  assert.equal(sessionDifficulty(rewind(initial, 0)), 'hard')
+})
 
 test('panel targets the selected original ID and correct release order without private answers or comments', async () => {
   const { trial, review, q } = await fixture()

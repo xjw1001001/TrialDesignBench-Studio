@@ -378,7 +378,7 @@ class ServiceTests(unittest.TestCase):
         draft = dict(label="Timing", prompt=question["prompt"], kind="extraction_only", element="Schedule",
                      evidenceIndex=0, criteria=[dict(text=criterion["text"], importance="High", dimension="")])
         for op, role, payload, value in [
-            ("questions", "author", dict(RULE, evidence=[LINE], count=1), dict(questions=[draft])),
+            ("questions", "author", dict(RULE, evidence=[LINE], count=1, difficulty="standard"), dict(questions=[draft])),
             ("answer", "answer", dict(instruction=LINE, questions=[question]), dict(answers=[answer])),
             ("judge", "judge", dict(questions=[grade]), dict(verdicts=[verdict])),
         ]:

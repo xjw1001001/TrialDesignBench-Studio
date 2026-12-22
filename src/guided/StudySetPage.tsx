@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ArrowRight, ChevronLeft, Plus, BookOpen, Check, Layers } from 'lucide-react'
 import { AIAction, type AIResult } from '../ai'
+import { defaultDifficulty, difficultyLabel, type Difficulty } from '../authoring'
+import { DifficultySelect } from '../DifficultySelect'
 import { ErrorBox, stamp, useApp } from '../core'
 import type { Trial, Evidence } from '../types'
 import { QuestionCard } from './Assist'
@@ -24,11 +26,13 @@ function Generator({ trial, group }: { trial: Trial; group?: StudySet }) {
   const { data, project, user, edit } = useApp()
   const doc = trial.workflowProtocol!
   const [amounts, setAmounts] = useState(defaults.map(String))
+  const [difficulty, setDifficulty] = useState<Difficulty>(defaultDifficulty)
   const [first, setFirst] = useState('1'),
     [last, setLast] = useState(String(doc.sections.length))
   const [share, allow] = useState(false)
   const [error, bad] = useState('')
   const scope = group ?? {
+    difficulty,
     counts: amounts.map((s) => (s === '' ? NaN : Number(s))),
     first: Number(first),
     last: Number(last),
@@ -162,6 +166,16 @@ function Generator({ trial, group }: { trial: Trial; group?: StudySet }) {
             page numbers. Narrow the range to focus on the statistical methods or fit a smaller
             model.
           </small>
+          {!group && (
+            <DifficultySelect
+              multiple
+              value={difficulty}
+              onChange={(level) => {
+                setDifficulty(level)
+                bad('')
+              }}
+            />
+          )}
           {publicPrompts.length > 0 && (
             <label className="wf-check">
               <input type="checkbox" checked={share} onChange={(e) => allow(e.target.checked)} />
@@ -188,12 +202,14 @@ function Generator({ trial, group }: { trial: Trial; group?: StudySet }) {
           </p>
         </div>
         <AIAction
+          key={scope.difficulty}
           operation="study_set"
           label={group ? 'Preview next batch' : 'Preview question set'}
           className="btn brandbtn"
           disabled={!!reason}
           reason={reason}
           payload={{
+            difficulty: scope.difficulty ?? 'standard',
             quotas,
             evidence: pages.map((e) => e.quote),
             existing: share ? publicPrompts : [],
@@ -256,6 +272,7 @@ function Queue({ group, trial }: { group: StudySet; trial: Trial }) {
           <div>
             <div className="wf-overline">
               {trial.name} · {drafts.length} of {group.counts.reduce((n, x) => n + x, 0)} requested
+              {' · '}{difficultyLabel(group.difficulty ?? 'standard')} difficulty
             </div>
             <h2>Review the set</h2>
           </div>
@@ -455,6 +472,7 @@ export function StudySetPage({ trialId }: { trialId: string }) {
                 <a className="wf-row" key={g.id} href={setUrl(g.trialId, g.id)}>
                   <b>
                     {trials.find((t) => t.id === g.trialId)?.name} · {g.sessions.length} drafts
+                    {' · '}{difficultyLabel(g.difficulty ?? 'standard')}
                   </b>
                   <span>{stamp(g.created)}</span>
                   <ArrowRight size={16} />

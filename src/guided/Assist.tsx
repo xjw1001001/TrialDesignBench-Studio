@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { AIAction } from '../ai'
 import { verifiedReply } from '../AgentDiscussion'
-import { fromComposition, mergeQuotes, sectionName } from '../authoring'
+import { fromComposition, mergeQuotes, sectionName, type Difficulty } from '../authoring'
+import { DifficultySelect } from '../DifficultySelect'
 import { blocked, criticPayload, readCritique } from '../critic'
 import { criticChecks, type CriticFinding } from '../criticChecks'
 import { ErrorBox, useApp } from '../core'
 import type { Evidence, Trial, Question } from '../types'
-import { applySuggestion, question, type Session } from './state'
+import { applySuggestion, changeDifficulty, question, sessionDifficulty, type Session } from './state'
 import { protocolTrial } from './protocol'
 import { startQA } from './qa'
 
@@ -48,12 +49,14 @@ export function QuestionCard({ q, previous }: { q: Question; previous?: Question
 }
 
 export function EvidenceAssist({
+  difficulty,
   candidates: matches,
   query,
   selected,
   add,
   trial,
 }: {
+  difficulty?: Difficulty
   candidates: Evidence[]
   query: string
   selected: Evidence[]
@@ -107,7 +110,11 @@ export function EvidenceAssist({
         operation="evidence"
         label="Find evidence with AI"
         disabled={invalid || tooLarge || !candidates.length}
-        payload={{ query: query.slice(0, 4000), evidence: candidates.map((e) => e.quote) }}
+        payload={{
+          difficulty: difficulty ?? 'standard',
+          query: query.slice(0, 4000),
+          evidence: candidates.map((e) => e.quote),
+        }}
         onResult={({ value, receipt }) => {
           try {
             const matches = value.citations.map(
@@ -172,6 +179,7 @@ export function Proposer({ s, trial, update }: Props) {
     .filter(Boolean)
     .slice(0, 8)
   const payload = {
+    difficulty: sessionDifficulty(s),
     topic: prompt.element.slice(0, 512),
     existing,
     history: [],
@@ -247,6 +255,7 @@ export function Writer({ s, update }: Props) {
   const { ds, data } = useApp()
   const [error, bad] = useState('')
   const q = question(s)
+  const difficulty = sessionDifficulty(s) ?? 'standard'
   const notes = data.reviews.filter((r) => r.guidedId === s.id && r.note).map((r) => r.note)
   const text = JSON.stringify({
     task:
@@ -287,6 +296,15 @@ export function Writer({ s, update }: Props) {
         Draft one prompt, private answer and rubric from the verified passages. You can also write
         directly below.
       </p>
+      {s.mode === 'propose' && !s.questionSetId && (
+        <DifficultySelect
+          value={difficulty}
+          onChange={(level) => {
+            bad('')
+            update(changeDifficulty(level))
+          }}
+        />
+      )}
       {!!notes.length && (
         <label className="wf-check">
           <input
@@ -299,10 +317,11 @@ export function Writer({ s, update }: Props) {
       )}
       <div>
         <AIAction
+          key={difficulty}
           operation="compose"
           label="Preview draft request"
           disabled={tooLarge}
-          payload={{ mode: 'idea', text, evidence: evidence.map((e) => e.quote) }}
+          payload={{ difficulty, mode: 'idea', text, evidence: evidence.map((e) => e.quote) }}
           onResult={({ value, receipt }) => {
             try {
               if (!value.drafts?.length)
@@ -351,7 +370,10 @@ export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: b
   const [error, bad] = useState('')
   const q = question(s),
     doc = protocolTrial(trial)
-  const input = criticPayload(q, s.draft, doc, s.draft.evidence)
+  const input = {
+    ...criticPayload(q, s.draft, doc, s.draft.evidence),
+    difficulty: sessionDifficulty(s),
+  }
   const why = !input.evidence.length
     ? 'Select a protocol passage to enable AI critique.'
     : blocked(input)
@@ -426,6 +448,7 @@ export function Critic({ s, trial, update, canUse = true }: Props & { canUse?: b
       {local.map((f, i) => finding(f, i))}
       <div>
         <AIAction
+          key={input.difficulty}
           operation="critic"
           label="Preview AI critique"
           payload={input}

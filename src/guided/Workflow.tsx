@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, Check, History, Pause, ChevronLeft } from 'lucide-react'
 import { useApp, same, stamp, Modal, ErrorBox } from '../core'
 import { DesignElementFields } from '../DesignElementFields'
+import { DifficultySelect } from '../DifficultySelect'
+import { difficultyLabel } from '../authoring'
 import { designElementFields } from '../domain'
 import type { Studio, Trial } from '../types'
 import { Contribute, type Receipt } from '../contribute'
 import {
   changeDraft,
+  changeDifficulty,
   checkpoint,
   current,
   draftError,
@@ -15,6 +18,7 @@ import {
   resolve,
   rewind,
   saveReview,
+  sessionDifficulty,
   submit,
   type Session,
 } from './state'
@@ -126,6 +130,12 @@ function First({ s, update }: Props) {
         ) : (
           <>
             <h2>What should the new question test?</h2>
+            {!s.questionSetId && (
+              <DifficultySelect
+                value={s.difficulty ?? 'standard'}
+                onChange={(level) => update(changeDifficulty(level))}
+              />
+            )}
             <DesignElementFields
               element={q.element}
               category={s.draft.category}
@@ -218,6 +228,7 @@ function EvidenceStep(props: Props) {
             renderAgent={(candidates, query) => (
               <EvidenceAssist
                 key={query}
+                difficulty={sessionDifficulty(s)}
                 {...{ trial, candidates, query }}
                 selected={evidence}
                 add={setEvidence}
@@ -453,6 +464,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
   const update = (patch: Partial<Session>) =>
     transaction((data) => put(data, project.id, { ...s, ...patch }))
   const props = { s, trial, update }
+  const difficulty = sessionDifficulty(s)
   function focus(message: string, selector: string) {
     bad(message)
     const item = document.querySelector<HTMLElement>(selector)
@@ -666,6 +678,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
       <header className="wf-head">
         <div className="wf-overline">
           {trial.name} · {taskName(s)} question {s.sourceLabel && ' · ' + s.sourceLabel}
+          {difficulty && ' · ' + difficultyLabel(difficulty) + ' difficulty'}
         </div>
         <h1>
           {s.outcome ? 'Original retained' : names[s.step]}{' '}
@@ -918,6 +931,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
                       <p>{point.summary}</p>
                       <small>
                         {point.by} · {stamp(point.at)}
+                        {point.difficulty && ' · ' + difficultyLabel(point.difficulty)}
                       </small>
                     </>
                   ) : (
@@ -938,6 +952,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
                 {s.past.map((c, i) => (
                   <p key={i}>
                     {names[c.step]} · {c.summary} · {c.by} · {stamp(c.at)}
+                    {c.difficulty && ' · ' + difficultyLabel(c.difficulty)}
                   </p>
                 ))}
               </details>

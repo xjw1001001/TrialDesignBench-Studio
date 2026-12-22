@@ -9,6 +9,54 @@ AUTHORING_CONTEXT = (
     "Keep reference answers, private rules, grading criteria and reviewer feedback out of public "
     "questions, including hints or paraphrases that disclose the expected result. "
 )
+HARD_AUTHORING = (
+    "Hard difficulty. Require at least two linked decisions. A direct lookup, a longer list "
+    "of facts or substitution into one formula is insufficient. For example, ask which tests "
+    "remain eligible after an earlier result changes, reconstruct a boundary at actual information "
+    "and locate a reversal, or distinguish required from projected events and solve for a cutoff. "
+    "Choose a task appropriate to the requested element. Keep the protocol fixed. State hypothetical "
+    "inputs and any exercise-specific conventions explicitly. Never invent missing facts, infer "
+    "sponsor intent or make ambiguity a source of difficulty. Ask explicitly for each scored "
+    "intermediate result and the resulting decision. Use at least two separate criteria, including "
+    "a High criterion for decisive reasoning. Check a plausible shortcut against a changed input "
+    "where it would give a different answer. For derivations require reusable R that recalculates "
+    "intermediate and final quantities from inputs. Test for hard-coded values, state tolerances "
+    "and decide before rounding. When source attribution matters, request verifiable page or "
+    "section references and score them. Keep the difficulty label and expected values private. "
+)
+
+HARD_GUIDANCE = {
+    "evidence": (
+        "Hard difficulty. Seek the controlling rule and linked conditions, including overrides "
+        "in notes or definitions. Report gaps. A long list of pages is unnecessary."
+    ),
+    "consult": (
+        "Hard difficulty. Offer directions involving linked decisions, changed inputs and a "
+        "discriminating boundary case. Explain which evidence supports each or is missing."
+    ),
+    "compose": HARD_AUTHORING + (
+        "Use referenceAnswer to justify the linked steps and a boundary check. If unsupported, "
+        "return drafts=[] and explain in missing. Preserve pasted items and flag any difficulty gap."
+    ),
+    "study_set": HARD_AUTHORING + (
+        "Apply the requirement to every item, including custom elements. Vary the reasoning. "
+        "Include intermediate checks in referenceAnswer. Leave quotas underfilled and explain "
+        "each gap in missing if too few hard items qualify."
+    ),
+    "questions": HARD_AUTHORING + (
+        "Treat count as a maximum. Return fewer, including an empty questions array, if necessary."
+    ),
+    "critic": (
+        "Hard difficulty. Flag as coverage if a lookup or single substitution suffices. Identify "
+        "which linked decisions matter and whether the prompt, evidence and separate criteria "
+        "test them. Check for unsupported intent and bundled requirements. Verify citations "
+        "against supplied excerpts without inventing page numbers. For the mistake challenge use "
+        "a shortcut preserving a plausible result while breaking the logic. For derivations check "
+        "whether a hard-coded intermediate could earn full credit. Suggest one changed-input retest "
+        "with a verifiable outcome. Report uncovered requirements as findings."
+    ),
+}
+
 PROMPTS = {
     "evidence": (
         "Locate protocol passages needed for the author's query. The evidence list is ordered "
@@ -184,12 +232,12 @@ PROMPTS = {
         "empty strings and category Other so Studio can decline the draft."
     ),
     "questions": (
-        "Write exactly count distinct benchmark questions grounded in the supplied evidence and "
+        "Write distinct benchmark questions grounded in the supplied evidence and "
         "within the decision's scope. Use the language of the decision. Set each evidenceIndex "
         "to the zero-based position of the primary supporting excerpt. Give each a short label "
         "and a design element. Make the public prompts self-contained with no answer key, hidden "
-        "criteria, expected result or reference to an evidence index. Include one direct extraction "
-        "when possible. For extra questions prefer paired synthetic cases differing at one supported "
+        "criteria, expected result or reference to an evidence index. Prefer paired synthetic "
+        "cases differing at one supported "
         "boundary. Explicitly label hypothetical inputs. Never invent trial facts or force a calculation. "
         "Use extraction_only with dimension \"\" for each criterion. For derivation_required, request R "
         "in the prompt and include criteria in all three dimensions Inputs used, Method, Calculated value. "
@@ -198,3 +246,12 @@ PROMPTS = {
         "insufficient or contradicts the decision, return an empty questions array."
     ),
 }
+
+
+def instructions(operation: str, hard: bool) -> str:
+    text = PROMPTS[operation]
+    if hard:
+        return text + " " + HARD_GUIDANCE[operation]
+    if operation == "questions":
+        return text + " Write exactly count questions if supported. Include one direct extraction when possible."
+    return text

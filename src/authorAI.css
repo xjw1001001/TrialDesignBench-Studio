@@ -7,7 +7,10 @@
   border-radius: 8px 0 0 8px;
   padding-inline: 11px;
 }
-.author-count select {
+.author-count select.compact {
+  margin-right: 5px;
+}
+.author-count select:not(.compact) {
   width: 48px;
   min-width: 0;
   font-size: 13px;

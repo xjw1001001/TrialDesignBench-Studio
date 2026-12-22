@@ -1,6 +1,7 @@
 import type { Content, Decision, Project, Question, Review, Studio, Trial } from '../types'
 import type { Receipt } from '../contribute'
 import type { Critique } from '../critic'
+import { defaultDifficulty, type Difficulty } from '../authoring'
 import { validateDecision } from '../domain'
 import { verifiedProtocol } from './protocol'
 import { checkedR, checkpointLabel, reviewIssue, type PanelRun } from './panel'
@@ -10,8 +11,15 @@ import type { StressState } from './StressState'
 import { closeIssue, reopenQA, testIssue, type QA } from './qa'
 
 export type Mode = 'propose' | 'review'
-export type Checkpoint = { step: number; at: string; by: string; summary: string }
+export type Checkpoint = {
+  step: number
+  at: string
+  by: string
+  summary: string
+  difficulty?: Difficulty
+}
 export type Session = {
+  difficulty?: Difficulty
   questionSetId?: string
   setAside?: boolean
   id: string
@@ -74,6 +82,18 @@ export const copyContent = (d: Content): Content => ({
   questions: d.questions,
 })
 export const question = (s: Session) => s.draft.questions.find((q) => q.id === s.questionId)!
+// Older proposals used Standard. An unrelated review has no authoring target.
+export const sessionDifficulty = (s: Session) =>
+  s.difficulty ?? (s.mode === 'propose' ? 'standard' : undefined)
+export function changeDifficulty(difficulty: Difficulty): Partial<Session> {
+  return {
+    difficulty,
+    candidate: undefined,
+    focusAdvice: undefined,
+    critique: undefined,
+    checked: false,
+  }
+}
 export const anchorLabel = (d: Decision, q: Question) =>
   d.intake?.promptId || q.label || d.title || 'Local question'
 export function begin(mode: Mode, t: Trial, owner: string, d?: Decision, q?: Question): Session {
@@ -111,6 +131,7 @@ export function begin(mode: Mode, t: Trial, owner: string, d?: Decision, q?: Que
   return {
     id: id(),
     mode,
+    ...(!review && { difficulty: defaultDifficulty }),
     trialId: t.id,
     owner,
     created: now(),
@@ -155,7 +176,7 @@ export function put(s: Studio, pid: string, entry: Session) {
   return { ...s, projects: s.projects.map((p) => (p.id === pid ? { ...p, guided } : p)) }
 }
 export function checkpoint(s: Session, user: string, summary: string): Session {
-  const point = { step: s.step, at: now(), by: user, summary }
+  const point = { step: s.step, at: now(), by: user, summary, difficulty: sessionDifficulty(s) }
   return {
     ...s,
     checkpoints: [...s.checkpoints, point],

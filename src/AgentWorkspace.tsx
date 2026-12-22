@@ -371,6 +371,8 @@ function TopicStep({
       </div>
       <aside className="ag-side">
         <AgentDiscussion
+          difficulty={work.difficulty ?? 'standard'}
+          onDifficulty={(difficulty) => save((s) => ({ ...s, difficulty }))}
           trial={t}
           topic={topic.name}
           evidence={a.evidence}

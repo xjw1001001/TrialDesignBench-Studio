@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowRight, CheckCircle2, ClipboardList, FilePenLine, History, X } from 'lucide-react'
 import { AIAction, type AIResult } from './ai'
-import { fromComposition, sectionName } from './authoring'
+import { fromComposition, sectionName, type Difficulty } from './authoring'
+import { DifficultySelect } from './DifficultySelect'
 import { DraftReview, type Stage } from './quickDraft'
 import { stamp, ErrorBox, Modal, urlD } from './core'
 import type { Decision, Trial } from './types'
@@ -63,7 +64,19 @@ function PlanInfo({ plan, t }: { plan: Plan; t: Trial }) {
     </details>
   )
 }
-function Slot({ t, ds, task, save }: { t: Trial; ds: Decision[]; task: Task; save: SaveSession }) {
+function Slot({
+  t,
+  ds,
+  task,
+  save,
+  difficulty,
+}: {
+  t: Trial
+  ds: Decision[]
+  task: Task
+  save: SaveSession
+  difficulty: Difficulty
+}) {
   const { plan, direction, candidate, feedback } = task
   const [reuse, include] = useState(false)
   const [editing, edit] = useState(false)
@@ -83,7 +96,7 @@ function Slot({ t, ds, task, save }: { t: Trial; ds: Decision[]; task: Task; sav
         throw Error(
           'The suggested question already exists. Revise your direction to test another aspect.',
         )
-      const stage: Stage = { draft, origin: 'AI draft · ' + receipt.model, warnings: [] }
+      const stage: Stage = { draft, origin: 'AI draft · ' + receipt.model, warnings: [], difficulty }
       put({ planId: plan.id, direction, stage })
       fail('')
     } catch (e) {
@@ -125,7 +138,13 @@ function Slot({ t, ds, task, save }: { t: Trial; ds: Decision[]; task: Task; sav
       {!candidate && (
         <div className="actions">
           {input && (
-            <AIAction operation="compose" label="Draft with AI" payload={input} onResult={result} />
+            <AIAction
+              key={difficulty}
+              operation="compose"
+              label="Draft with AI"
+              payload={{ ...input, difficulty }}
+              onResult={result}
+            />
           )}
           <button
             className="btn small"
@@ -220,6 +239,7 @@ export function AgentPlan({
 }) {
   const [error, fail] = useState('')
   const queue = tasks(work)
+  const difficulty = work.difficulty ?? 'standard'
   const pending = queue.filter((x) => !x.candidate)
   const more = work.scope.filter((topic) => !activePlan(work, topic))
   const archive = work.candidates.filter((c) => !queue.some((x) => x.candidate === c))
@@ -246,6 +266,12 @@ export function AgentPlan({
           preview. Local templates follow the chosen question type. Apply free-text instructions
           manually when using a template.
         </p>
+        {pending.length > 0 && (
+          <DifficultySelect
+            value={difficulty}
+            onChange={(level) => save((s) => ({ ...s, difficulty: level }))}
+          />
+        )}
         <div className="actions">
           {pending.length > 0 && (
             <button className="btn brandbtn" onClick={prepare}>
@@ -281,7 +307,14 @@ export function AgentPlan({
             {queue
               .filter((x) => x.plan.id === plan.id)
               .map((task) => (
-                <Slot key={task.direction} t={t} task={task} ds={ds} save={save} />
+                <Slot
+                  key={task.direction}
+                  t={t}
+                  task={task}
+                  ds={ds}
+                  save={save}
+                  difficulty={difficulty}
+                />
               ))}
           </section>
         )

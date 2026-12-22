@@ -7,9 +7,10 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import Field, ValidationError
 
-from .instructions import AUTHORING_CONTEXT, PROMPTS
+from .instructions import AUTHORING_CONTEXT, instructions
 from .wire import COMMON, Dimension, Record, Text, schema
 
+Difficulty = Literal["hard", "standard"]
 _Passage = Annotated[str, Field(min_length=1, max_length=40_000, pattern=r"\S")]
 _Short = Annotated[str, Field(min_length=1, max_length=512, pattern=r"\S")]
 _Category = Literal[
@@ -36,6 +37,7 @@ class _Decision(_Rule):
 
 
 class _Authoring(_Rule):
+    difficulty: Difficulty = "hard"
     evidence: list[_Passage] = Field(min_length=1, max_length=80)
     count: int = Field(ge=1, le=3)
 
@@ -56,10 +58,11 @@ class _Draft(Record):
 
 
 class _Drafts(Record):
-    questions: list[_Draft] = Field(min_length=1, max_length=3)
+    questions: list[_Draft] = Field(max_length=3)
 
 
 class _Composition(Record):
+    difficulty: Difficulty = "hard"
     mode: Literal["idea", "paste"]
     text: Text
     evidence: list[_Passage] = Field(min_length=1, max_length=80)
@@ -71,6 +74,7 @@ class _Citation(Record):
 
 
 class _Evidence(Record):
+    difficulty: Difficulty = "hard"
     query: _Quote
     evidence: list[_Passage] = Field(min_length=1, max_length=80)
 
@@ -81,6 +85,7 @@ class _EvidenceResult(Record):
 
 
 class _Consult(Record):
+    difficulty: Difficulty = "hard"
     topic: _Short
     message: _Quote
     evidence: list[_Passage] = Field(max_length=12)
@@ -119,6 +124,7 @@ class _Quota(Record):
 
 
 class _StudySet(Record):
+    difficulty: Difficulty = "hard"
     evidence: list[_Passage] = Field(min_length=1, max_length=800)
     quotas: list[_Quota] = Field(min_length=1, max_length=5)
     existing: list[Annotated[str, Field(min_length=1, max_length=1200, pattern=r"\S")]] = Field(max_length=100)
@@ -147,6 +153,7 @@ class _CriticCriterion(Record):
 
 
 class _Critic(Record):
+    difficulty: Difficulty = "standard"
     prompt: Text
     kind: Literal["extraction_only", "derivation_required"]
     rule: _Note
@@ -270,10 +277,16 @@ def _request(operation: str, payload: dict):
     return request
 
 
+def _hard(request: Record) -> bool:
+    if isinstance(request, _Composition) and request.mode == "paste" and "difficulty" not in request.model_fields_set:
+        return False
+    return getattr(request, "difficulty", None) == "hard"
+
+
 def prepare(operation: str, payload: dict) -> tuple[str, str, dict]:
     """Return system instructions, serialized allowed input and the response schema."""
     request = _request(operation, payload)
-    content = json.dumps(request.model_dump(), ensure_ascii=False, separators=(",", ":"))
+    content = json.dumps(request.model_dump(exclude_unset=True), ensure_ascii=False, separators=(",", ":"))
     context = AUTHORING_CONTEXT if operation != "match" else ""
     output = schema(_CONTRACTS[operation][1])
     if isinstance(request, _StudySet):
@@ -283,7 +296,7 @@ def prepare(operation: str, payload: dict) -> tuple[str, str, dict]:
         if "Others" not in selected:
             item = props["drafts"]["items"]["properties"]
             item["question"]["properties"]["element"]["enum"] = selected
-    return COMMON + context + PROMPTS[operation], content, output
+    return COMMON + context + instructions(operation, _hard(request)), content, output
 
 
 def _key(text: str) -> str:
@@ -453,5 +466,13 @@ def validate_result(operation: str, payload: dict, value: dict) -> dict:
     if operation == "decision" and result.quote not in request.passage:
         raise ValueError("The supporting quote must match a contiguous part of the source exactly.")
     if operation == "questions":
-        _validate_drafts(result.questions, request.count, [request.rule], len(request.evidence))
+        count = request.count
+        if _hard(request) and len(result.questions) < count:
+            count = len(result.questions)
+        _validate_drafts(result.questions, count, [request.rule], len(request.evidence))
+    if _hard(request) and operation in {"questions", "compose", "study_set"}:
+        drafts = result.questions if operation == "questions" else [item.question for item in result.drafts]
+        for q in drafts:
+            if len(q.criteria) < 2 or not any(c.importance == "High" for c in q.criteria):
+                raise ValueError("Hard questions need separate checks for linked steps and a High criterion.")
     return result.model_dump()

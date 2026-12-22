@@ -66,13 +66,14 @@ async function fixture() {
     counts = scope.counts,
     id = 'call1',
     previous?: StudySet,
+    difficulty?: StudySet['difficulty'],
   ) =>
     saveStudySet(
       d,
       'p',
       't',
       doc.hash,
-      { ...scope, counts },
+      { ...scope, counts, difficulty },
       'Writer',
       reply,
       { id, model: 'fictional', time: '2026-01-01' },
@@ -93,6 +94,8 @@ test('category quotas accept zero and single requests, with exact page binding a
     g = p.questionSets![0],
     a = p.guided![0]
   assert.equal(g.sessions.length, 2)
+  assert.equal(g.difficulty, 'standard')
+  assert.equal(a.difficulty, 'standard')
   assert.equal(coverage(g, g.batches)[0].reason, gap.reason)
   assert.equal(a.draft.evidence[0].sectionId, doc.sections[3].id)
   assert.equal(question(a).aiSource?.evidenceIndex, 0)
@@ -151,8 +154,10 @@ test('unsupported categories may return no drafts without filling other slots', 
 test('resume from a batch after reload, keep earlier edits, and never move unsupported places', async () => {
   const { data, save } = await fixture()
   const counts = [10, 0, 0, 0, 2]
-  const first = save(data, { drafts: [one], missing: [gap] }, counts)
+  const first = save(data, { drafts: [one], missing: [gap] }, counts, 'call1', undefined, 'hard')
   const old = first.projects[0].questionSets![0]
+  assert.equal(old.difficulty, 'hard')
+  assert.throws(() => save(first, response, counts, 'wrong', old, 'standard'), /saved set changed/)
   assert.deepEqual(nextQuotas(old, old.batches), [{ element: 'Others', count: 2 }])
   const d = save(
     JSON.parse(JSON.stringify(first)),
@@ -160,8 +165,14 @@ test('resume from a batch after reload, keep earlier edits, and never move unsup
     counts,
     'call2',
     old,
+    old.difficulty,
   )
   const group = d.projects[0].questionSets![0]
+  assert.equal(group.difficulty, 'hard')
+  for (const session of d.projects[0].guided!) {
+    assert.equal(session.difficulty, 'hard')
+    assert.equal(session.checkpoints[0].difficulty, 'hard')
+  }
   assert.deepEqual(
     coverage(group, group.batches).map((r) => r.saved),
     [1, 0, 0, 0, 1],
@@ -169,7 +180,7 @@ test('resume from a batch after reload, keep earlier edits, and never move unsup
   assert.equal(group.batches.length, 2)
   assert.equal(d.projects[0].questionSets!.length, 1)
   assert.equal(group.sessions[0], old.sessions[0])
-  assert.throws(() => save(d, response, counts, 'call3', old))
+  assert.throws(() => save(d, response, counts, 'call3', old, 'hard'))
   const copy = save(d, response, scope.counts, 'call4')
   assert.equal(copy.projects[0].guided!.length, 2)
   assert.match(copy.projects[0].questionSets![0].batches[0].report[1].reason, /duplicate/)

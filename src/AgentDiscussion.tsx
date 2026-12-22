@@ -3,7 +3,8 @@ import { ChevronDown, MessagesSquare, Pencil, Plus, Quote, Trash2 } from 'lucide
 import { AIAction, supportsConsult, type AIResult } from './ai'
 import { ErrorBox } from './core'
 import { FoldSection } from './FoldSection'
-import { sectionName } from './authoring'
+import { sectionName, type Difficulty } from './authoring'
+import { DifficultySelect } from './DifficultySelect'
 import type { Evidence, Trial } from './types'
 import './agentDiscussion.css'
 
@@ -19,6 +20,8 @@ export type AgentTurn = {
 }
 
 type Props = {
+  difficulty: Difficulty
+  onDifficulty: (value: Difficulty) => void
   trial: Trial
   topic: string
   evidence: Evidence[]
@@ -81,6 +84,8 @@ export function verifiedReply({ value, receipt }: AIResult, sources: Evidence[])
 }
 
 export function AgentDiscussion({
+  difficulty,
+  onDifficulty,
   trial,
   topic,
   evidence,
@@ -128,6 +133,7 @@ export function AgentDiscussion({
   const over = message.length > 4000
   const blocked = editing !== undefined || over || !message
   const payload = {
+    difficulty,
     topic: topic.trim().slice(0, 512),
     message: query,
     evidence: evidence.map((e) => e.quote),
@@ -191,6 +197,7 @@ export function AgentDiscussion({
         <ChevronDown size={16} />
       </summary>
       <div className="ad-body">
+        {enabled && <DifficultySelect value={difficulty} onChange={onDifficulty} />}
         {directions.map((t) => {
           const i = turns.indexOf(t)
           return (
@@ -352,6 +359,7 @@ export function AgentDiscussion({
           )}
           {enabled && (
             <AIAction
+              key={difficulty}
               operation="consult"
               label={suggest ? 'Suggest options' : 'Ask agent'}
               className={suggest ? 'btn soft small' : 'btn small'}

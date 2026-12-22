@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, ClipboardCheck, FilePenLine, Route } from 'lucide-react'
 import { PageTitle, useApp, stamp, nav, urlD } from '../core'
 import { setUrl } from './studySet'
+import { difficultyLabel } from '../authoring'
 import { QARecord } from './BenchmarkQA'
 import { phases } from './qa'
 import type { Decision, Question, Trial } from '../types'
@@ -13,6 +14,7 @@ import {
   pathFor,
   put,
   question,
+  sessionDifficulty,
   type Mode,
   type Session,
 } from './state'
@@ -72,6 +74,12 @@ function Launch({ t, d, q, mode }: { t: Trial; d?: Decision; q?: Question; mode:
     )
   function start() {
     const entry = begin(mode, t, user, d, q)
+    if (review && d?.guidedId) {
+      const source = project.guided?.find(
+        (s) => s.id === d.guidedId && s.questionId === q?.id && s.revision === d.revision,
+      )
+      if (source) entry.difficulty = sessionDifficulty(source)
+    }
     edit((data) => put(data, project.id, entry))
     nav('workflow/' + entry.id)
   }
@@ -183,6 +191,7 @@ export function Hub({ trialId, mode }: { trialId: string; mode?: string }) {
                     <b>
                       {trials.find((t) => t.id === s.trialId)?.name} · {taskName(s)}{' '}
                       {s.sourceLabel || ''}
+                      {s.difficulty && ' · ' + difficultyLabel(s.difficulty)}
                     </b>
                     <p>
                       {question(s)?.prompt || s.intent || 'New question'} · {s.owner} ·{' '}

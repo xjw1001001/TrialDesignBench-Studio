@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react'
 import { Modal, PageTitle, ErrorBox, stamp } from './core'
+import { difficultyLabel } from './authoring'
 import './ai.css'
 
 export type Operation =
@@ -676,6 +677,10 @@ export function AIAction({
                   </button>
                 </div>
                 <p>
+                  {'difficulty' in input &&
+                    (input.difficulty === 'hard' || input.difficulty === 'standard') && (
+                      <b>Question difficulty · {difficultyLabel(input.difficulty)}. </b>
+                    )}
                   {coverage
                     ? 'The grading model checks each candidate rule against this draft using three coverage criteria. This sends the draft prompt, proposed and existing decision notes, and source excerpts. It does not send existing questions, reference answer fields or grading rubrics. This comparison creates no benchmark scores.'
                     : descriptions[operation]}

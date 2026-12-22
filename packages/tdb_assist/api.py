@@ -81,6 +81,7 @@ def compose_input(search: dict, selection: dict, *, text: str, mode: Literal["id
     if not selected:
         raise ValueError("Select protocol support before drafting.")
     payload = {"text": text, "mode": mode, "evidence": [c["quote"] for c in selected]}
+    payload["difficulty"] = "standard" if mode == "paste" else search.get("difficulty", "hard")
     prepare("compose", payload)
     return payload
 
@@ -93,6 +94,7 @@ def critic_input(composition: dict, draft: dict) -> dict:
     item = items[0]
     question = item["question"]
     payload = {
+        "difficulty": composition.get("difficulty", "standard" if composition["mode"] == "paste" else "hard"),
         "prompt": question["prompt"],
         "kind": question["kind"],
         "rule": item["rule"],

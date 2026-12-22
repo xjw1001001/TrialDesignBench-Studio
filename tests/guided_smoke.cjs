@@ -9,6 +9,10 @@ async function test() {
   p.setDefaultTimeout(6500)
   const errors = []
   const calls = []
+  const requests = []
+  p.on('request', (request) => {
+    if (request.url().endsWith('/ai/run')) requests.push(request.postDataJSON())
+  })
   const panels = []
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('response', async (r) => {
@@ -97,7 +101,7 @@ async function test() {
     const [dl] = await Promise.all([p.waitForEvent('download'), id('contribute-download').click()])
     const raw = fs.readFileSync(await dl.path(), 'utf8')
     assert.equal(JSON.parse(raw).prompts.length, count)
-    assert.ok(!/referenceAnswer|aiSource|suggestion|reviewer|guidedId|secret feedback/.test(raw))
+    assert.ok(!/referenceAnswer|aiSource|suggestion|reviewer|guidedId|difficulty|secret feedback/.test(raw))
     await id('contribute-finish').click()
     await reload(5)
     assert.match(await id('wf-receipt').innerText(), /HF submission pending/)
@@ -113,6 +117,8 @@ async function test() {
     await shot('hub')
     await id('start-propose').first().click()
     await step(0)
+    const difficulty = p.getByLabel('Question difficulty')
+    assert.equal(await difficulty.inputValue(), 'hard')
     await btn('Extract a protocol rule').click()
     await id('wf-intent').fill('Which synthetic analysis groups are used for efficacy and safety?')
     await next()
@@ -128,8 +134,21 @@ async function test() {
     assert.ok(await id('wf-verified').isChecked())
     await shot('evidence')
     await next()
+    assert.equal(await difficulty.inputValue(), 'hard')
+    await model('Preview draft request')
+    await id('wf-candidate').waitFor()
+    await difficulty.selectOption('standard')
+    assert.equal(await id('wf-candidate').count(), 0)
+    await reload(2)
+    assert.equal(await difficulty.inputValue(), 'standard')
+    await btn('Preview draft request').click()
+    await btn('Send 1 request').waitFor()
+    await p.getByText('Question difficulty · Standard.', { exact: true }).waitFor()
+    await btn('Cancel').click()
+    await difficulty.selectOption('hard')
     await model('Preview draft request')
     await btn('Apply draft and rubric').click()
+    await model('Preview AI critique')
     await model('Preview model answer')
     await model('Preview grading')
     await id('draft-grade')
@@ -228,7 +247,17 @@ async function test() {
     )
     assert.equal(latest.projects[0].guided[0].qa.resolution.by, 'Peer Two')
     assert.equal(latest.projects[0].guided[0].qa.points.length, 4)
-    assert.deepEqual(calls, [200, 200, 200, 200, 200, 200])
+    assert.deepEqual(calls, [200, 200, 200, 200, 200, 200, 200, 200])
+    assert.deepEqual(requests.map(({ operation, payload }) => [operation, payload.difficulty]), [
+      ['evidence', 'hard'],
+      ['consult', 'hard'],
+      ['compose', 'hard'],
+      ['compose', 'hard'],
+      ['critic', 'hard'],
+      ['answer', undefined],
+      ['judge', undefined],
+      ['critic', undefined],
+    ])
     assert.deepEqual(panels, [200, 200])
     assert.deepEqual(
       latest.projects[0].guided[0].panels.map((r) => r.receipts.length),
@@ -236,7 +265,7 @@ async function test() {
     )
     assert.deepEqual(errors, [])
     console.log(
-      'PASS: proposal, draft pilot, QA, paused reload, return, approval, feedback, 6 single and 5+3 panel mock requests, 2 private local exports.',
+      'PASS: difficulty, proposal, draft pilot, QA, paused reload, return, approval, feedback, 8 single and 5+3 panel mock requests, 2 private local exports.',
     )
   } catch (e) {
     console.error(errors, (await p.locator('body').innerText()).slice(-1600))

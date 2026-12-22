@@ -76,7 +76,9 @@ def respond(request):
             dict(label=f"Fixture item {i+1}", kind="extraction_only", element="Others",
                  prompt=f"Identify the primary rule in synthetic example {i+1}.",
                  evidenceIndex=0, criteria=[dict(text=f"States the specific source rule for case {i+1}.",
-                                                importance="High", dimension="")])
+                                                importance="High", dimension=""),
+                                            dict(text="Explains the effect of the changed condition.",
+                                                 importance="High", dimension="")])
             for i in range(data["count"])]}
     elif "instruction" in data:
         assert set(data) == {"instruction", "questions"}

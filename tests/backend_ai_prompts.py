@@ -29,13 +29,13 @@ def example():
                  duplicates=[dict(candidateIndex=0, promptIndex=0, reason="The same review timing is requested.")]),
         ),
         "compose": (
-            dict(mode="idea", text="Test review timing.", evidence=["Scope", "Schedule\n" + line]),
+            dict(mode="idea", text="Test review timing.", evidence=["Scope", "Schedule\n" + line], difficulty="standard"),
             dict(missing="", drafts=[dict(rule, category="Interim analyses",
                                           referenceAnswer="The review is on study day 12.",
                                           quotes=[dict(sourceIndex=1, quote=line)], question=item)]),
         ),
         "decision": ({"passage": "Schedule\n" + line}, dict(rule, category="Interim analyses", quote=line)),
-        "questions": (dict(rule, count=1, evidence=[line]), dict(questions=[item])),
+        "questions": (dict(rule, count=1, evidence=[line], difficulty="standard"), dict(questions=[item])),
         "answer": (dict(instruction="Public content\n" + line, questions=questions), dict(answers=answers)),
         "judge": (dict(questions=grading), dict(verdicts=verdicts)),
     }

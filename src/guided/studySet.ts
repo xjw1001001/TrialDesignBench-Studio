@@ -1,4 +1,4 @@
-import { fromComposition } from '../authoring'
+import { fromComposition, type Difficulty } from '../authoring'
 import type { DraftSource, Evidence, Project, Studio, Trial } from '../types'
 import { verifiedProtocol } from './protocol'
 import { begin, checkpoint, type Session } from './state'
@@ -11,7 +11,7 @@ export const topics = [
   'Others',
 ]
 export const defaults = [1, 1, 1, 1, 0]
-export type SetScope = { counts: number[]; first: number; last: number }
+export type SetScope = { counts: number[]; first: number; last: number; difficulty?: Difficulty }
 export type Quota = { element: string; count: number }
 type Batch = DraftSource & { report: (Quota & { saved: number; reason: string })[] }
 export type StudySet = SetScope & {
@@ -131,11 +131,13 @@ export function saveStudySet(
   )
     throw Error('This request is missing its receipt or was already saved.')
   const prior = previous && p.questionSets?.find((g) => g.id === previous.id)
+  const difficulty = scope.difficulty ?? 'standard'
   if (
     previous &&
     (!prior ||
       prior.trialId !== trialId ||
       prior.protocolHash !== hash ||
+      (prior.difficulty ?? 'standard') !== difficulty ||
       prior.batches.length !== previous.batches.length ||
       prior.first !== scope.first ||
       prior.last !== scope.last ||
@@ -194,6 +196,7 @@ export function saveStudySet(
       checkpoint(
         {
           ...begin('propose', trial, owner),
+          difficulty,
           draft,
           questionId: q.id,
           questionSetId: groupId,
@@ -225,6 +228,7 @@ export function saveStudySet(
     }),
   }
   const group: StudySet = {
+    difficulty,
     counts: scope.counts,
     first: scope.first,
     last: scope.last,
