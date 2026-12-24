@@ -7,15 +7,20 @@ checkPages(async (page, lang) => {
   const layout = async () => {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), page.url())
   }
-  const go = async (hash) => {
-    await page.goto(base + 'workflows/?lang=' + lang + '#' + hash)
+  const ready = async (hash) => {
+    // The URL changes before the hashchange handler renders the new step.
+    await page.waitForURL((url) => url.hash === '#' + hash)
+    await page.locator(`#guide-steps a[aria-current="step"][href="#${hash}"]`).waitFor({ state: 'attached' })
     await section.waitFor()
     await layout()
   }
+  const go = async (hash) => {
+    await page.goto(base + 'workflows/?lang=' + lang + '#' + hash)
+    await ready(hash)
+  }
   const next = async (hash) => {
     await page.locator('#guide-main [data-next]').click()
-    await page.waitForURL('**#' + hash)
-    await layout()
+    await ready(hash)
   }
   const action = (key) => page.locator(`#guide-main [data-exp="${key}"]`)
   const check = async (re) => assert.match(await section.innerText(), re)
@@ -43,7 +48,7 @@ checkPages(async (page, lang) => {
   assert(await action('lock').isDisabled())
   await key.check()
   await action('lock').click()
-  await page.waitForURL('**#compare/2')
+  await ready('compare/2')
   await go('compare/1')
   await change(other)
   assert(await key.isChecked())
@@ -74,7 +79,7 @@ checkPages(async (page, lang) => {
   assert.equal(await model.inputValue(), 'demo-c')
   await change(lang)
   await action('lock').click()
-  await page.waitForURL('**#compare/2')
+  await ready('compare/2')
   await go('compare/4')
   await check(/90%/)
   await check(/2 \/ 2/)
