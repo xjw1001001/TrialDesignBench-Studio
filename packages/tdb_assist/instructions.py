@@ -10,6 +10,13 @@ AUTHORING_CONTEXT = (
     "questions, including hints or paraphrases that disclose the expected result. "
 )
 HARD_AUTHORING = (
+    "Ask the solver to reconstruct the governing relationships from the protocol. Do not give "
+    "away their order, the relevant graph edges, the algorithm or the winning branch. Specify "
+    "all exercise-only inputs. Include a case where order, timing, an exception or an inverse "
+    "constraint changes the final decision. Itemize one or two decisive outcomes as separate High "
+    "criteria. A wrong conclusion must fail its own criterion even if the method is sound. Keep "
+    "the mechanism and a shortcut counterexample in the private material. Do not rely on extra "
+    "decimal places, a longer prompt or an arbitrary puzzle to make an item difficult. "
     "Hard difficulty. Require at least two linked decisions. A direct lookup, a longer list "
     "of facts or substitution into one formula is insufficient. For example, ask which tests "
     "remain eligible after an earlier result changes, reconstruct a boundary at actual information "
@@ -47,6 +54,8 @@ HARD_GUIDANCE = {
         "Treat count as a maximum. Return fewer, including an empty questions array, if necessary."
     ),
     "critic": (
+        "Identify any leaked solution path. Check which High items test a final decision. "
+        "Flag a missing explicit decision and a wrong conclusion that still earns high points. "
         "Hard difficulty. Flag as coverage if a lookup or single substitution suffices. Identify "
         "which linked decisions matter and whether the prompt, evidence and separate criteria "
         "test them. Check for unsupported intent and bundled requirements. Verify citations "

@@ -3,8 +3,9 @@ import { test } from 'node:test'
 import type { Content, Decision, Question, Studio, Trial } from '../src/types'
 import { indexProtocol } from '../src/guided/protocol'
 import { advanceQA, closeIssue, reopenQA, startQA, qaIssue } from '../src/guided/qa'
-import { lockStress, recordStress } from '../src/guided/StressState'
+import { lockStress, recordStress, conclusionFor } from '../src/guided/StressState'
 import { draftAnswer, draftJudge, publicDraft, sameRubric } from '../src/guided/draftRun'
+import { planError, screenKey, screenResult } from '../src/guided/screening'
 import type { Receipt } from '../src/ai'
 import {
   panelInput,
@@ -290,10 +291,24 @@ test('propose from an existing prompt without editing it, then submit a distinct
     questions: [next],
   }
   const pending = ready({ ...start, draft })
+  // Optional diagnostics never block a valid Hard draft, even when partially run.
+  assert.equal(flow(submit(data, pid, pending, owner)).step, 3)
+  pending.screens = [
+    {
+      id: 'screen',
+      by: owner,
+      lockedAt: '2026-01-01',
+      revision: pending.revision,
+      models: ['fixture-a', 'fixture-b'],
+      keys: [next.criteria[0].id],
+      snapshot: screenKey(pending, next, trial.workflowProtocol!.hash),
+    },
+  ]
   assert.throws(() => submit(data, pid, start, owner), /confirm/i)
   assert.throws(() => submit(data, pid, { ...pending, checked: false }, owner), /confirm/i)
   assert.throws(() => submit(data, pid, pending, reviewer), /draft author/)
   const submitted = submit(data, pid, pending, owner)
+  assert.match(flow(submitted).checkpoints.at(-1)!.summary, /Strong-model screen · pending/)
   assert.deepEqual(data, original)
   assert.equal(submitted.decisions.length, 2)
   assert.deepEqual(submitted.decisions[1], decision)
@@ -714,4 +729,103 @@ test('keeping an original requires evidence and a rationale, and preserves skipp
   const qa = advanceQA({ ...s, note: 'Confirmed the original requirements.' }, trial, owner, true)
   assert.equal(qa.resolution?.action, 'kept')
   assert.match(qa.points[2].summary, /Skipped/)
+})
+
+test('strong screens use frozen outcomes, independent identities and first attempts', async () => {
+  const { trial, q, decision } = await fixture()
+  const doc = trial.workflowProtocol!
+  const s: Session = {
+    ...begin('propose', trial, owner),
+    questionId: q.id,
+    draft: copyContent(decision),
+    step: 2,
+  }
+  const models = ['model-a', 'model-b'],
+    keys = [q.criteria[0].id]
+  assert.ok(planError(q, models, []))
+  assert.ok(planError(q, ['same', 'SAME'], keys))
+  assert.ok(planError(q, models, ['missing']))
+  assert.equal(planError(q, models, keys), '')
+  const one = [{ id: 'P-001/C-001', verdict: 'fail' as const, rationale: 'Reversed the decision' }]
+  assert.equal(conclusionFor(q, one, [one[0].id]).status, 'fail')
+  assert.equal(conclusionFor(q, [{ ...one[0], verdict: 'unclear' }], [one[0].id]).status, 'unclear')
+  assert.throws(() => conclusionFor(q, one, ['stale']))
+  assert.throws(() => conclusionFor(q, one, [one[0].id, one[0].id]))
+  const lock = {
+    id: 'frozen',
+    by: owner,
+    lockedAt: '2026-02-01',
+    revision: 1,
+    models,
+    keys,
+    snapshot: screenKey(s, q, doc.hash),
+  }
+  s.screens = [lock]
+  const make = (model: string, verdict: 'pass' | 'fail' | 'unclear', score: number) => ({
+    screenId: lock.id,
+    protocol: doc.hash,
+    revision: 1,
+    prompt: q.prompt,
+    answer: 'Synthetic answer',
+    code: '',
+    receipt: {
+      id: model,
+      operation: 'answer',
+      status: 'completed',
+      model,
+      requestedModel: model,
+    } as Receipt,
+    grades: [
+      {
+        revision: 1,
+        criteria: q.criteria,
+        receipt: { id: model + '-grade', operation: 'judge', status: 'completed' } as Receipt,
+        marks: [{ id: 'P-001/C-001', verdict, rationale: 'synthetic' }],
+        score: {
+          score,
+          earned: score * 10,
+          possible: 10,
+          version: 'fixture',
+          conclusion: {
+            status: verdict,
+            passed: verdict === 'pass' ? 1 : 0,
+            total: 1,
+            failed: [],
+            unclear: [],
+          },
+        },
+      },
+    ],
+  })
+  const a = make(models[0], 'pass', 1),
+    b = make(models[1], 'pass', 1)
+  const result = () => screenResult(reload(s), q, doc.hash)!
+  s.draftRuns = [a, a]
+  assert.equal(result().status, 'pending')
+  s.draftRuns = [{ ...b, receipt: { ...b.receipt, requestedModel: 'fallback' } }, a]
+  assert.equal(result().status, 'pending')
+  s.draftRuns = [b, a]
+  assert.equal(result().status, 'revise')
+  const { receipts, status } = result()
+  assert.equal(result().resolved, false)
+  s.screens = [
+    {
+      ...lock,
+      resolution: { by: owner, at: '2026-02-02', reason: 'Peer to verify', receipts, status },
+    },
+  ]
+  assert.equal(result().resolved, true)
+  s.draftRuns = [make(models[0], 'fail', 0.91), b, a]
+  assert.equal(result().status, 'revise')
+  s.draftRuns = [make(models[0], 'fail', 0.91), b]
+  assert.equal(result().status, 'compare')
+  assert.equal(result().resolved, false)
+  s.draftRuns = [make(models[0], 'unclear', 0.91), b]
+  assert.equal(result().status, 'check_judging')
+  assert.equal(screenResult(s, q, 'other'), undefined)
+  assert.equal(screenResult(s, { ...q, referenceAnswer: 'New answer' }, doc.hash), undefined)
+  assert.equal(
+    screenResult(s, { ...q, criteria: [{ ...q.criteria[0], text: 'New rule' }] }, doc.hash),
+    undefined,
+  )
 })

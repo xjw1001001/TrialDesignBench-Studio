@@ -34,6 +34,7 @@ import { checkpointLabel, reviewIssue } from './panel'
 import { advanceQA, closeIssue, phase, phases, qaIssue, reopenQA, startQA } from './qa'
 import { QANav, QAStep, QARecord, TestBench } from './BenchmarkQA'
 import { RunHistory } from './TryDraft'
+import { ScreenPanel } from './ScreenPanel'
 import './workflow.css'
 
 const PaperPage = lazy(() => import('../paper/PaperPage').then(({ PaperPage }) => ({ default: PaperPage })))
@@ -344,6 +345,7 @@ function Peer(props: Props) {
           <ProtocolPicker trial={trial} evidence={s.draft.evidence} readOnly />
         </section>
       </div>
+      {!!s.screens?.length && <ScreenPanel {...props} readOnly />}
       {s.qa ? <QARecord s={s} /> : <RunHistory runs={s.draftRuns} />}
       {s.stress?.locked && (
         <section className="wf-card stack">

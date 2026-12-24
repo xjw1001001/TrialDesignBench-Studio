@@ -30,8 +30,9 @@ import { actionLabel, matchesResults, observations } from './refinement'
 import { put } from '../guided/state'
 import { topics as groups } from '../guided/studySet'
 import { Execution } from './Execution'
+import { CompareModels } from './CompareModels'
 import { ItemEditor } from './ItemEditor'
-import { RunPreview, type Preview } from './RunPreview'
+import { experimentLabels, RunPreview, type Preview } from './RunPreview'
 import { handoff } from './handoff'
 import { needsDecision, paperUrl, studiesPath, studyTab, studyTabs, studyTabUrl } from './navigation'
 import type { Page, Paper, PaperItem, Proposal, Quote, Review, Run, Stage, Version } from './types'
@@ -374,6 +375,9 @@ function Item({
           </>
         ))}
       <ErrorBox error={error} />
+      {locked && r.solver && !shared && (
+        <button className="link" onClick={execute}>Harbor · R verification</button>
+      )}
       {!locked && (
         <div className="pw-line">
           <button className="btn" onClick={() => launch({ stage: 'answer', ids: [q.id], fresh: !!a })}>
@@ -489,10 +493,10 @@ function Desk({ version, trial, versions, query }: Params) {
   const launch: Open = (request) =>
     act(async () => {
       const p = await api<Preview>(root + '/preview', request)
-      if (request.stage !== 'judge' && data) {
+      if (request.stage !== 'judge' && request.stage !== 'screen_judge' && data) {
         const includesSAP =
           ['plan_revision', 'study_map', 'evidence_review'].includes(request.stage) ||
-          (request.stage === 'answer' && request.ids?.some((id) => data.edition.sapIds.includes(id)))
+          (['answer', 'screen_answer'].includes(request.stage) && request.ids?.some((id) => data.edition.sapIds.includes(id)))
         const skipped = data.sourceInfo.filter(
           (s) => s.omitted.length && (s.doc === 'Protocol' || includesSAP),
         )
@@ -700,6 +704,10 @@ function Desk({ version, trial, versions, query }: Params) {
   const submit = () => launch({ stage: 'plan_revision', feedback })
   const canRun = items.length > 0 && !disabled
   const current = selected && reviews[selected.id]
+  const comparisons = Object.values(data.screens ?? {})
+  const lastScreen = comparisons.find((p) => p.status === 'pending') ?? comparisons.at(-1)
+  const preferred = items.find((q) => q.id === lastScreen?.itemId) ??
+    items.find((q) => q.criteria.some((c) => c.importance === 'High')) ?? items[0]
   const canFreeze =
     !!items.length &&
     !pending.length &&
@@ -765,25 +773,35 @@ function Desk({ version, trial, versions, query }: Params) {
               </>
             )}
           </div>
-          {!frozen && (
+          {(!frozen || !!comparisons.length) && (
             <div className="pw-line">
-              <button className="pw-link" disabled={disabled} onClick={batch}>
-                <RefreshCw size={14} /> Select questions
-              </button>
-              {pending.length || ready.length ? (
-                <button className="btn brandbtn" disabled={disabled} onClick={batch}>
-                  {pending.length ? 'Answer questions' : 'Grade answers'}
-                  <ArrowRight size={15} />
+              {((!historic && !frozen) || !!comparisons.length) && (
+                <button className="pw-link" onClick={() => openItem(preferred, 'compare')}>
+                  <Scale size={14} /> Compare models
+                  {comparisons.length ? ' (' + comparisons.length + ')' : ''}
                 </button>
-              ) : alerts.length ? (
-                <button className="btn brandbtn" onClick={() => openItem(alerts[0])}>
-                  <Scale size={15} />
-                  Review findings
-                </button>
-              ) : (
-                <button className="btn brandbtn" disabled={disabled} onClick={() => switchView(2)}>
-                  Finalize <ArrowRight size={15} />
-                </button>
+              )}
+              {!frozen && (
+                <>
+                  <button className="pw-link" disabled={disabled} onClick={batch}>
+                    <RefreshCw size={14} /> Select questions
+                  </button>
+                  {pending.length || ready.length ? (
+                    <button className="btn brandbtn" disabled={disabled} onClick={batch}>
+                      {pending.length ? 'Answer questions' : 'Grade answers'}
+                      <ArrowRight size={15} />
+                    </button>
+                  ) : alerts.length ? (
+                    <button className="btn brandbtn" onClick={() => openItem(alerts[0])}>
+                      <Scale size={15} />
+                      Review findings
+                    </button>
+                  ) : (
+                    <button className="btn brandbtn" disabled={disabled} onClick={() => switchView(2)}>
+                      Finalize <ArrowRight size={15} />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -801,8 +819,8 @@ function Desk({ version, trial, versions, query }: Params) {
       {running ? (
         <div className="pw-callout pw-between">
           <span>
-            <LoaderCircle size={15} /> {running.stage.replaceAll('_', ' ')} · {running.completed} /{' '}
-            {running.count} complete
+            <LoaderCircle size={15} /> {experimentLabels[running.stage] || running.stage.replaceAll('_', ' ')}{' '}
+            · {running.completed} / {running.count} complete
           </span>
           <button
             className="link"
@@ -1094,7 +1112,12 @@ function Desk({ version, trial, versions, query }: Params) {
           preview={preview.preview}
           firstDraft={preview.request.stage === 'study_set' && !items.length}
           refinement={preview.request.stage === 'plan_revision' && !!observations(preview.request)}
-          close={close}
+          close={() => {
+            if (preview.request.screenId || preview.request.stage === 'solver') {
+              see(undefined)
+              show(preview.request.screenId ? 'compare' : 'execute')
+            } else close()
+          }}
           confirm={async () => {
             const run = await api<Run>(root + '/runs', {
               ...preview.request,
@@ -1103,8 +1126,9 @@ function Desk({ version, trial, versions, query }: Params) {
             })
             if (preview.request.stage === 'study_set' && !items.length) initialRun.current = run.runId
             switchView(
-              ['judge', 'answer', 'evidence_review', 'solver'].includes(preview.request.stage) ||
-                observations(preview.request)
+              ['judge', 'answer', 'evidence_review', 'solver', 'screen_answer', 'screen_judge'].includes(
+                preview.request.stage,
+              ) || observations(preview.request)
                 ? 1
                 : 0,
             )
@@ -1130,6 +1154,15 @@ function Desk({ version, trial, versions, query }: Params) {
         <Execution
           versionId={v.id}
           itemId={selected.id}
+          kind={selected.kind}
+          onRefresh={refresh}
+          pendingSolver={running?.stage === 'solver'}
+          solverError={
+            latest?.stage === 'solver' && latest.items.some((i) => i.key.startsWith(selected.id + ':'))
+              ? latest.error
+              : detailError
+          }
+          readOnly={frozen}
           solver={current?.solver}
           close={close}
           launch={() => launch({ stage: 'solver', ids: [selected.id], fresh: !!current?.solver })}
@@ -1137,11 +1170,12 @@ function Desk({ version, trial, versions, query }: Params) {
       )}
       {modal && !['editor', 'execute', 'preview'].includes(modal) && (
         <Modal
-          wide={['detail', 'proposal', 'sources', 'map', 'history'].includes(modal)}
+          wide={['detail', 'compare', 'proposal', 'sources', 'map', 'history'].includes(modal)}
           title={
             (
               {
                 aside: 'Set aside question',
+                compare: 'Strong-model screen',
                 detail:
                   selected && selected.label !== selected.id
                     ? selected.id + ' · ' + selected.label
@@ -1161,6 +1195,31 @@ function Desk({ version, trial, versions, query }: Params) {
         >
           <div className="pw-dialog stack">
             <ErrorBox error={detailError} />
+            {modal === 'compare' && selected && (
+              <CompareModels
+                key={selected.id}
+                data={data}
+                question={selected}
+                pick={(q) => openItem(q, 'compare')}
+                owner={user}
+                readOnly={!!historic || frozen}
+                disabled={disabled}
+                refresh={refresh}
+                launch={launch}
+                edit={() => show('editor')}
+                feedback={(note) => {
+                  const next = [feedback.trimEnd(), note].filter(Boolean).join('\n')
+                  if (next.length > 16000) {
+                    problem('Shorten the feedback or comparison note to fit 16,000 characters.')
+                    return
+                  }
+                  write(next)
+                  close()
+                  switchView(0)
+                  toast('Added to your feedback draft.')
+                }}
+              />
+            )}
             {modal === 'detail' && selected && current && (
               <>
                 {merged?.itemId === selected.id && merged.gradeId === current.grade?.receipt.id && (
@@ -1285,7 +1344,8 @@ function Desk({ version, trial, versions, query }: Params) {
                 {history.map((r) => (
                   <details key={r.runId}>
                     <summary>
-                      {r.stage.replaceAll('_', ' ')} · {r.status} · {r.completed}/{r.count}
+                      {experimentLabels[r.stage] || r.stage.replaceAll('_', ' ')} · {r.status} · {r.completed}
+                      /{r.count}
                     </summary>
                     <small>
                       {stamp(r.updated)} · {r.runId}

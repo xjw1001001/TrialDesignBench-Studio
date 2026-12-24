@@ -17,6 +17,8 @@ import { reviewVersion } from './panel'
 import { protocolTrial } from './protocol'
 import { question } from './state'
 import { scoreMarks } from './StressState'
+import { screenResult } from './screening'
+import { ScreenPanel } from './ScreenPanel'
 
 export function GradeDetails({ grade }: { grade: DraftGrade }) {
   const { score } = grade
@@ -35,6 +37,19 @@ export function GradeDetails({ grade }: { grade: DraftGrade }) {
           v{grade.revision} · {grade.receipt.model} {score && ' · TDB ' + score.version}
         </small>
       </div>
+      {score?.conclusion && (
+        <p
+          className={score.conclusion.status === 'pass' ? 'info' : 'warning'}
+          data-testid="key-score"
+        >
+          Key conclusions · {score.conclusion.status} · {score.conclusion.passed}/
+          {score.conclusion.total} correct.
+          {score.conclusion.failed.length > 0 &&
+            ' Missed ' + score.conclusion.failed.join(', ') + '.'}
+          {score.conclusion.unclear.length > 0 &&
+            ' Unresolved ' + score.conclusion.unclear.join(', ') + '.'}
+        </p>
+      )}
       {unclear && <p className="warning">Unclear marks need manual review.</p>}
       {grade.marks.map((m, i) => (
         <div className="wf-criterion" key={m.id}>
@@ -81,7 +96,13 @@ export function TryDraft({ s, trial, update }: Props) {
   const q = question(s)
   const rev = reviewVersion(s)
   const runs = s.draftRuns || []
-  const run = runs[0]
+  const hard = s.mode === 'propose' && s.difficulty === 'hard'
+  const [showScreen, toggleScreen] = useState(!!s.screens?.length)
+  const screen = hard && doc && showScreen ? screenResult(s, q, doc.hash) : undefined
+  const target = screen?.next
+  // A practice attempt can be inserted between two screen calls. Never replace or grade
+  // the first row indiscriminately when resuming either mode.
+  const run = target?.run || runs.find((r) => r.screenId === screen?.lock.id)
   const current = !!run && matchesDraft(run, q, doc?.hash)
   const grade = current && run.grades[0] && sameRubric(run.grades[0], q) ? run.grades[0] : undefined
   const [error, bad] = useState('')
@@ -107,7 +128,10 @@ export function TryDraft({ s, trial, update }: Props) {
       : '')
   const judge = current ? draftJudge(run, q, doc?.hash) : undefined
   function save(next: DraftRun) {
-    update({ draftRuns: [next, ...runs.slice(1)], checked: false })
+    update({
+      draftRuns: runs.map((r) => (r.receipt.id === next.receipt.id ? next : r)),
+      checked: false,
+    })
   }
   // Commit judge marks before requesting arithmetic. A reload or a local scoring
   // error can then be retried without another model request.
@@ -115,9 +139,9 @@ export function TryDraft({ s, trial, update }: Props) {
   latest.current = save
   useEffect(() => {
     bad('')
-    if (!grade || grade.score) return
+    if (!run || !grade || grade.score) return
     let active = true
-    scoreMarks(q, grade.marks)
+    scoreMarks(q, grade.marks, screen?.keys)
       .then((score) => {
         if (active)
           latest.current({ ...run, grades: [{ ...grade, score }, ...run.grades.slice(1)] })
@@ -128,7 +152,7 @@ export function TryDraft({ s, trial, update }: Props) {
     return () => {
       active = false
     }
-  }, [grade, run, retry])
+  }, [grade, run, retry, screen?.lock.id])
   return (
     <section className="wf-assist stack qa-try" data-testid="try-draft">
       <div className="between">
@@ -139,6 +163,23 @@ export function TryDraft({ s, trial, update }: Props) {
         Preview a blind model answer from the pinned protocol and question. Then inspect the judge’s
         marks and TDB points while you edit.
       </p>
+      {hard && (
+        <div className="actions">
+          <button
+            className="link"
+            type="button"
+            data-testid="screen-toggle"
+            aria-expanded={showScreen}
+            onClick={() => toggleScreen(!showScreen)}
+          >
+            {showScreen ? 'Back to practice' : 'Strong-model screen · Optional'}
+          </button>
+        </div>
+      )}
+      {hard && showScreen && <ScreenPanel s={s} trial={trial} update={update} />}
+      {hard && showScreen && !screen && (
+        <small>Practice answers stay separate. Lock a plan to start screening.</small>
+      )}
       {run && !current && (
         <p className="warning">
           Question or protocol changed. Generate a fresh answer. Previous trials are saved below.
@@ -151,12 +192,23 @@ export function TryDraft({ s, trial, update }: Props) {
         <AIAction
           operation="answer"
           label="Preview model answer"
-          disabled={!!why}
+          expectedModel={target?.model}
+          disabled={!!why || (!!screen && (!target || !!target.run || screen.resolved))}
           reason={why}
           payload={payload || {}}
           onResult={(result) => {
             try {
               const next = draftAnswer(result, doc!.hash, q.prompt, rev)
+              if (target) {
+                if (
+                  next.receipt.model !== target.model ||
+                  next.receipt.requestedModel !== target.model
+                )
+                  throw Error(
+                    'The solver changed models. This answer cannot count toward the screen.',
+                  )
+                next.screenId = screen!.lock.id
+              }
               update({ draftRuns: [next, ...runs], checked: false })
               bad('')
             } catch (e) {
@@ -184,7 +236,9 @@ export function TryDraft({ s, trial, update }: Props) {
             <AIAction
               operation="judge"
               label="Preview grading"
-              disabled={!!gradeWhy}
+              disabled={
+                !!gradeWhy || (!!screen && (target?.run !== run || !!grade || screen.resolved))
+              }
               reason={gradeWhy}
               payload={judge}
               onResult={(result) => {

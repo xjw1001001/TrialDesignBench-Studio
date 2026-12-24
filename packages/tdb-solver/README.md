@@ -45,6 +45,26 @@ Version 1.1.0 requires a nonblank string for every field. When the model returns
 
 The API returns text fields only. The package assembles the output skeleton locally. Both question types require a runnable R script that prints the reported values. The audit examines text only. The client rejects obvious placeholders such as comments alone or `invisible(NULL)` alone. Inspect the actual R output separately before relying on the result. A checkpoint verifies consistency with its inputs and recipe. It cannot authenticate the origin of a model response, attest to token usage or prove closed-book compliance. Existing 1.0.0 checkpoints restore and resume with the original `stages-v1.json` recipe and its original validation.
 
+## Optional R feedback experiment
+
+For a derivation question, compare a completed six-call answer with one more answer from the same model after it sees the output of its own R code. The original answer and checkpoint stay unchanged. The host must provide an approved isolated execution service and a provider that supports Studio's `solver` operation with `stage: "single"`. This experiment is opt-in and requires a separate model call.
+
+```js
+import { prepareRFeedback } from '@tdb/protocol-solver/r-feedback'
+
+const revision = await prepareRFeedback(input, {
+  model, checkpoint,
+  execute: answer => approvedSandbox.runOnce(answer),
+})
+const { answer, trace } = await revision.revise(provider, confirm)
+```
+
+Use a trusted runner with networking disabled, read-only inputs, resource limits and no credentials. Never execute untrusted scripts on the host. The host handles authorization before preparing the revision. Return a validated receipt with `status: "passed"`, `promptId`, `codeHash` (SHA-256 of the UTF-8 script), `answerHash` (SHA-256 of the compact UTF-8 output JSON with sorted object keys) and full `stdout` up to 64,000 characters. The hashes check consistency only. The host is responsible for authenticating the receipt and binding it to the selected trial.
+
+The final excerpts, evidence notes, prior submission and execution output go to the model. Keep rubric, grade, reference answers and other submissions private. Inspect the request with `revision.preview()`. The provider must return the original model ID and structured fields. Only the written answer changes. The original script is reattached even if the model echoes a different script. Check `trace.echoedCodeIdentical` and retain the raw provider reply for audit.
+
+Grade both answers independently with the same criteria. This comparison measures the combined effect of execution feedback and another revision opportunity. An extra revision without execution feedback is needed to isolate the effect of execution alone.
+
 ## Embed in another Web Client
 
 Import the ESM entry from the installed package. The host supplies a confirmation dialog and a transport calling an approved server. A transport receives `{version,stage,system,content,schema}` and returns `{value,model,inputTokens,outputTokens}`, where `value` is a parsed object. If the server fills a local field, forward its `fallback` list too. The included server builds system instructions and schemas from the selected recipe.

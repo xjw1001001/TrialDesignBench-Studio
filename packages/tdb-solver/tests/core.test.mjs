@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { prepareRFeedback } from '@tdb/protocol-solver/r-feedback'
 import { test } from 'node:test'
 import { createSolver, hash, publicQuestion, solve, stages, version } from '../index.js'
 import legacy from '../stages-v1.json' with { type: 'json' }
@@ -412,4 +414,87 @@ test('private metadata, prefilled answers and malformed inputs fail before previ
     await assert.rejects(solve(input, { model, provider: touch, confirm: touch }), String(change))
   }
   assert.equal(contacts, 0)
+})
+
+async function feedbackFixture(requestedModel = model) {
+  const { input, answer, replies } = fixture()
+  replies.final.calculated_value = '5'
+  const s = await createSolver(input, { model: requestedModel })
+  let excerpts
+  for (const { stage } of stages) {
+    if (stage === 'final') excerpts = JSON.parse(s.preview().content).source
+    await s.advance(answer, confirm)
+  }
+  const submitted = s.result().answer
+  const sha = text => createHash('sha256').update(text).digest('hex')
+  const sorted = v => Array.isArray(v) ? v.map(sorted) :
+    v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sorted(v[k])])) : v
+  const receipt = {
+    promptId: input.question.id, status: 'passed', stdout: '[1] 6\n',
+    codeHash: sha(submitted.code), answerHash: sha(JSON.stringify(sorted(submitted.output))),
+    privateVerdict: 'grade-canary',
+  }
+  const options = { model: requestedModel, checkpoint: s.checkpoint(), execute: async () => receipt }
+  return { input, options, replies, submitted, excerpts, receipt }
+}
+
+test('R revision uses the same excerpts and never replaces the executed script', async () => {
+  const { input, options, replies, submitted, excerpts, receipt } = await feedbackFixture()
+  const saved = structuredClone(options.checkpoint)
+  let runs = 0
+  const session = await prepareRFeedback(input, { ...options, execute: async a => {
+    runs++
+    assert.deepEqual(a, submitted)
+    a.code = 'print(999)'
+    return receipt
+  } })
+  const req = session.preview()
+  assert(!req.content.includes('grade-canary'))
+  const { instruction } = JSON.parse(req.content)
+  const doc = JSON.parse(instruction.split('\n\n## Input document\n')[1])
+  assert.deepEqual(doc, {
+    protocol_excerpts: excerpts, evidence_notes: replies.evidence,
+    previous_submission: replies.final, r_stdout: receipt.stdout,
+  })
+  const updated = await session.revise(async q => {
+    assert.deepEqual(req, q)
+    return { model, value: { ...replies.final, code: 'print(99)', calculated_value: '6' } }
+  }, confirm)
+  assert.equal(updated.answer.code, submitted.code)
+  assert.equal(updated.answer.output.output[0].output.dimensions.calculated_value, '6')
+  assert.equal(updated.trace.echoedCodeIdentical, false)
+  assert.deepEqual(options.checkpoint, saved)
+  assert.equal(runs, 1)
+  await assert.rejects(session.revise(assert.fail, confirm), /already/)
+})
+
+test('R revision rejects failed, mismatched, empty or oversized outputs', async () => {
+  const { input, options, receipt } = await feedbackFixture()
+  for (const change of [{ status: 'failed' }, { promptId: 'P-002' }, { answerHash: 'bad' },
+    { codeHash: 'bad' }, { stdout: ' ' }, { stdout: '0'.repeat(64_001) }]) {
+    await assert.rejects(prepareRFeedback(input, {
+      ...options, execute: async () => ({ ...receipt, ...change }),
+    }), /sandbox|output/)
+  }
+})
+
+test('R revision rejects model drift, unconfirmed sends and changed checkpoints', async () => {
+  const { input, options, replies } = await feedbackFixture()
+  const s = await prepareRFeedback(input, options)
+  await assert.rejects(s.revise(async () => ({ model: 'other', value: replies.final }), confirm), /model/)
+  const t = await prepareRFeedback(input, options)
+  await assert.rejects(t.revise(assert.fail, () => false), /confirmed/)
+  options.checkpoint.values.final.calculated_value = '9'
+  await assert.rejects(prepareRFeedback(input, { ...options, execute: assert.fail }), /Checkpoint/)
+})
+
+test('R revision binds to the returned model ID when the original request used an alias', async () => {
+  const { input, options, replies } = await feedbackFixture('fixture-alias')
+  const reply = model => ({ model, value: replies.final })
+  const drift = await prepareRFeedback(input, options)
+  await assert.rejects(drift.revise(async () => reply(options.model), confirm), /model/)
+  const matched = await prepareRFeedback(input, options)
+  const { trace } = await matched.revise(async () => reply(model), confirm)
+  assert.equal(trace.model, model)
+  assert.equal(trace.requestedModel, options.model)
 })

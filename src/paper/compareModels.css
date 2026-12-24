@@ -1,0 +1,60 @@
+.pw-screen,
+.pw-screen label,
+.pw-screen fieldset,
+.pw-screen select,
+.pw-model {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pw-screen :is(select, input:not([type='checkbox'])) {
+  width: 100%;
+  line-height: 1.5;
+  min-height: 40px;
+}
+.pw-screen fieldset {
+  padding: 0;
+  border: none;
+}
+.pw-screen legend {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.pw-screen .pw-check {
+  align-items: start;
+}
+.pw-screen .pw-check input {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.pw-pair {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.pw-model {
+  background: #f6faf9;
+  padding: 14px 16px;
+  border: 1px solid #dbe6e3;
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.pw-model strong {
+  font-size: 21px;
+}
+.pw-model details p {
+  white-space: pre-wrap;
+}
+.pw-model small {
+  display: block;
+  margin-top: 4px;
+}
+@media (max-width: 620px) {
+  .pw-pair {
+    grid-template-columns: 1fr;
+  }
+}

@@ -9,6 +9,10 @@
       "default": "./index.js"
     },
     "./web": "./web.js",
+    "./r-feedback": {
+      "types": "./r-feedback.d.ts",
+      "default": "./r-feedback.js"
+    },
     "./figures": {
       "types": "./figures.d.ts",
       "default": "./figures.js"
@@ -22,6 +26,8 @@
     "figures.js",
     "figures.d.ts",
     "web.js",
+    "r-feedback.js",
+    "r-feedback.d.ts",
     "web.d.ts",
     "app.js",
     "index.html",

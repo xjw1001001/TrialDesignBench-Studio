@@ -13,6 +13,7 @@ export type DraftGrade = {
   score?: StressScore
 }
 export type DraftRun = {
+  screenId?: string
   receipt: Receipt
   protocol: string
   prompt: string

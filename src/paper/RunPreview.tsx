@@ -36,6 +36,13 @@ export type Preview = {
   }
 }
 
+export const experimentLabels: Record<string, string> = {
+  screen_answer: 'Compare models · Blind answers',
+  screen_judge: 'Compare models · Independent grades',
+  r_feedback: 'R feedback',
+  r_compare: 'R feedback · Compare answers',
+}
+
 const labels: Record<string, string> = {
   answer: 'Blind answers',
   judge: 'Independent grading',
@@ -68,7 +75,8 @@ export function RunPreview({
   const { status, requests, count } = preview
   const selected = requests[index] || requests[0]
   const plan = status.kind === 'chatgpt'
-  const offline = selected.model === 'offline-fixture'
+  const offline = ['offline-fixture', 'offline-fixture-b'].includes(selected.model)
+  const models = [...new Set(requests.map((r) => r.model))]
   const remaining = Math.max(0, status.ceiling - status.count)
   const reason = !status.ready
     ? 'Connect a model in AI settings, then reopen this preview.'
@@ -98,7 +106,9 @@ export function RunPreview({
   return (
     <Modal
       title={
-        (refinement ? 'Suggest adjustments' : labels[selected.operation] || 'Model request') + ' · Preview'
+        (refinement
+          ? 'Suggest adjustments'
+          : experimentLabels[preview.stage] || labels[selected.operation] || 'Model request') + ' · Preview'
       }
       wide
       close={dismiss}
@@ -118,7 +128,7 @@ export function RunPreview({
         )}
         <div className="ai-connection">
           <div>
-            <b>{selected.model || 'Choose a model'}</b>
+            <b>{models.join(' · ') || 'Choose a model'}</b>
             <p>{status.host || 'Endpoint unavailable'}</p>
             {plan && <p>ChatGPT plan · {status.plan.email || 'Selected account'}</p>}
           </div>
@@ -148,7 +158,8 @@ export function RunPreview({
             <select value={index} onChange={(e) => select(Number(e.target.value))}>
               {requests.map((r, i) => (
                 <option key={r.key} value={i}>
-                  {i + 1} of {count} · {r.key.slice(0, 24)} · {format(r.characters)} characters
+                  {i + 1} of {count} · {experimentLabels[preview.stage] ? r.model : r.key.slice(0, 24)} ·{' '}
+                  {format(r.characters)} characters
                 </option>
               ))}
             </select>

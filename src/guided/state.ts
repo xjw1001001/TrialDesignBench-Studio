@@ -7,6 +7,7 @@ import { verifiedProtocol } from './protocol'
 import { checkedR, checkpointLabel, reviewIssue, type PanelRun } from './panel'
 import type { RState } from './rChecks.ts'
 import type { DraftRun } from './draftRun'
+import { screenResult, type Screen } from './screening'
 import type { StressState } from './StressState'
 import { closeIssue, reopenQA, testIssue, type QA } from './qa'
 
@@ -56,6 +57,7 @@ export type Session = {
   qa?: QA
   stress?: StressState
   draftRuns?: DraftRun[]
+  screens?: Screen[]
   heldDraft?: Content
   candidate?: Content
   evidenceHash?: string
@@ -450,6 +452,13 @@ export function submit(data: Studio, pid: string, s: Session, user: string): Stu
     status: 'review',
     history: [...history, record],
   }
+  const screen =
+    s.mode === 'propose' && s.difficulty === 'hard'
+      ? screenResult(s, question(s), t.workflowProtocol?.hash || '')
+      : undefined
+  const diagnostic = screen && (screen.status === 'pending' && screen.resolved
+    ? 'deferred'
+    : screen.status.replaceAll('_', ' '))
   const flow = checkpoint(
     {
       ...s,
@@ -463,7 +472,8 @@ export function submit(data: Studio, pid: string, s: Session, user: string): Stu
       target: 'prompt',
     },
     user,
-    'Submitted v' + revision + ' for independent review',
+    'Submitted v' + revision + ' for independent review' +
+      (diagnostic ? ' · Strong-model screen · ' + diagnostic : ''),
   )
   return put(
     { ...data, decisions: [next, ...data.decisions.filter((x) => x.id !== next.id)] },

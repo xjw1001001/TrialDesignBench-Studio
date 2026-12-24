@@ -17,6 +17,12 @@ Hard asks for linked decisions and a changed input with a checkable consequence.
 
 Hard `questions` can return fewer items than requested, including zero. For `study_set`, every underfilled category needs a reason. For `compose`, a gap returns an empty list with an explanation. The difficulty setting stays on the authoring side.
 
+## Screen a Hard proposal
+
+Preselect one or two High Add criteria that determine the final decision. Keep their IDs private. Call `conclusion(rows, keys)` on one answer's ordered Add rows with stable IDs, importance and verdicts. A failed key fails the conclusion even for a high total. Unclear marks require review. TDB points stay unchanged.
+
+For a single frozen task and rubric, `screen_models(models, attempts, keys)` compares two different model IDs. Supply the first completed answer per model with `model`, `requestedModel` and `criteria`. Verify provenance and versions in the host. A missing answer leaves the screen pending. If both models pass the keys and each scores at least 90%, revise or document why the item remains useful. If both miss, inspect evidence coverage, judging and assumptions before attributing the result to difficulty. This diagnostic neither publishes a question nor changes the official score.
+
 ## Run one step at a time
 
 `invoke` validates a closed input record and passes an immutable `Preview` to your approval callback. Only the literal value `True` allows a single call to `complete`. Your callback can use any provider and must return a decoded JSON object. The supplied `chat_completions` adapter accepts a client method that supports structured JSON output and a `max_tokens` limit. Configure endpoint, credentials, timeout, retries and spending limits in the host. Disable automatic retries when each attempt requires a new approval.

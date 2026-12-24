@@ -1,14 +1,17 @@
 """Local paper endpoints. Model requests are materialized only from server-owned editions."""
 from __future__ import annotations
 
+from functools import partial
 from hashlib import sha256
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from ..extract import MAX_PDF_BYTES, extract_document
+from . import screen
 from .author import validate_items
 from .jobs import PaperJobs
 from .execution import PaperExecution, solver_payload
@@ -46,7 +49,10 @@ class Revision(Body):
 
 
 class Stage(Body):
-    stage: Literal["answer", "judge", "solver", "study_map", "plan_revision", "study_set", "evidence_review"]
+    stage: Literal["answer", "judge", "solver", "study_map", "plan_revision", "study_set", "evidence_review",
+                   "screen_answer", "screen_judge"]
+    screenId: Key | None = None
+    slot: Annotated[int, Field(ge=0, le=1)] | None = None
     ids: list[Key] = Field(default_factory=list, max_length=100)
     feedback: str = Field(default="", max_length=16000)
     counts: list[Annotated[int, Field(ge=0, le=10)]] = Field(default_factory=list, max_length=5)
@@ -223,6 +229,7 @@ class Workbench:
                     row["decision"] = event
         return dict(edition={k: value for k, value in v.items() if k not in {"carried", "carriedDecisions", "topics"}},
                     sourceInfo=source_info, topics=topics, reviews=reviews, score=score, proposals=proposals[::-1], history=history,
+                    screens=screen.screens(v, events, current),
                     events=events, frozen=any(e["type"] == "freeze" for e in events))
 
     def revise(self, v, body):
@@ -312,6 +319,27 @@ class Workbench:
         pages = pages_for(docs)
         state = self.view(v)
         selected = pick(v, body.ids)
+        if op in ("screen_answer", "screen_judge"):
+            check(len(selected) == 1, "Select one question to compare.")
+            plans = state["screens"]
+            plan = plans.get(selected[0]["id"])
+            check(plan and plan["id"] == body.screenId, "Reopen the current screen for this version.", 409)
+            result = "answer" if op == "screen_answer" else "grade"
+            for entry in plan["entries"]:
+                if entry.get(result):
+                    previous = entry[result]["receipt"]
+                    cfg = self.service._config("answer" if result == "answer" else "judge")
+                    check((cfg.kind, urlsplit(cfg.base_url).netloc) == (previous["billing"], previous["host"]),
+                          "Reconnect the original provider to finish this comparison.", 409)
+            if body.slot is not None:
+                slots = [body.slot]
+            else:
+                # Resume only missing calls. A second confirmation never
+                # overwrites a first attempt, including after cancellation.
+                slots = [i for i, entry in enumerate(plan["entries"]) if not entry.get(result)]
+            check(slots, "This comparison step is already complete.", 409)
+            return [screen.request(v, docs, plans, body.model_copy(update={"slot": i})) for i in slots], []
+        check(body.screenId is None and body.slot is None, "Choose a screen stage for comparison requests.")
         if op in ("study_set", "study_map", "plan_revision"):
             check(not body.ids, "Author the complete paper.")
             order = []
@@ -411,6 +439,9 @@ def install_papers(app, read_payload, workspace, directory):
         except (ImportError, RuntimeError):
             raise HTTPException(503, "The local execution or scoring runtime is unavailable.") from None
 
+    from .r_feedback import install_feedback
+    install_feedback(app, wb, invoke, parsed)
+
     @app.get("/api/papers")
     def versions(project: str, trial: str):
         return wb.db.list(project, trial)
@@ -449,6 +480,16 @@ def install_papers(app, read_payload, workspace, directory):
         # Keep snapshots and human decisions atomic with run starts and provider changes.
         with wb.service.lock:
             return invoke(action, wb.db.get(version), body)
+
+    @app.post("/api/papers/{version}/screen")
+    async def plan_screen(version: str, request: Request):
+        body = await parsed(request, screen.ScreenPlan)
+        return await run_in_threadpool(guarded, partial(screen.lock, wb), version, body)
+
+    @app.post("/api/papers/{version}/screen/decision")
+    async def decide_screen(version: str, request: Request):
+        body = await parsed(request, screen.ScreenDecision)
+        return await run_in_threadpool(guarded, partial(screen.decide, wb), version, body)
 
     @app.post("/api/papers/{version}/decision")
     async def decide(version: str, request: Request):
@@ -496,17 +537,24 @@ def install_papers(app, read_payload, workspace, directory):
 
     @app.post("/api/papers/{version}/execution")
     async def replay(version: str, request: Request):
-        body = await parsed(request, Replay)
-        v = wb.db.get(version)
+        return await run_in_threadpool(guarded, start_replay, version, await parsed(request, Replay))
+
+    def start_replay(v, body):
+        wb.open(v)
+        version = v["id"]
         item = pick(v, [body.itemId])[0]
         check(body.itemId not in v["sapIds"], "Only Protocol-only runs can be replayed.")
         doc = document_for(v, wb.documents(v), item)
         result = next((r for r in wb.jobs.results(version) if r["runId"] == body.runId and r["stage"] == "solver"
                        and r["key"].split(":")[0] == body.itemId), None)
         check(result, "No matching solver receipt for that version and question.")
-        return await run_in_threadpool(invoke, wb.harbor.start, version, item, doc, "P-001", result, confirm=body.confirm)
+        return wb.harbor.start(version, item, doc, "P-001", result, confirm=body.confirm)
+
+    def grade_replay(execution_id, v, body):
+        wb.open(v)
+        return wb.harbor.grade(v["id"], execution_id, body.reply, confirm=body.confirm)
 
     @app.post("/api/papers/{version}/execution/{execution_id}/grade")
     async def grade(version: str, execution_id: str, request: Request):
         body = await parsed(request, Rating)
-        return await run_in_threadpool(invoke, wb.harbor.grade, version, execution_id, body.reply, confirm=body.confirm)
+        return await run_in_threadpool(guarded, partial(grade_replay, execution_id), version, body)

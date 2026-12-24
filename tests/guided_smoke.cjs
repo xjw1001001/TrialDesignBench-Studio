@@ -30,6 +30,10 @@ async function test() {
   )
   const id = (x) => p.getByTestId(x)
   const btn = (name) => p.getByRole('button', { name, exact: true })
+  const screen = id('wf-screen')
+  const decision = 'Private screen note — review the unclear efficacy mark against the protocol.'
+  const deferral = 'Private deferral — neither solver has tested the revised wording yet.'
+  const aiStatus = async () => (await p.request.get(base + '/api/ai/status')).json()
   const next = () => id('wf-next').click()
   const step = (n) => p.locator('[data-testid="wf-run"][data-step="' + n + '"]').waitFor()
   const save = async () => {
@@ -67,6 +71,17 @@ async function test() {
     await p.locator('dialog[open]').waitFor({ state: 'detached' })
     assert.equal(calls.length, before + 1)
   }
+  async function screenedTrial() {
+    await model('Preview model answer')
+    assert.ok(await btn('Preview model answer').isDisabled())
+    await model('Preview grading')
+    await id('key-score').first().waitFor()
+    assert.match(
+      await id('key-score').first().innerText(),
+      /unclear · 0\/1 correct\. Unresolved P-001\/C-001/,
+    )
+    assert.ok(await btn('Preview grading').isDisabled())
+  }
   async function profile(name) {
     await p.getByRole('dialog').getByRole('textbox').fill(name)
     await btn('Save profile').click()
@@ -102,6 +117,11 @@ async function test() {
     const raw = fs.readFileSync(await dl.path(), 'utf8')
     assert.equal(JSON.parse(raw).prompts.length, count)
     assert.ok(!/referenceAnswer|aiSource|suggestion|reviewer|guidedId|difficulty|secret feedback/.test(raw))
+    assert.doesNotMatch(
+      raw,
+      /"(screens?|screenId|draftRuns|keys|keyIds|conclusion|resolution|receipts)"\s*:|offline-fixture|fixture-two|check_judging/,
+    )
+    assert.ok(!raw.includes(decision) && !raw.includes(deferral))
     await id('contribute-finish').click()
     await reload(5)
     assert.match(await id('wf-receipt').innerText(), /HF submission pending/)
@@ -113,6 +133,10 @@ async function test() {
       data.practice && data.trials[0].doi === '10.1000/fictional' && !data.projects[0].guided,
       'Use a fresh guided fixture',
     )
+    const initial = await aiStatus()
+    assert.equal(initial.models.answer, 'offline-fixture')
+    assert.equal(initial.ceiling, 20)
+    assert.equal(initial.count, 0)
     await p.goto(base + '/#workflow')
     await shot('hub')
     await id('start-propose').first().click()
@@ -141,6 +165,7 @@ async function test() {
     assert.equal(await id('wf-candidate').count(), 0)
     await reload(2)
     assert.equal(await difficulty.inputValue(), 'standard')
+    assert.equal(await screen.count(), 0)
     await btn('Preview draft request').click()
     await btn('Send 1 request').waitFor()
     await p.getByText('Question difficulty · Standard.', { exact: true }).waitFor()
@@ -167,11 +192,71 @@ async function test() {
       .fill(oldRule + ' edited')
     await p.getByText(/Rubric changed. Regrade/).waitFor()
     await id('wf-criterion').first().fill(oldRule)
+
+    // The existing practice answer cannot satisfy either slot of a new lock.
+    assert.equal(await id('key-score').count(), 0)
+    assert.ok(await id('wf-ready').isEnabled())
+    assert.equal(await screen.count(), 0)
+    await id('screen-toggle').click()
+    assert.equal(await id('screen-model-0').inputValue(), '')
+    assert.equal(await id('screen-model-1').inputValue(), '')
+    await id('screen-model-0').fill('offline-fixture')
+    await id('screen-model-1').fill('fixture-two')
+    assert.ok(await id('screen-lock').isDisabled())
+    await id('screen-key').first().check()
+    await id('screen-model-1').fill('OFFLINE-FIXTURE')
+    assert.ok(await id('screen-lock').isDisabled())
+    await id('screen-model-1').fill('fixture-two')
+    await id('screen-lock').click()
+    assert.equal(await screen.getByText('No answer', { exact: true }).count(), 2)
+    assert.equal(await btn('Preview grading').count(), 0)
+    await screenedTrial()
+    await reload(2)
+    await id('key-score').first().waitFor()
+    assert.equal(await screen.getByText('No answer', { exact: true }).count(), 1)
+    assert.ok(await id('wf-ready').isEnabled())
+    // Switch back to practice without replacing the first graded screen response.
+    await id('screen-toggle').click()
+    assert.ok(await btn('Preview model answer').isEnabled())
+    assert.ok(await btn('Preview grading').isEnabled())
+    assert.equal(await id('key-score').first().isVisible(), false)
+    await id('screen-toggle').click()
+    await id('key-score').first().waitFor()
+
+    // The preview uses the old model until the isolated fixture switches Answer.
+    const before = requests.length
+    await btn('Preview model answer').click()
+    await p.getByRole('dialog').getByText(/This screen requires fixture-two/).waitFor()
+    assert.equal(await btn('Send 1 request').count(), 0)
+    await btn('Cancel').click()
+    assert.equal(requests.length, before)
+    const { models, limits, ceiling } = await aiStatus()
+    const config = await p.request.post(base + '/api/ai/settings', {
+      headers: { 'X-Studio-Client': 'local' },
+      data: { models: { ...models, answer: 'fixture-two' }, limits, ceiling },
+    })
+    assert.equal(config.status(), 200)
+    await screenedTrial()
+    await screen.getByText(/Resolve unclear marks before interpreting difficulty/).waitFor()
+    assert.equal(await screen.getByText(/Key unclear/).count(), 2)
+    assert.ok(await id('wf-ready').isEnabled())
+    assert.ok(await id('screen-decide').isDisabled())
+    await id('screen-note').fill(decision)
+    await id('screen-decide').click()
+    await shot('screen')
+    assert.ok(await id('wf-ready').isEnabled())
+    await id('wf-criterion').first().fill(oldRule + ' updated')
+    await screen.getByText(/Lock a new screen/).waitFor()
+    assert.ok(await id('wf-ready').isEnabled())
+    await id('wf-criterion').first().fill(oldRule)
+    await screen.locator('p').filter({ hasText: decision }).waitFor()
     await id('wf-ready').check()
     await next()
     await reload(3)
     await next()
     await profile('Peer One')
+    await screen.locator('p').filter({ hasText: decision }).waitFor()
+    assert.equal(await id('screen-note').count(), 0)
     await id('check-source').check()
     await id('wf-note').fill('secret feedback - make the question more specific')
     await btn('Request changes').click()
@@ -181,8 +266,22 @@ async function test() {
     await id('wf-prompt').fill(
       'For this fictional study, state which groups are used for efficacy and safety. Cite the protocol.',
     )
+    assert.ok(await id('wf-ready').isEnabled())
+    await screen.getByText(/Lock a new screen/).waitFor()
+    await id('screen-lock').click()
+    assert.equal(await screen.getByText('No answer', { exact: true }).count(), 2)
+    await screen.getByText(/Record a deferral/).click()
+    assert.ok(await id('screen-decide').isDisabled())
+    await id('screen-note').fill(deferral)
+    await id('screen-decide').click()
+    await reload(2)
+    await screen.locator('p').filter({ hasText: deferral }).waitFor()
+    await screen.getByText('Screen history · 2').click()
+    await screen.getByText('check_judging · ' + decision).waitFor()
     await id('wf-ready').check()
     await next()
+    await step(3)
+    await screen.locator('p').filter({ hasText: deferral }).waitFor()
     await approve('Peer One')
     await id('contribute-user').fill('Synthetic contributor')
     await btn('Save & pause').click()
@@ -247,7 +346,7 @@ async function test() {
     )
     assert.equal(latest.projects[0].guided[0].qa.resolution.by, 'Peer Two')
     assert.equal(latest.projects[0].guided[0].qa.points.length, 4)
-    assert.deepEqual(calls, [200, 200, 200, 200, 200, 200, 200, 200])
+    assert.deepEqual(calls, Array(12).fill(200))
     assert.deepEqual(requests.map(({ operation, payload }) => [operation, payload.difficulty]), [
       ['evidence', 'hard'],
       ['consult', 'hard'],
@@ -256,16 +355,27 @@ async function test() {
       ['critic', 'hard'],
       ['answer', undefined],
       ['judge', undefined],
+      ['answer', undefined],
+      ['judge', undefined],
+      ['answer', undefined],
+      ['judge', undefined],
       ['critic', undefined],
     ])
+    // Lock and key selection must never change either model's input.
+    for (const operation of ['answer', 'judge']) {
+      const [practice, first, second] = requests.filter((r) => r.operation === operation)
+      assert.deepEqual(first.payload, practice.payload)
+      assert.deepEqual(second.payload, practice.payload)
+    }
     assert.deepEqual(panels, [200, 200])
+    assert.equal((await aiStatus()).count, 20)
     assert.deepEqual(
       latest.projects[0].guided[0].panels.map((r) => r.receipts.length),
       [3, 5],
     )
     assert.deepEqual(errors, [])
     console.log(
-      'PASS: difficulty, proposal, draft pilot, QA, paused reload, return, approval, feedback, 8 single and 5+3 panel mock requests, 2 private local exports.',
+      'PASS: difficulty, proposal, draft pilot, two-model screen, deferral, QA, paused reload, return, approval, feedback, 12 single and 5+3 panel mock requests, 2 private local exports.',
     )
   } catch (e) {
     console.error(errors, (await p.locator('body').innerText()).slice(-1600))

@@ -486,6 +486,7 @@ function Configure({ status: s, saved }: { status: Status; saved: (s: Status) =>
 }
 
 type ActionProps = {
+  expectedModel?: string
   coverage?: boolean
   operation: Operation
   label: string
@@ -497,6 +498,7 @@ type ActionProps = {
   className?: string
 }
 export function AIAction({
+  expectedModel,
   coverage,
   operation,
   label,
@@ -550,7 +552,7 @@ export function AIAction({
     }
   }
   async function run() {
-    if (!preview || active.current) return
+    if (!preview || active.current || (expectedModel && preview.model !== expectedModel)) return
     active.current = true
     send(true)
     bad('')
@@ -578,7 +580,8 @@ export function AIAction({
     }
   }
   const s = preview?.status
-  const canRun = s?.ready && !s.busy && s.count < s.ceiling
+  const wrongModel = !!expectedModel && preview?.model !== expectedModel
+  const canRun = s?.ready && !s.busy && s.count < s.ceiling && !wrongModel
   return (
     <>
       <button
@@ -710,6 +713,7 @@ export function AIAction({
                     <pre>{JSON.stringify(preview.schema, null, 2)}</pre>
                   </details>
                 </details>
+                {wrongModel && <p className="warning">This screen requires {expectedModel}. Use Settings above to change the answer model before sending.</p>}
                 {s.problem ? (
                   <ErrorBox error={s.problem} />
                 ) : !s.ready ? (

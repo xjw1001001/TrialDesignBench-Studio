@@ -154,23 +154,29 @@ def response(data, fields):
         text, code = answer(q["prompt"])
         return dict(answers=[dict(id=q["id"], answer=text, code=code)])
     if "verdicts" in fields:
-        return dict(verdicts=[dict(id=c["id"], verdict="fail" if c["text"] == WRONG else "pass",
+        return dict(verdicts=[dict(id=c["id"], verdict="fail" if c["text"] == WRONG or (
+                                    c["dimension"] == "Calculated value" and "4 days" in q["answer"]
+                                ) else "pass",
                                     rationale="Day 30 was included." if c["text"] == WRONG else "Synthetic match.")
                               for q in data["questions"] for c in q["criteria"]])
     if "code" in fields:
         if "extracted_value" in fields:
             return dict(extracted_value="Day 30 is eligible.", code="print(30)")
-        return dict(inputs_used="Day 26 and day 30", method="Inclusive counting", calculated_value="5 days",
+        value = "5 days" if "r_stdout" in data["instruction"] else "4 days"
+        return dict(inputs_used="Day 26 and day 30", method="Inclusive counting", calculated_value=value,
                     code="print(30 - 26 + 1)")
     raise ValueError("Unsupported fictional request.")
 
 
 def provider(config, _system, content, schema, _limit):
-    return dict(model=config.model, inputTokens=100, outputTokens=20,
-                value=response(json.loads(content), schema["properties"]))
+    data = json.loads(content)
+    value = response(data, schema["properties"])
+    if config.model == "offline-fixture-b" and "answers" in value and data["questions"][0]["prompt"] == COUNT:
+        value["answers"][0].update(answer="4 days", code="print(30 - 26)")
+    return dict(model=config.model, inputTokens=100, outputTokens=20, value=value)
 
 
-def fixture(storage):
+def fixture(storage, *, harbor=False):
     from backend.app import create_app
 
     app = create_app(storage=storage)
@@ -183,7 +189,7 @@ def fixture(storage):
         if path == "/api/paper-fixture" and request.method == "GET":
             return JSONResponse({"offline": True, "trial": TRIAL})
         if path.startswith(("/api/harbor", "/api/contribute", "/api/ai/plan")) or (
-            "/execution" in path and request.method == "POST"
+            not harbor and "/execution" in path and request.method == "POST"
         ):
             return JSONResponse({"detail": "External services and Docker are disabled in this fixture."}, 403)
         return await call_next(request)
@@ -194,7 +200,10 @@ def fixture(storage):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=int(os.environ.get("STUDIO_TEST_PORT", "8940")))
-    port = parser.parse_args().port
+    parser.add_argument("--harbor", action="store_true",
+                        help="Allow confirmed isolated execution of the fixture's preset R scripts.")
+    args = parser.parse_args()
+    port = args.port
     with TemporaryDirectory(prefix="studio-paper-test-") as tmp, patch.dict(os.environ, {
         "STUDIO_DATA_DIR": tmp, "STUDIO_PAPERS": "1",
         **{f"STUDIO_AI_{role}_MODEL": "offline-fixture" for role in ("AUTHOR", "ANSWER", "JUDGE")},
@@ -202,4 +211,4 @@ if __name__ == "__main__":
         "STUDIO_AI_MODEL": "offline-fixture", "STUDIO_HF_AUTHOR": "", "STUDIO_HF_TOKEN": "",
     }), patch("backend.app.load_seed", seed):
         print(f"http://127.0.0.1:{port}/#workflow?mode=paper&trial={TRIAL}", flush=True)
-        uvicorn.run(fixture(Path(tmp)), host="127.0.0.1", port=port, access_log=False)
+        uvicorn.run(fixture(Path(tmp), harbor=args.harbor), host="127.0.0.1", port=port, access_log=False)

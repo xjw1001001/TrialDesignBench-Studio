@@ -215,11 +215,20 @@ class AIService:
             self.pending.clear()
             return self.status()
 
-    def _prepare(self, body):
+    def _prepare(self, body, *, model_override=None):
         op, payload = body.get("operation"), body.get("payload")
         _require(isinstance(op, str) and op in ROLE_FOR and isinstance(payload, dict), "Unknown AI operation.")
         system, content, schema = prepare(op, payload)
         config = self._config(op)
+        if model_override is not None:
+            # Only server-built experiments can select a model per call. Never
+            # change the shared session defaults or accept provider details.
+            _require(isinstance(model_override, str) and self._valid_model(model_override),
+                     "Choose a valid model ID.")
+            if self.plan.current:
+                _require(model_override in {m["slug"] for m in self.plan.models},
+                         "Choose a model available on your ChatGPT plan.", 409)
+            config = Provider(config.kind, config.base_url, config.key, model_override)
         # Whole-study drafts include several answers and rubrics. Use the larger output
         # budget while keeping the author role and its selected model.
         budget = op if op in DEFAULT_LIMITS else "questions"

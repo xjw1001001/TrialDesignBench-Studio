@@ -1,0 +1,42 @@
+.strong-screen {
+  padding: 16px;
+  border: 1px solid var(--line, #cbdedc);
+  border-radius: 12px;
+  background: #f3f9f7;
+  color: #163f39;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.strong-screen label:not(.wf-check) {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+}
+.strong-screen p,
+.strong-screen h3 {
+  margin: 0;
+}
+.strong-screen .screen-row {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 12px;
+  background: #fff;
+  border-radius: 8px;
+}
+.strong-screen summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.strong-screen details[open] summary {
+  margin-bottom: 10px;
+}
+.strong-screen input:not([type='checkbox']),
+.strong-screen textarea {
+  min-width: 0;
+  width: 100%;
+}
+.strong-screen details button {
+  margin-top: 8px;
+}

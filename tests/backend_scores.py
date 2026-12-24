@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from backend.score_task import score_task
+from packages.tdb_assist.screen import screen_models
 
 HAVE_TDB = find_spec("trialdesignbench") is not None
 
@@ -16,6 +17,45 @@ def mark(key="c1", qid="P-001", importance="High", verdict="pass", dimension="")
 
 
 class CalibrationInput(unittest.TestCase):
+    def test_strong_screen_rejects_missing_provenance_and_cross_rubric_grades(self):
+        models = ["fixture-a", "fixture-b"]
+        rows = [mark("decision"), mark("secondary", importance="Low")]
+        a, b = [dict(model=m, requestedModel=m, criteria=rows) for m in models]
+
+        def screen(attempts):
+            return screen_models(models, attempts, ["decision"])
+
+        self.assertEqual(screen([a])["status"], "pending")
+        self.assertEqual(screen([a, b])["status"], "revise")
+        for invalid in [
+            dict(model=models[1], criteria=rows), dict(b, requestedModel="other"),
+            a, {}, None, dict(b, criteria=[rows[0], mark("different")]),
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                screen([a, invalid])
+        with self.assertRaises(ValueError):
+            screen_models(models, [], [])
+
+    @unittest.skipUnless(HAVE_TDB, "Install TDB for native scoring")
+    def test_key_outcome_distinct_from_native_score(self):
+        rows = [mark("decision", verdict="fail")] + [mark(f"c{i}") for i in range(10)]
+        plain = score_task({"criteria": rows})
+        checked = score_task({"criteria": rows, "keyIds": ["decision", "c1"]})
+        self.assertEqual(checked["conclusion"], dict(status="fail", passed=1, total=2,
+                                                      failed=["decision"], unclear=[]))
+        self.assertGreater(checked["mean"], .9)
+        self.assertEqual(plain, {k: v for k, v in checked.items() if k != "conclusion"})
+        rows[0]["verdict"] = "unclear"
+        self.assertEqual(score_task({"criteria": rows, "keyIds": ["decision"]})["conclusion"]["status"], "unclear")
+
+    def test_key_outcome_rejects_stale_or_invalid_rows(self):
+        rows = [mark(), mark("c2", importance="Medium"), mark("c3")]
+        for keys in ([], ["c1", "c1"], ["c2"], ["c4"], ["c1", "c2", "c3"], None, "c1"):
+            with self.subTest(keys=keys), self.assertRaises(ValueError):
+                score_task({"criteria": rows, "keyIds": keys})
+        with self.assertRaises(ValueError):
+            score_task({"criteria": [mark(), mark("c2", qid="P-002")], "keyIds": ["c1"]})
+
     def test_shape_count_and_identifiers(self):
         invalid = [
             None, [], {}, {"unrelated": []}, {"criteria": []}, {"criteria": "bad"},

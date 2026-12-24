@@ -54,6 +54,7 @@ class _Call:
     cfg: Provider
     limit: int | None
     digest: str
+    pinned: bool = False
 
     def preview(self, version_id, stage):
         size = len(self.content["image"]) if self.operation == "figure" else len(self.content)
@@ -99,21 +100,29 @@ class PaperJobs:
         calls = []
         keys = set()
         preview_bytes = 2  # JSON array brackets
-        for key, op, payload in requests:
+        for key, op, payload, *selection in requests:
             _require(isinstance(key, str) and key and key not in keys, "Each request needs one unique key.")
+            screen = stage in ("screen_answer", "screen_judge")
+            _require(not selection or (len(selection) == 1 and (screen or stage in ("r_feedback", "r_compare"))),
+                     "Model selection is reserved for optional checks.")
             keys.add(key)
             try:
-                prepared = self.service._prepare({"operation": op, "payload": deepcopy(payload)})
+                prepared = self.service._prepare({"operation": op, "payload": deepcopy(payload)},
+                                                 model_override=selection[0] if selection else None)
             except (TypeError, KeyError, ValueError, IndexError, RecursionError):
                 raise HTTPException(422, "Check the source length, question fields and scoring criteria.") from None
-            call = _Call(key, *prepared)
+            call = _Call(key, *prepared, pinned=screen)
             # Count the actual UTF-8 request list, including escaped text and
             # schemas. Stop before constructing the rest of an oversized batch.
             preview_bytes += len(encode(call.preview(version_id, stage)).encode("utf-8")) + bool(calls)
             _require(preview_bytes <= _MAX_PREVIEW_BYTES,
                      "Preview exceeds 24 MiB. Select fewer questions or use shorter source material.", 413)
             if calls:
-                _require(calls[0].cfg == call.cfg and ROLE_FOR[calls[0].operation] == ROLE_FOR[op],
+                prior = calls[0]
+                paired = (stage == "screen_answer" and len(calls) == 1 and op == prior.operation == "answer"
+                          and (prior.cfg.kind, prior.cfg.base_url, prior.cfg.key) ==
+                              (call.cfg.kind, call.cfg.base_url, call.cfg.key))
+                _require(paired or (prior.cfg == call.cfg and ROLE_FOR[prior.operation] == ROLE_FOR[op]),
                          "Preview each model and role separately.")
             calls.append(call)
 
@@ -194,6 +203,8 @@ class PaperJobs:
         try:
             reply = self.service._complete(call.cfg, token, call.system, call.content, call.schema,
                                            call.limit, receipt)
+            if call.pinned and receipt["model"] != call.cfg.model:
+                return "failed", "Model ID changed. Use the exact provider model ID for this comparison.", None
             try:
                 value = validate_result(call.operation, call.payload, reply)
                 if call.operation == "solver":

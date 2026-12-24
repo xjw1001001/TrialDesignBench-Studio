@@ -56,6 +56,21 @@ Studio stores versions, jobs and receipts in separate SQLite tables. Cancel stop
 
 **How to interpret coverage.** The five rows count questions under their assigned elements. A single question may test multiple topics, including ones in other elements. Local English text patterns and supported protocol entries from the optional design map provide a first pass. **Asked** links a matching prompt and scoring requirement. **Check** needs review. **Unasked** means no match was detected. Verify gaps against the original document, especially for scanned pages, tables and unusual wording.
 
+## Optional checks in Test results
+
+These checks are private to one question and one saved version. You can finish a set without either check. Their scores stay separate from the regular blind trial, the set average and the freeze decision.
+
+| Decision | Where to start | Additional model calls |
+| --- | --- | --- |
+| Can two strong models solve the decisive part? | **Test results → Compare models** | 2 answers and 2 grades |
+| Does actual R output change a written derivation? | Open a Protocol-only derivation → **Harbor · R verification** | 1 structured answer, then 1 revision and 2 grades. Replay itself uses no model calls. |
+
+**Compare models.** Select a question, two different model IDs on the connected provider and one or two existing High criteria. Lock the comparison. Preview both blind answers, then both independent grades. The same judge sees only one answer per request, with the same rubric and no model names or key flags. The first completed answers are retained. If interrupted, preview only the remaining calls. Exact model IDs matter, especially when a provider resolves aliases.
+
+Review the key decisions alongside the full scores. If both models pass the keys and each earns at least 90%, consider a harder case. If both miss, check the evidence and grading first. Save a note or use **Add to feedback** to draft a request for the author. You control when to send it. A question with no High criteria needs a rubric review before screening. Different model IDs do not guarantee independent reasoning.
+
+**R feedback.** [Set up Harbor](INSTALL.md#optional-code-replay) on Linux or Windows with WSL2 and Docker. Preview the structured solver and confirm the isolated replay. After a passing replay, expand **R feedback → Preview revision**. The same solver receives the public task, its prior response and the script output. Studio retains the executed R script. **Preview paired grading** sends the two written answers separately to the same judge. Inspect the changed fields and marks. The difference can reflect another attempt or grading variation as well as execution feedback. The [standalone six-call solver experiment](packages/tdb-solver/README.md#optional-r-feedback-experiment) has a separate integration API.
+
 ## Advanced workflows
 
 The following sections cover the earlier standalone tools. Use **Ctrl K** to find them or use the links below with the local server running. For the study workspace, follow [Create or review a study question set](#create-or-review-a-study-question-set) above.
@@ -81,7 +96,7 @@ Open **Guided workflows** in Studio. With the public collection installed, start
 
 1. Pick a design element and an untested case, or make an independent assessment of the original question. A new proposal gets its own draft. Review preserves the original question ID.
 2. Pin the protocol and verify the linked quotations. For an existing question, **Evidence & feedback** has four checkpoints. Verify evidence, assess Critic findings, try the optional rubric stress test and record feedback. Lock the expected outcomes for synthetic answers before scoring. Keep the original if the checks pass, pause or proceed to revision.
-3. Edit the public question, private solution, decision rule and Add criteria. **Try this draft** previews a blind model answer and a separate grading request. The local TrialDesignBench Python package calculates points from the judge’s marks. A change to the question or protocol needs a fresh answer. A rubric edit lets you regrade the same answer. Retest any locked synthetic cases before submitting. For calculations, record an independent R check. Studio never runs generated R in the host process.
+3. Edit the public question, private solution, decision rule and Add criteria. **Try this draft** previews a blind model answer and a separate grading request. For a Hard proposal, optionally expand **Strong-model screen**. Lock two distinct model IDs and one or two decisive High Add criteria. Confirm each request, switching the answer model in preview settings as prompted. Practice answers remain separate. A changed prompt or protocol needs a fresh answer. A rubric edit lets you regrade an ordinary answer. Retest locked synthetic cases and record an independent R check for calculations. Studio never runs generated R in the host process.
 4. Switch to a different local reviewer. Compare both versions, verify the source, inspect the retest and check rubric coverage. Requesting changes reopens the draft. Approval closes the QA review and preserves the evidence and ratings in **Feedback loop**. Harbor comparisons are optional after approval.
 5. Inspect the full question set in **Contribute**, including every unchanged original. Resolve flagged rows before submitting to HF. [Handoff and operator settings](src/contribute/README.md) cover local export, manual submission and the optional confirmed direct upload.
 6. Check the receipt. A local file remains pending HF submission. A user-supplied record is matched locally. A direct upload requires a readback at the committed revision.

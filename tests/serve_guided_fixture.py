@@ -46,7 +46,8 @@ def guided_response(request):
         result = dict(findings=[dict(RESULT["findings"][0], sourceIndex=0, quote=data["evidence"][0])],
                       challenges=RESULT["challenges"])
     else:
-        return respond(request)
+        reply = respond(request)
+        return httpx.Response(200, json={**reply.json(), "model": json.loads(request.content)["model"]})
     return httpx.Response(200, json={"model": "offline-fixture", "status": "completed",
         "usage": {"input_tokens": 111, "output_tokens": 22},
         "output": [{"type": "message", "role": "assistant", "content": [
@@ -67,6 +68,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="guided-qa-") as tmp, patch.dict(os.environ, {
         "OPENAI_API_KEY": "test-only-transport-no-network", "OPENAI_BASE_URL": "",
         "STUDIO_AI_BASE_URL": "", "STUDIO_AI_MODEL": "offline-fixture",
+        **{f"STUDIO_AI_{role}_MODEL": "offline-fixture" for role in ("AUTHOR", "ANSWER", "JUDGE")},
         "STUDIO_HF_AUTHOR": "", "STUDIO_HF_TOKEN": ""
     }), patch("backend.app.load_seed", seed):
         app = create_app(storage=Path(tmp))

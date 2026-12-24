@@ -21,6 +21,7 @@ import {
   type StudySet,
 } from './studySet'
 import './studySet.css'
+import { screenResult } from './screening'
 
 function Generator({ trial, group }: { trial: Trial; group?: StudySet }) {
   const { data, project, user, edit } = useApp()
@@ -324,6 +325,7 @@ function Queue({ group, trial }: { group: StudySet; trial: Trial }) {
       )}
       {drafts.map((s, i) => {
         const q = question(s)
+        const screen = screenResult(s, q, trial.workflowProtocol?.hash || '')
         const pages = [
           ...new Set(
             s.draft.evidence
@@ -344,6 +346,16 @@ function Queue({ group, trial }: { group: StudySet; trial: Trial }) {
               <span className="ss-status">{status(s)}</span>
             </div>
             <h3>{q.prompt}</h3>
+            {s.difficulty === 'hard' && screen && (
+              <small>
+                Strong-model screen ·{' '}
+                {screen.status === 'pending'
+                  ? screen.resolved
+                    ? 'Deferred'
+                    : screen.entries.filter((row) => row.complete).length + '/2 graded'
+                  : screen.status.replaceAll('_', ' ') + (screen.resolved ? ' · reviewed' : '')}
+              </small>
+            )}
             <div>
               <small>
                 Protocol {pages.length ? 'p. ' + pages.join(', ') : '· evidence needed'} ·{' '}

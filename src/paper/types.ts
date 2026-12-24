@@ -52,6 +52,20 @@ export type Review = {
   findingId?: string
   decision?: { owner: string; note: string; criterion: string }
 }
+export type ModelScreen = {
+  id: string
+  itemId: string
+  owner: string
+  at: string
+  models: string[]
+  keys: string[]
+  status: 'pending' | 'check_judging' | 'revise' | 'check_partial' | 'verify_misses' | 'compare'
+  entries: (Pick<Review, 'answer' | 'grade' | 'marks' | 'score'> & {
+    model: string
+    conclusion?: { passed: number; total: number; status: Verdict }
+  })[]
+  decision?: { owner: string; note: string; at: string }
+}
 export type Run = {
   runId: string
   stage: string
@@ -92,6 +106,7 @@ export type Edition = Version & {
   >
 }
 export type Paper = {
+  screens?: Record<string, ModelScreen>
   sourceInfo: { doc: 'Protocol' | 'SAP'; pages: number; pdf?: string | null; omitted: number[] }[]
   edition: Edition
   reviews: Record<string, Review>
@@ -102,7 +117,17 @@ export type Paper = {
   frozen: boolean
 }
 export type Stage = {
-  stage: 'answer' | 'judge' | 'solver' | 'study_set' | 'study_map' | 'plan_revision' | 'evidence_review'
+  stage:
+    | 'answer'
+    | 'judge'
+    | 'solver'
+    | 'study_set'
+    | 'study_map'
+    | 'plan_revision'
+    | 'evidence_review'
+    | 'screen_answer'
+    | 'screen_judge'
+  screenId?: string
   ids?: string[]
   feedback?: string
   counts?: number[]

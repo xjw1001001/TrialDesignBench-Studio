@@ -107,6 +107,14 @@ Choose models for authoring, answering and judging. Select **Apply settings**. F
 6. Resolve findings under **My reviews**. In **Test results**, ask for adjustments, select suggestions, review the differences and retest. A rubric-only correction can reuse a matching answer and require a new grade. A changed prompt or visible document requires a new answer. Changed model settings can also invalidate reuse.
 7. **Finalize** requires graded, scored questions with no unresolved findings. Freezing saves a local candidate for review. Peer approval and publication remain separate. **Export files** separates the public question manifest from the private review record. The manifest references source identifiers. Supply permitted source files separately and keep the review record private.
 
+### Compare two strong models
+
+From **Test results**, select **Compare models**. Choose one question and one or two decisive High criteria. Pick two different model IDs offered by the same connected provider. ChatGPT uses the account catalog. For an API endpoint use the exact model IDs the provider returns, including the judge ID. If a call reports a different ID, Studio stops that comparison batch. Review **History** and correct the connection or the unanswered slot before retrying. A different ID alone cannot establish that two models are independent.
+
+Select **Lock comparison**, inspect both outgoing prompts, then confirm the two calls. The two public requests have the same permitted source scope as an ordinary blind answer. Inspect the grading preview and confirm a second batch of two independent calls. Each grade sees the same rubric and only one submission. Key flags and the other response stay private. The first completed answer for a slot is fixed. Interrupted batches resume only missing work. You can change unanswered slots. Once an answer is recorded the keys stay fixed for that version.
+
+Review the overall score, key outcomes and reasons. A score of at least 90% for both models with every key passed is a suggestion to review difficulty. A shared miss warrants checking the evidence and judging. **Save note** records your decision locally. **Add to feedback** appends a summary to the editable feedback draft without sending a request. No comparison is required to freeze a candidate. Earlier results remain in **History** under their original version.
+
 ## Review figures before pinning a protocol
 
 Check figures, tables and missing pages against the original. Scans without selectable text need OCR. Use **Review a figure first** when available. Enter visible text yourself or preview a page for transcription. Each confirmed transcription sends a JPEG of the page to the author model and uses one request. Check permission first, verify labels, numbers and arrows, and mark only verified transcriptions as checked.
@@ -166,6 +174,12 @@ Ordinary blind answers and rubric grading keep generated code as text. To verify
 
 In an editable set, open a protocol-only question and select **Harbor · R verification → Preview structured solver**. The separate solver request needs confirmation. Inspect its response and choose **Confirm isolated replay**. Harbor runs the script twice in a disconnected container. Replay status measures execution and reproducibility. It leaves the text trial and the question set grade unchanged.
 
+### Revise a derivation after R execution
+
+A passing Protocol-only derivation with nonempty verifier output offers **R feedback → Preview revision**. Confirm one call to the original solver. Inspect the exact public task, original submission and R output before sending. The solver receives no marks or key flags. Studio ignores any suggested script changes and retains the executed script. Keep the original provider available.
+
+**Preview paired grading** prepares two independent calls, one per written answer, with the same judge, rubric and original script. Compare the changed fields and expand any criterion for reasons. The difference can include effects from the extra revision opportunity and judge variability. The experiment never replaces the original replay or the regular grade. A new experiment after editing requires a new version and a fresh replay. The full path takes four model calls including the structured solver. The R execution itself takes none.
+
 ## Compare a solving skill in Harbor
 
 [Harbor comparisons](http://127.0.0.1:8765/#harbor) compare two solvers on an approved, protocol-backed question with verified evidence and Add criteria. Review both public packets and the [solving skill](solver-skills/trial-design-reproduction/SKILL.md). Only the treatment receives the skill. Confirm each answer within 15 minutes of release. A matched plan comparison needs two answering calls from the same session. External solvers can exchange JSON packets.
@@ -209,7 +223,8 @@ Browser checks use Chrome and the Playwright dependency installed by `npm ci`. R
 | Terminal 1 | Terminal 2 |
 | --- | --- |
 | `python -B tests/serve_paper_fixture.py` | `node tests/paper_smoke.cjs` |
+| `python -B tests/serve_paper_fixture.py --harbor` | `node tests/paper_smoke.cjs --harbor` |
 | `python -B tests/serve_guided_fixture.py` | `node tests/guided_smoke.cjs` |
 | `python -B tests/serve_guided_fixture.py` | `node tests/guided_stress_smoke.cjs` |
 
-Stop each fixture with Ctrl+C. For a busy port, set the same `STUDIO_TEST_PORT` in both shells before starting. The study test checks creation, feedback, Coverage, blind answers, grading, revision, selective retesting, freezing and guided handoff. See [Studio checks](.github/workflows/checks.yml) for continuous integration.
+Stop each fixture with Ctrl+C. For a busy port, set the same `STUDIO_TEST_PORT` in both shells before starting. The study test checks creation, feedback, Coverage, blind answers, grading, revision, selective retesting, model comparison, freezing and guided handoff. Only the optional `--harbor` row requires a working Harbor runtime. It uses real isolated execution with simulated model replies and checks a four-day answer revised to five, paired grading and unchanged regular scores. See [Studio checks](.github/workflows/checks.yml) for continuous integration.

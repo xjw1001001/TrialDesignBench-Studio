@@ -2,10 +2,16 @@ import { useEffect, useState } from 'react'
 import { Download, Play } from 'lucide-react'
 import { Modal, download, stamp } from '../core'
 import type { HarborReplay, HarborScore } from '../harbor'
+import { RFeedback } from './RFeedback'
 
 type Props = {
   versionId: string
   itemId: string
+  kind: 'extraction_only' | 'derivation_required'
+  onRefresh?: () => Promise<unknown>
+  pendingSolver?: boolean
+  solverError?: string
+  readOnly?: boolean
   solver?: { runId: string; value: unknown }
   launch: () => void
   close: () => void
@@ -46,7 +52,17 @@ export function Execution(props: Props) {
   )
 }
 
-function ReplayPanel({ versionId, itemId, solver, launch }: Props) {
+function ReplayPanel({
+  versionId,
+  itemId,
+  kind,
+  solver,
+  launch,
+  onRefresh,
+  pendingSolver,
+  solverError,
+  readOnly,
+}: Props) {
   const url = '/api/papers/' + encodeURIComponent(versionId) + '/execution'
   const [history, setHistory] = useState<Replay[]>()
   const [row, setRow] = useState<Replay>()
@@ -57,7 +73,7 @@ function ReplayPanel({ versionId, itemId, solver, launch }: Props) {
   const solverId = solver?.runId
   const pending = solverId && history && !history.some((r) => r.runId === solverId)
   const current = solver && (!row || row.runId === solverId)
-  const canStart = history && current && (!row || row.status === 'failed')
+  const canStart = !pendingSolver && !readOnly && history && current && (!row || row.status === 'failed')
   const packet = row?.packet
 
   useEffect(() => {
@@ -128,6 +144,9 @@ function ReplayPanel({ versionId, itemId, solver, launch }: Props) {
         a disconnected container. The text trial and the paper score stay unchanged.
       </p>
       {!history && !error && <p role="status">Loading execution history…</p>}
+      {pendingSolver && <p role="status">Preparing the structured answer… You can close this window.</p>}
+      {solverError && !pendingSolver && <p role="alert" className="warning">{solverError}</p>}
+      {readOnly && history && !row && <p className="hint">No replay for this answer before the set was frozen.</p>}
       {history && history.length > (pending ? 0 : 1) && (
         <label>
           Execution history
@@ -156,7 +175,7 @@ function ReplayPanel({ versionId, itemId, solver, launch }: Props) {
           <span className="hint">Requires the local Harbor runtime and Docker.</span>
         </div>
       )}
-      {history && !solver && (
+      {history && !solver && !pendingSolver && !readOnly && (
         <div className="actions">
           <button className="btn brandbtn" disabled={busy} onClick={launch}>Preview structured solver</button>
         </div>
@@ -170,33 +189,38 @@ function ReplayPanel({ versionId, itemId, solver, launch }: Props) {
           {row.replay.stdout && <details><summary>Verifier output</summary><pre>{row.replay.stdout}</pre></details>}
         </div>
       )}
-      {row && packet && (
-        <div className="stack">
-          <h3>Independent judgment</h3>
-          <p className="warning">This packet contains private criteria. Give it only to an approved independent judge in a fresh session.</p>
-          <div className="actions">
-            <button className="btn" onClick={() => download('private-judge-' + row.id + '.json', packet)}>
-              <Download /> Download private packet
-            </button>
+      {row?.replay?.status === 'passed' && kind === 'derivation_required' && (
+        <RFeedback key={row.id} url={url + '/' + row.id + '/feedback'} onRefresh={onRefresh} readOnly={readOnly} />
+      )}
+      {row && packet && !readOnly && (
+        <details>
+          <summary>External judgment · original answer</summary>
+          <div className="stack">
+            <p className="warning">This packet contains private criteria. Give it only to an approved independent judge in a fresh session.</p>
+            <div className="actions">
+              <button className="btn" onClick={() => download('private-judge-' + row.id + '.json', packet)}>
+                <Download /> Download private packet
+              </button>
+            </div>
+            <label>Import judgment JSON
+              <input key={row.id} disabled={busy} type="file" accept=".json" onChange={(e) => readReply(e.target.files?.[0])} />
+            </label>
+            {reply && (
+              <>
+                <details><summary>Review {reply.results.length} verdicts</summary><pre>{JSON.stringify(reply, null, 2)}</pre></details>
+                <div className="actions">
+                  <button disabled={busy} className="btn brandbtn" onClick={() => save(url + '/' + row.id + '/grade', { reply })}>
+                    Confirm and score
+                  </button>
+                </div>
+              </>
+            )}
           </div>
-          <label>Import judgment JSON
-            <input key={row.id} disabled={busy} type="file" accept=".json" onChange={(e) => readReply(e.target.files?.[0])} />
-          </label>
-          {reply && (
-            <>
-              <details><summary>Review {reply.results.length} verdicts</summary><pre>{JSON.stringify(reply, null, 2)}</pre></details>
-              <div className="actions">
-                <button disabled={busy} className="btn brandbtn" onClick={() => save(url + '/' + row.id + '/grade', { reply })}>
-                  Confirm and score
-                </button>
-              </div>
-            </>
-          )}
-        </div>
+        </details>
       )}
       {row?.score && (
         <details>
-          <summary>Rubric score · {row.score.earned} / {row.score.possible} points</summary>
+          <summary>Original external score · {row.score.earned} / {row.score.possible} points</summary>
           {row.score.criteria.map((c) => (
             <p key={c.id}><b>{c.verdict} · {c.text}</b><br />{c.rationale}</p>
           ))}

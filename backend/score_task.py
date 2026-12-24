@@ -43,7 +43,15 @@ def _validate(payload: dict) -> list[dict]:
 
 def score_task(payload: dict) -> dict:
     """Return an equally weighted question mean and pooled dimension scores."""
-    rows = _validate(payload)
+    diagnostic = None
+    if isinstance(payload, dict) and set(payload) == {"criteria", "keyIds"}:
+        from packages.tdb_assist.screen import conclusion
+        rows = _validate({"criteria": payload["criteria"]})
+        if len({r["question"] for r in rows}) != 1:
+            raise ValueError("Screen one draft question at a time.")
+        diagnostic = conclusion(rows, payload["keyIds"])
+    else:
+        rows = _validate(payload)
     try:
         from trialdesignbench.scoring import (
             SCORING_VERSION, dimension_means, score_question, task_rubric_score,
@@ -75,6 +83,7 @@ def score_task(payload: dict) -> dict:
             counts=native.counts, criteria=tuple(items),
         ))
     return {
+        **({"conclusion": diagnostic} if diagnostic else {}),
         "version": str(SCORING_VERSION),
         "mean": task_rubric_score(grades),
         "questions": [

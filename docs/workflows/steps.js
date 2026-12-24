@@ -177,8 +177,8 @@ const journeys = (() => {
           'Write|写题',
           'Align the task and scoring|让题干和评分要求一一对应',
           'In Write, edit the prompt, private answer, underlying decision and one checkable requirement per Add row. For a calculation, include an independent R check or a verification record.|在 Write 编辑题干、私有答案和背后的决策。每条 Add 只检查一项要求。计算题还需独立 R 复算或核验记录。',
-          'Preview draft request asks Write Agent for a candidate. Inspect it before Apply draft and rubric. Check Critic findings and use Try this draft to see a model answer and its marks while editing.|Preview draft request 可让 Write Agent 起草。审阅后再点 Apply draft and rubric。查看 Critic 的发现，编辑时还可用 Try this draft 查看模型试答及逐项评分。',
-          'The prompt asks for both cases, scoring covers both, and you have confirmed the submission checklist.|题干和评分要求均覆盖两个分支，提交清单已确认。',
+          'Check the draft and rubric. In Try this draft, Hard proposals have an optional Strong-model screen. Select two model IDs and one or two decisive High Add criteria. Preview each answer and grade separately. Switch the answer model in Settings when prompted.|先核对草稿和 rubric。Hard 题可在 Try this draft 中展开 Strong-model screen。选两个模型和一至两条关键 High Add 评分项。分别预览试答和判卷，按提示在 Settings 切换答题模型。',
+          'If both pass the keys and each scores at least 90%, consider a harder case. A changed draft needs a fresh comparison. You can submit without this check.|若两个模型关键项全对且各得至少 90%，可考虑增加难度。改题后需重新比较。跳过筛查也可以提交。',
           'Resolve validation warnings before sending. Deduct remains local and blocks this contribution path.|先解决校验提示再送审。Deduct 仅供本地使用，会阻止此处的贡献流程。',
           'Write',
           [

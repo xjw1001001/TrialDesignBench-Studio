@@ -4,6 +4,13 @@ import { addCriteria, blindGrade, type Challenge } from '../critic'
 import type { Question } from '../types'
 
 export type StressScore = {
+  conclusion?: {
+    status: 'pass' | 'fail' | 'unclear'
+    passed: number
+    total: number
+    failed: string[]
+    unclear: string[]
+  }
   version: string
   earned: number
   possible: number
@@ -111,9 +118,40 @@ function checkedMarks(q: Question, marks: Mark[]) {
   return marks
 }
 
+// Keep the key selection private in the browser. Existing local scoring servers can
+// continue to calculate unchanged TDB points, including during a long-running study.
+export function conclusionFor(
+  q: Question,
+  marks: Mark[],
+  keys: string[],
+): NonNullable<StressScore['conclusion']> {
+  const add = addCriteria(q.criteria)
+  const valid = checkedMarks(q, marks)
+  if (
+    keys.length < 1 ||
+    keys.length > 2 ||
+    new Set(keys).size !== keys.length ||
+    keys.some((key) => add[valid.findIndex((m) => m.id === key)]?.importance !== 'High')
+  )
+    throw Error('Choose one or two High Add outcomes from this rubric.')
+  const failed = keys.filter((key) => valid.some((m) => m.id === key && m.verdict === 'fail'))
+  const unclear = keys.filter((key) => valid.some((m) => m.id === key && m.verdict === 'unclear'))
+  return {
+    status: failed.length ? 'fail' : unclear.length ? 'unclear' : 'pass',
+    failed,
+    unclear,
+    total: keys.length,
+    passed: keys.length - failed.length - unclear.length,
+  }
+}
+
 // Only Add IDs, weights, dimensions and verdicts go to the local TrialDesignBench scorer.
 // An invalid full release (e.g. a missing dimension) can still be probed diagnostically.
-export async function scoreMarks(q: Question, marks: Mark[]): Promise<StressScore> {
+export async function scoreMarks(
+  q: Question,
+  marks: Mark[],
+  keyIds?: string[],
+): Promise<StressScore> {
   const add = addCriteria(q.criteria)
   const criteria = checkedMarks(q, marks).map(({ id, verdict }, i) => ({
     id,
@@ -146,7 +184,13 @@ export async function scoreMarks(q: Question, marks: Mark[]): Promise<StressScor
         ? result.detail
         : 'Local scoring failed. Check the Studio server and retry.',
     )
-  return { version: result.version, earned: row.earned, possible: row.possible, score: row.score }
+  return {
+    version: result.version,
+    earned: row.earned,
+    possible: row.possible,
+    score: row.score,
+    ...(keyIds && { conclusion: conclusionFor(q, marks, keyIds) }),
+  }
 }
 
 export function recordStress(
