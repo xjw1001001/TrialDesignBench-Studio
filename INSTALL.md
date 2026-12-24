@@ -1,6 +1,6 @@
 # Install and run TrialDesignBench Studio
 
-Start with [the English example](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html) or [中文示例](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html) on GitHub Pages. These pages are a static walkthrough. To work with your own protocol, build Studio once and start its local server.
+Start with the interactive guides in [English](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en) or [中文](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh) on GitHub Pages. These examples use simulated results. To work with your own protocol, build Studio once and start its local server.
 
 | Goal | Command after installation | Storage |
 | --- | --- | --- |
@@ -198,11 +198,11 @@ The public website is a fixed snapshot served from `docs/`. To regenerate galler
 
 ## Publish the static walkthroughs
 
-For a fork, enable **Settings → Pages → Deploy from a branch**, choose **main** and **/docs**, then save. The gallery lives at the site root. The new walkthroughs use `study/en.html` and `study/zh.html`. Open `#review/1` or `#create/1` on either page to share a particular example. The public site uses relative paths. When forking, update the repository and live test links to your own owner and repository.
+For a fork, enable **Settings → Pages → Deploy from a branch**, choose **main** and **/docs**, then save. The gallery lives at the site root. The guide directory at `workflows/` follows the browser language. Use `workflows/?lang=en` or `workflows/?lang=zh` to share a specific language. To link directly to a study example, append `#review/1` or `#create/1` to `study/en.html` or `study/zh.html`. The public site uses relative paths. When forking, update the repository and live test links to your own owner and repository.
 
 Publish only the curated static files in `docs/`. Keep databases, PDFs, credentials, local answers, review records and model receipts outside that folder. The local app requires Python and private storage. Uploading its `dist/` folder to Pages cannot provide the Studio API.
 
-After `npm ci`, run `node tests/study_guide_smoke.cjs` with Chrome installed to check both languages and example paths offline. Add `--live` after a Pages deployment to verify the published version. The separate `node tests/workflow_guides_smoke.cjs` command covers the older walkthroughs.
+After `npm ci`, use Chrome to run `node tests/guide_hub_smoke.cjs` for both languages and return paths, `node tests/study_guide_smoke.cjs` for the two study examples and `node tests/workflow_guides_smoke.cjs` for the seven workflow chapters. These checks run offline by default. Add `--live` to each command to verify the published site. Run `node tests/tutorial_smoke.cjs` and `node tests/gallery_coverage_smoke.cjs` locally to check the screenshot lessons, Critic Agent and public gallery.
 
 ## Verify changes
 

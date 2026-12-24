@@ -449,7 +449,7 @@
     root.innerHTML = `
     <header><div class="wrap top">
       <a href="../" class="brand">${logo}<span>TrialDesignBench <em>Studio</em></span></a>
-      <nav><a href="${repo}/blob/main/${t('INSTALL.md', 'README.zh-CN.md#安装')}">${t('Install Studio', '安装 Studio')} ↗</a>
+      <nav><a class="guides-home" href="../workflows/?lang=${t('en', 'zh')}">${t('All guides', '全部演练')}</a>
       <a class="lang" hreflang="${other}" href="${alt}" lang="${other}">${t('中文', 'English')}</a></nav>
     </div></header>
     <main class="wrap">
@@ -472,7 +472,7 @@
     </main>
     <footer class="wrap">
       <span>${isReview ? `${t('Adapted from', '改编自')} <a href="../#rationale-302/P-007">TrialDesignBench · P-007</a> · © 2026 trialdesignbench authors · <a href="../LICENSE.txt">MIT</a>` : `<a href="${repo}/blob/main/tests/serve_paper_fixture.py">${t('Try the offline example locally', '本地离线练习源码')}</a>`}</span>
-      <a href="../workflows/${zh ? 'zh' : 'en'}.html">${t('More workflows', '更多工作流')} ↗</a>
+      <a href="${repo}/blob/main/${t('INSTALL.md', 'README.zh-CN.md#安装')}">${t('Install Studio', '安装 Studio')} ↗</a>
     </footer>`
   }
   function load() {

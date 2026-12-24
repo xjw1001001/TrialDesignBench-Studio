@@ -10,7 +10,7 @@
       content="Practice writing trial design questions, testing scoring criteria with Critic Agent, reviewing evidence and retesting revisions in TrialDesignBench Studio."
     />
     <title>Interactive tutorials · TrialDesignBench Studio</title>
-    <link rel="stylesheet" href="./guide.css" />
+    <link rel="stylesheet" href="./guide.css?v=86c1322c" />
     <link rel="stylesheet" href="./critic.css" />
   </head>
   <body>
@@ -144,7 +144,7 @@
     </svg>
     <header>
       <div class="wrap top">
-        <a class="brand" href="../"
+        <a id="gallery" class="brand" href="../" aria-label="TrialDesignBench Studio"
           ><svg width="32" height="32" viewBox="0 0 40 40" aria-hidden="true">
             <rect width="40" height="40" rx="11" fill="#84e0c1" />
             <path
@@ -158,7 +158,9 @@
           ><span>TrialDesignBench <b>Studio</b></span></a
         >
         <nav>
-          <a id="home" href="#"></a><a id="gallery" href="../"></a><button id="language"></button>
+          <a class="guides-home" href="../workflows/"></a>
+          <a id="home" href="#"></a>
+          <button id="language"></button>
         </nav>
       </div>
     </header>
@@ -169,6 +171,6 @@
     >
     <dialog id="overlay"></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
-    <script type="module" src="./guide.js"></script>
+    <script type="module" src="./guide.js?v=18148039"></script>
   </body>
 </html>

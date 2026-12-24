@@ -23,6 +23,8 @@ async function walk(browser, lang, width, { frames, groups, copy, quizzes }) {
   const files = new Set([
     'index.html',
     'submissions.json',
+    'workflows/index.html',
+    'workflows/guides.css',
     'tutorial/index.html',
     'tutorial/guide.css',
     'tutorial/guide.js',
@@ -75,11 +77,13 @@ async function walk(browser, lang, width, { frames, groups, copy, quizzes }) {
     await page.goto(base)
     await page.locator('.study h2').waitFor()
     await layout('gallery')
-    assert.equal(await page.locator('a[href="./tutorial/#critic/1"]').count(), 1)
-    await page.locator('a[href="./tutorial/"]').click()
+    await page.locator('a[href="./workflows/?lang=' + lang + '"]').click()
+    await layout('guide directory')
+    const fromDirectory = (hash) => page.locator('a[href="../tutorial/?lang=' + lang + hash + '"]')
+    assert.equal(await fromDirectory('#critic/1').count(), 1)
+    await fromDirectory('').click()
     await page.locator('.landing').waitFor()
-    assert.equal(page.url(), tutorial)
-    await page.goto(tutorial + '?lang=' + lang)
+    assert.equal(page.url(), tutorial + '?lang=' + lang)
     await page.locator('.cl-entry').click()
     const expected = [
       [

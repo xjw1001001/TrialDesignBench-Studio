@@ -3,20 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Study walkthrough · 研究工作区演练</title>
-    <link rel="stylesheet" href="./study.css" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Interactive guides · 交互式演练 · TrialDesignBench Studio</title>
+    <script>
+      // Keep old directory bookmarks working. Individual study URLs stay unchanged.
+      const lang = new URLSearchParams(location.search).get('lang')
+      const directory = location.protocol === 'file:' ? '../workflows/index.html' : '../workflows/'
+      location.replace(directory + (lang === 'en' || lang === 'zh' ? '?lang=' + lang : ''))
+    </script>
   </head>
-  <body class="welcome">
-    <main class="card">
-      <div class="eyebrow">TrialDesignBench Studio</div>
-      <h1>Study walkthrough</h1>
-      <h2 lang="zh-Hans">研究工作区演练</h2>
-      <p>Review a public question set or draft one from a fictional study.</p>
-      <p lang="zh-Hans">审阅一套公开题目，或从虚构的研究方案起草新题。</p>
-      <nav>
-        <a class="primary" href="./en.html">English →</a>
-        <a lang="zh-Hans" class="primary" href="./zh.html">中文 →</a>
-      </nav>
-    </main>
+  <body>
+    <a href="../workflows/?lang=en">Interactive guides</a>
+    <a href="../workflows/?lang=zh" lang="zh-Hans">交互式演练</a>
   </body>
 </html>

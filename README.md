@@ -1,6 +1,6 @@
 # TrialDesignBench Studio
 
-[中文安装与使用](README.zh-CN.md) · [Installation and deployment](INSTALL.md) · [Try the interactive example](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html) · [MIT license for code](LICENSE)
+[中文安装与使用](README.zh-CN.md) · [Installation and deployment](INSTALL.md) · [Interactive guides](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en) · [MIT license for code](LICENSE)
 
 **Build and review an entire clinical trial design question set in one study workspace.** Start with a protocol or a submitted set. Check coverage, propose revisions, compare blind answers with the rubric and retest only the work affected by each edit.
 
@@ -13,7 +13,7 @@ This is an independent, local research prototype built around [TrialDesignBench]
 | Review all eight public RATIONALE-302 questions. For P-007, compare a rubric-only regrade with a prompt rewrite. | [Review a set](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#review/1) | [审阅题库](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#review/1) |
 | Start from the fictional VISIT-01 protocol, add a derivation through feedback, test the new item and freeze the candidate. | [Create from study](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#create/1) | [从零出题](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#create/1) |
 
-The GitHub Pages examples are static. They simulate model responses and grades, need no sign-in and cannot read your local workspace. Switch languages at any step. The [gallery](https://xjw1001001.github.io/TrialDesignBench-Studio/) contains published submissions. The seven earlier, task-specific guides remain available in [English](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html) and [中文](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/zh.html).
+The GitHub Pages examples simulate model responses and grades. They need no sign-in and cannot read your local workspace. Switch languages at any step. The guide directory in [English](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en) and [中文](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh) also includes task-specific guides, Critic Agent comparisons and screenshot exercises. Browse published submissions in the [question gallery](https://xjw1001001.github.io/TrialDesignBench-Studio/).
 
 ## Install and run locally
 

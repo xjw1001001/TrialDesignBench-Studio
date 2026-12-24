@@ -144,11 +144,12 @@
       <a class="skip" href="#work">${t('Skip to current step', '跳转到当前步骤')}</a>
       <header class="bar">
         <div class="container">
-          <a class="brand" href="./index.html" aria-label="TrialDesignBench Studio">
+          <a class="brand" href="../" aria-label="TrialDesignBench Studio">
             <span class="logo">${icon('set')}</span>
             <span>TrialDesignBench <b>Studio</b></span>
           </a>
           <div class="toolbar">
+            <a class="guides-home" href="./?lang=${t('en', 'zh')}">${t('All guides', '全部演练')}</a>
             <button class="copy" aria-label="${t('Copy step link', '复制本步链接')}" title="${t('Copy step link', '复制本步链接')}">${icon('link')}<span>${t('Copy link', '复制链接')}</span></button>
             <nav aria-label="${language}" class="lang">
               <a lang="en" hreflang="en" href="./en.html${hash}" ${!zh ? 'aria-current="page"' : ''}>EN</a>

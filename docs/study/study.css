@@ -414,15 +414,6 @@ footer.wrap {
   color: var(--muted);
   font-size: 0.82rem;
 }
-.welcome main {
-  padding: clamp(24px, 6vw, 65px);
-  width: min(630px, 92vw);
-  margin: 14vh auto 0;
-}
-.welcome h2,
-.welcome nav {
-  margin: 16px 0;
-}
 @media (max-width: 860px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);

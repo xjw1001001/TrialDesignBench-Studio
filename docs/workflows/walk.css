@@ -713,32 +713,15 @@ h2 {
 :lang(zh-Hans) h2 {
   letter-spacing: 0;
 }
-.welcome {
-  display: grid;
-  min-height: 100vh;
-  place-items: center;
-  padding: 22px;
-  background: linear-gradient(140deg, #edf9f3, #e4edee);
+.guides-home {
+  font-size: 14px;
+  font-weight: 600;
+  color: #a4e4d2;
+  padding-block: 10px;
 }
-.welcome main {
-  max-width: 575px;
-  background: white;
-  border-radius: 19px;
-  box-shadow: 0 9px 50px #194c421a;
-  padding: clamp(20px, 5vw, 48px);
-}
-.welcome h1 {
-  margin: 14px 0;
-  line-height: 1.2;
-  font-size: clamp(24px, 5vw, 35px);
-}
-.welcome p {
-  margin-top: 9px;
-  color: var(--quiet);
-}
-.welcome .toolbar {
-  margin-top: 28px;
-  flex-wrap: wrap;
+.guides-home:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 @media (max-width: 1130px) {
   .container {
@@ -975,6 +958,9 @@ h2 {
   }
 }
 @media (max-width: 519px) {
+  .brand span:not(.logo) {
+    display: none;
+  }
   .steps:has(a:nth-child(7)) {
     display: grid;
     grid-template-columns: repeat(4, 1fr);

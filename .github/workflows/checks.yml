@@ -48,6 +48,7 @@ jobs:
           node tests/feedback_smoke.cjs
           node tests/lab_smoke.cjs
           node tests/study_set_smoke.cjs
+          node tests/guide_hub_smoke.cjs
           node tests/workflow_guides_smoke.cjs
           node tests/study_guide_smoke.cjs
       - name: Exercise study drafting, blind grading and selective retest offline

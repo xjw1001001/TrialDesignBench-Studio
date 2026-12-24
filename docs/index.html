@@ -46,7 +46,6 @@
     .brand span { font-weight: 450; color: #a5e7d2; }
     .top-links { font-size: .86rem; color: #e0efed; gap: 26px; }
     .top-links a:hover { color: #9ce9d2; }
-    .top-links .tutorial-link { color: #a5e7d2; font-weight: 650; }
     .top-links a:last-child { border: 1px solid #537179; padding: 7px 13px; border-radius: 7px; }
     .hero { padding-block: 40px 33px; border-bottom: 1px solid var(--line); gap: 42px; }
     .kicker { font-size: .69rem; letter-spacing: .15em; font-weight: 750; color: var(--teal); text-transform: uppercase; }
@@ -54,8 +53,11 @@
     .hero .kicker::before { content: ''; width: 25px; height: 2px; background: #3d9c84; }
     h1 { font: 500 clamp(2.25rem, 4.3vw, 3.55rem)/1.08 var(--serif); letter-spacing: -.047em; margin: 8px 0 12px; }
     .hero p { max-width: 62ch; color: var(--sub); font-size: .96rem; }
-    .hero .guides { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-top: 15px; font-size: .87rem; }
-    .guides a { color: #086f59; text-decoration: underline; text-underline-offset: 4px; font-weight: 650; }
+    .guides { display: inline-flex; align-items: center; margin-top: 19px; border-radius: 9px; background: var(--teal); }
+    .guides a { display: flex; align-items: center; gap: 9px; min-height: 44px; padding-inline: 15px; color: white; font-size: .9rem; font-weight: 630; text-decoration: none; }
+    .guides a:first-child { border-radius: 9px 0 0 9px; }
+    .guides a + a { border-left: 1px solid #ffffff66; border-radius: 0 9px 9px 0; font-size: .87rem; }
+    .guides a:hover { background: #075443; }
     .metrics { display: flex; flex-shrink: 0; }
     .metrics div { display: flex; flex-direction: column-reverse; padding-inline: clamp(19px, 2.2vw, 36px); }
     .metrics div + div { border-left: 1px solid #cedad6; }
@@ -182,7 +184,9 @@
       .top-links a:first-child, .top-links span, .studies, .notice, .study-picker .kicker { display: none; }
       .top-links { gap: 12px; font-size: .8rem; }
       header .wrap { gap: 8px; }
-      @media (max-width: 420px) { .brand span, .top-links a:last-child { display: none; } }
+      @media (max-width: 420px) { .brand span { display: none; } }
+      .guides { margin-top: 15px; }
+      .guides a { padding-inline: 11px; gap: 7px; font-size: .86rem; }
       .top-links a:last-child { border: none; padding: 9px 0; font-size: .8rem; }
       .hero p { font-size: .88rem; }
       .hero { padding-block: 23px 20px; gap: 16px; }
@@ -244,8 +248,6 @@
       </a>
       <nav class="top-links row" aria-label="Resources">
         <a href="#sources">Source notes</a>
-        <a class="tutorial-link" href="./tutorial/">Tutorials</a>
-        <a class="tutorial-link" href="./tutorial/#critic/1">Critic Agent</a>
         <a href="https://github.com/xjw1001001/TrialDesignBench-Studio"><span>Studio on </span>GitHub ↗</a>
       </nav>
     </div>
@@ -256,11 +258,15 @@
         <div class="kicker">Public submissions · Read only</div>
         <h1>Trial design questions</h1>
         <p>Read a study’s statistical analysis plan, try the questions, then reveal the scoring rubrics.</p>
-        <nav class="guides" aria-label="Studio workflows">
-          <b>Study walkthrough</b>
-          <a href="./study/en.html" hreflang="en">English →</a>
-          <a href="./study/zh.html" hreflang="zh" lang="zh-Hans">中文演练 →</a>
-          <a href="./workflows/">More guides</a>
+        <nav class="guides" aria-label="Interactive guides / 交互式演练">
+          <a href="./workflows/?lang=en" hreflang="en">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg>
+            Interactive guides
+          </a>
+          <a href="./workflows/?lang=zh" hreflang="zh-Hans" lang="zh-Hans">
+            交互式演练
+            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
+          </a>
         </nav>
       </div>
       <dl class="metrics" hidden>

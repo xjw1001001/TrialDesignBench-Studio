@@ -133,7 +133,7 @@ header {
 }
 .top nav a:hover,
 .top nav button:hover,
-#home {
+.guides-home {
   color: #a5e7d2;
 }
 .top nav button {
@@ -967,9 +967,6 @@ dialog::backdrop {
   .top {
     height: 56px;
   }
-  #gallery {
-    display: none;
-  }
   .top nav {
     font-size: 0.81rem;
     gap: 12px;
@@ -1114,8 +1111,11 @@ dialog::backdrop {
     font-size: 0.72rem;
   }
 }
-.walk-entry { margin: 0 0 20px; }
-.walk-entry a { color: #086854; font-weight: 650; text-underline-offset: 4px; }
+@media (max-width: 510px) {
+  .brand span {
+    display: none;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

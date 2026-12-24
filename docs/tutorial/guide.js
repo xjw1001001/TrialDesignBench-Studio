@@ -145,9 +145,6 @@ function intro() {
     ) +
     (n ? '<small>' + n + ' / ' + total + ' ' + t('steps viewed', '步已看') + '</small>' : '') +
     '</div></section>' +
-    '<div class="walk-entry"><a href="../workflows/' + t('en','zh') + '.html">' +
-    t('Walk through six Studio workflows →', '逐步演练六个 Studio 工作流 →') +
-    '</a></div>' +
     criticEntry(t) +
     '<div class="grid">' +
     cards +
@@ -513,8 +510,11 @@ function render(focus = false) {
   if (modal.open) modal.close()
   document.documentElement.lang = t('en', 'zh-Hans')
   $('#language').textContent = t('中文', 'English')
-  $('#home').textContent = t('Tutorials', '教程')
-  $('#gallery').textContent = t('Question gallery', '公开题库')
+  $('.guides-home').textContent = t('All guides', '全部演练')
+  $('.guides-home').href = '../workflows/?lang=' + t('en', 'zh')
+  $('#home').textContent = t('Chapters', '截图教程')
+  $('#home').hidden = !current && id !== 'critic'
+  $('#gallery').setAttribute('aria-label', t('Question gallery', '公开题库'))
   if (id === 'critic') {
     document.title = 'Critic Agent · ' + t('Test the rubric', '检验评分标准') + ' | TrialDesignBench Studio'
     criticLesson(app, t, i)
