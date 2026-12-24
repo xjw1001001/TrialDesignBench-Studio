@@ -1,6 +1,6 @@
 # TrialDesignBench Studio 中文指南
 
-[English](README.md) · [完整安装与运维说明](INSTALL.md) · [公开题库](https://xjw1001001.github.io/TrialDesignBench-Studio/)
+[English](README.md) · [完整安装与运维说明](INSTALL.md) · [公开题库](https://xjw1001001.github.io/TrialDesignBench-Studio/) · [代码许可 MIT](LICENSE)
 
 Studio 按研究组织题库。你可以从一份 Protocol 起草整套题，也可以导入已有题目，检查考点、给整卷反馈、盲答、判卷、修改并复测。它是围绕 [TrialDesignBench](https://github.com/BBSW-org/TrialDesignBench) 开发的独立本地研究原型。
 
@@ -96,3 +96,11 @@ python scripts/dev.py --check
 默认会话限制为 8 次。五题初稿、逐题答题和判卷预计共 11 次，调整提案另计。可先选一题，或核对预算后再调高上限。发送前检查请求预览。独立会话可以隔离上下文，同一模型仍可能重复相同的错误。重要结论请结合原始资料、独立判卷或人工复核。
 
 [更多中文演练](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/zh.html) · [添加公开题库](INSTALL.md#add-the-public-collection) · [验证测试](INSTALL.md#verify-changes)
+
+## 许可与贡献
+
+Studio 的原创代码及配套文档采用 [MIT 许可证](LICENSE)。分发软件副本或其中的主要部分时，请保留版权和许可声明。上游 TrialDesignBench 和 Studio 打包使用的组件见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+公开题目和评分标准保留[上游声明](docs/LICENSE.txt)。除另有说明外，TrialDesignBench Source 贡献者创建的元数据采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。Protocol、SAP 和原文摘录按各自来源的条款处理。分享题库或导出文件前，请先核对[数据与研究资料的使用说明](DATA_LICENSE.md)。剩余的授权和兼容性核查由 [#6](https://github.com/xjw1001001/TrialDesignBench-Studio/issues/6) 跟进。
+
+提交代码或文档请看[贡献指南](CONTRIBUTING.md)。提交题目和评分标准请走[研究题库提交流程](src/contribute/README.md)。

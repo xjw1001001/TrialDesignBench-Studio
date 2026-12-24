@@ -1,6 +1,6 @@
 # TrialDesignBench Studio
 
-[中文安装与使用](README.zh-CN.md) · [Installation and deployment](INSTALL.md) · [Try the interactive example](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html)
+[中文安装与使用](README.zh-CN.md) · [Installation and deployment](INSTALL.md) · [Try the interactive example](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html) · [MIT license for code](LICENSE)
 
 **Build and review an entire clinical trial design question set in one study workspace.** Start with a protocol or a submitted set. Check coverage, propose revisions, compare blind answers with the rubric and retest only the work affected by each edit.
 
@@ -177,7 +177,15 @@ The prototype supports optional, individually confirmed model requests. The answ
 - Local display names let you rehearse an author–reviewer handoff. They provide no authentication or access control. Keep the service on loopback and keep workspaces, exports, original PDFs, private answers and credentials out of Git.
 - The offline lab uses static R inspection. The optional Harbor workflow runs R twice in each disconnected Docker container. It shows execution rewards separately from blind TDB Add grades. Use the same ChatGPT answering model for two individually confirmed Harbor calls and the six-step solver, or exchange JSON files with external solvers. Judge packets stay separate. This workflow cannot certify official closed-book compliance.
 - The bundled example study notes are for exploration. Original documents and full-text caches are excluded. The synthetic workshop is self-contained. Check any real study interpretation against the original source with a qualified reviewer.
-- See the [open issues](https://github.com/xjw1001001/TrialDesignBench-Studio/issues) for independent validation, isolated execution, collaboration, model budgets, training data governance and licensing. No project license has been selected. Third-party sources and dependencies retain their respective terms.
+- See the [open issues](https://github.com/xjw1001001/TrialDesignBench-Studio/issues) for independent validation, isolated execution, collaboration, model budgets and training data governance.
+
+## License and contributions
+
+Studio’s original software and accompanying documentation are available under the [MIT license](LICENSE). Keep the copyright and permission notice when redistributing copies or substantial portions. See [third-party notices](THIRD_PARTY_NOTICES.md) for upstream TrialDesignBench and the components bundled with Studio.
+
+Public questions and rubrics retain their [upstream notice](docs/LICENSE.txt). Contributor-created metadata in TrialDesignBench Source generally uses [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Protocols, SAPs and quoted passages follow their own source terms. Check [data and study materials](DATA_LICENSE.md) before sharing a set or export. [Issue #6](https://github.com/xjw1001001/TrialDesignBench-Studio/issues/6) tracks the remaining rights and compatibility review.
+
+See [Contributing](CONTRIBUTING.md) for code and documentation changes. Use the [study submission workflow](src/contribute/README.md) for questions and rubrics.
 
 ## Developing
 
