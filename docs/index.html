@@ -1,682 +1,149 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="referrer" content="no-referrer">
-  <meta name="description" content="Browse public TrialDesignBench study questions, source documents and scoring rubrics in a read-only gallery.">
-  <title>Question gallery · TrialDesignBench Studio</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --ink: #152f38;
-      --sub: #50636b;
-      --paper: #f8f8f4;
-      --line: #dbe2df;
-      --teal: #086954;
-      --mint: #e4f4ec;
-      --blue: #305a83;
-      --rust: #893d13;
-      --sand: #fff1df;
-      --serif: Georgia, 'Times New Roman', serif;
-      font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif;
-      color: var(--ink);
-      background: var(--paper);
-    }
-    * { box-sizing: border-box; }
-    body, h1, h2, h3, h4, p, dl, dd, ul, ol { margin: 0; }
-    a { color: var(--teal); text-underline-offset: 3px; }
-    a:hover { text-decoration-thickness: 2px; }
-    button, input, select { font: inherit; color: inherit; }
-    button, summary, select { cursor: pointer; }
-    button { border: 0; background: none; padding: 0; }
-    :focus-visible { outline: 3px solid #0e927d; outline-offset: 3px; }
-    header :focus-visible { outline-color: #aaf0d6; }
-    [hidden] { display: none !important; }
-    svg { flex-shrink: 0; vertical-align: middle; }
-    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .skip { position: absolute; top: -90px; left: 12px; background: white; padding: 8px; z-index: 2; }
-    .skip:focus { top: 8px; }
-    .wrap { width: min(1180px, 92%); margin-inline: auto; }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-    header { color: white; background: #112e38; }
-    header .wrap { min-height: 68px; }
-    header a { text-decoration: none; color: inherit; }
-    .brand { display: flex; align-items: center; gap: 11px; font-size: 1.03rem; font-weight: 650; letter-spacing: -.03em; }
-    .brand span { font-weight: 450; color: #a5e7d2; }
-    .top-links { font-size: .86rem; color: #e0efed; gap: 26px; }
-    .top-links a:hover { color: #9ce9d2; }
-    .top-links a:last-child { border: 1px solid #537179; padding: 7px 13px; border-radius: 7px; }
-    .hero { padding-block: 40px 33px; border-bottom: 1px solid var(--line); gap: 42px; }
-    .kicker { font-size: .69rem; letter-spacing: .15em; font-weight: 750; color: var(--teal); text-transform: uppercase; }
-    .hero .kicker { display: flex; align-items: center; gap: 9px; }
-    .hero .kicker::before { content: ''; width: 25px; height: 2px; background: #3d9c84; }
-    h1 { font: 500 clamp(2.25rem, 4.3vw, 3.55rem)/1.08 var(--serif); letter-spacing: -.047em; margin: 8px 0 12px; }
-    .hero p { max-width: 62ch; color: var(--sub); font-size: .96rem; }
-    .guides { display: inline-flex; align-items: center; margin-top: 19px; border-radius: 9px; background: var(--teal); }
-    .guides a { display: flex; align-items: center; gap: 9px; min-height: 44px; padding-inline: 15px; color: white; font-size: .9rem; font-weight: 630; text-decoration: none; }
-    .guides a:first-child { border-radius: 9px 0 0 9px; }
-    .guides a + a { border-left: 1px solid #ffffff66; border-radius: 0 9px 9px 0; font-size: .87rem; }
-    .guides a:hover { background: #075443; }
-    .metrics { display: flex; flex-shrink: 0; }
-    .metrics div { display: flex; flex-direction: column-reverse; padding-inline: clamp(19px, 2.2vw, 36px); }
-    .metrics div + div { border-left: 1px solid #cedad6; }
-    .metrics div:first-child { padding-left: 0; }
-    .metrics div:last-child { padding-right: 0; }
-    dt { color: var(--sub); font-size: .83rem; }
-    dd { color: #164b48; font: 500 2.65rem/1 var(--serif); letter-spacing: -.04em; margin-bottom: 7px; }
-    .browser { display: grid; grid-template-columns: 261px minmax(0, 1fr); align-items: start; gap: clamp(24px, 3.4vw, 50px); padding-block: 31px 54px; }
-    aside { position: sticky; top: 22px; }
-    .search { display: flex; align-items: center; position: relative; margin-top: 10px; }
-    .search svg { position: absolute; left: 12px; color: var(--sub); pointer-events: none; }
-    input, select { width: 100%; min-width: 0; border: 1px solid #bfcfca; border-radius: 8px; padding: 10px; background: white; }
-    input { padding-left: 38px; font-size: .89rem; }
-    input::placeholder { color: #62777a; }
-    .map-link { display: flex; gap: 9px; align-items: center; justify-content: center; padding: 10px; margin-top: 12px; text-decoration: none; border: 1px solid #bdd5cc; border-radius: 8px; font-size: .87rem; font-weight: 620; color: var(--teal); }
-    .map-link:hover, .map-link[aria-current] { background: var(--mint); border-color: #80bba7; }
-    .study-picker { margin-top: 23px; }
-    .studies { margin-top: 11px; display: grid; gap: 5px; }
-    .studies a { display: flex; align-items: center; gap: 12px; border: 1px solid transparent; padding: 13px 12px; border-radius: 10px; color: var(--ink); text-decoration: none; }
-    .studies a:hover { background: #edf1eb; }
-    .studies [aria-current] { background: var(--mint); border-color: #b5ddcf; color: #075f52; }
-    .studies .num { display: grid; place-items: center; border-radius: 50%; width: 32px; height: 32px; color: var(--sub); background: #e8ece8; font: 500 .8rem ui-monospace, monospace; }
-    .studies [aria-current] .num { background: var(--teal); color: white; }
-    .studies b { font-size: .93rem; }
-    .studies small { display: block; font-size: .77rem; color: var(--sub); margin-top: 2px; }
-    .mobile, .notice-mobile, .short { display: none; }
-    .notice { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 19px; font-size: .83rem; color: var(--sub); }
-    .notice strong { display: block; margin-bottom: 4px; color: var(--ink); }
-    .notice p + p { margin-top: 9px; }
-    #content { min-width: 0; overflow-wrap: anywhere; scroll-margin-top: 24px; }
-    .study { padding-bottom: 22px; }
-    .meta { color: var(--sub); font-size: .82rem; display: flex; flex-wrap: wrap; gap: 5px 13px; align-items: baseline; }
-    .study h2 { font-size: 1.62rem; letter-spacing: -.035em; line-height: 1.2; color: var(--ink); }
-    .study p { margin: 11px 0 15px; color: #3b535e; font-size: .94rem; line-height: 1.55; }
-    .map { background: white; border: 1px solid var(--line); border-radius: 13px; padding: 16px; }
-    .map table { width: 100%; table-layout: fixed; border-spacing: 5px; text-align: center; font-size: .9rem; }
-    .map th { font-weight: 570; }
-    .map th:first-child { width: 31%; text-align: left; }
-    .map thead th { vertical-align: bottom; color: var(--sub); font-size: .79rem; padding-bottom: 6px; }
-    .map td { padding: 0; }
-    .map td a, .map .absent { display: block; padding: 10px 0; border-radius: 7px; text-decoration: none; font-weight: 670; }
-    .map .absent { color: #647675; background: #f1f3f1; font-weight: 450; }
-    .map .few { background: var(--mint); color: #125a49; }
-    .map .some { background: #92d6bf; color: #0a4239; }
-    .map .many { background: var(--teal); color: white; }
-    .map td a:hover, .map td a[aria-current] { box-shadow: inset 0 0 0 2px #0e4c45; text-decoration: underline; }
-    .map tfoot th, .map tfoot td { padding-top: 5px; }
-    .map tfoot td a { background: var(--paper); }
-    .map .map-note { color: var(--sub); font-size: .82rem; margin: 12px 5px 1px; }
-    .map-hits { margin-top: 24px; scroll-margin-top: 20px; }
-    .map-hits:focus { outline: none; }
-    .map-hits .sources { margin-bottom: 16px; }
-    .map-hits .result a { font-size: .87rem; }
-    .map-hits .qid { text-decoration: underline; }
-    .sources { display: flex; flex-wrap: wrap; gap: 7px; }
-    .sources a { display: inline-flex; align-items: center; gap: 7px; color: #17584f; text-decoration: none; background: white; border: 1px solid #cddbd5; padding: 7px 10px; border-radius: 7px; font-weight: 550; font-size: .8rem; }
-    .sources a:first-child { background: var(--teal); border-color: var(--teal); color: white; }
-    .sources a:hover { background: #edf5f0; border-color: #739e90; color: var(--ink); }
-    .list-title { font-size: .83rem; font-weight: 550; color: var(--sub); margin: 0 0 13px; gap: 8px; flex-wrap: wrap; }
-    .result { margin-bottom: 14px; gap: 8px; flex-wrap: wrap; }
-    .result h2 { font-size: 1.28rem; letter-spacing: -.02em; }
-    .result button { font-size: .85rem; text-decoration: underline; text-underline-offset: 3px; color: var(--teal); }
-    .result-study { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 24px 0 12px; }
-    .result-study a { font-weight: 680; text-decoration: none; }
-    .result-study span { color: var(--sub); font-size: .83rem; }
-    article { margin-bottom: 15px; background: white; border: 1px solid var(--line); box-shadow: 0 2px 4px #17363004; border-radius: 13px; scroll-margin-top: 22px; }
-    article.selected { border-color: #5da68f; box-shadow: 0 0 0 2px #57ab8e26; }
-    .prompt { padding: 17px 22px 19px; }
-    .prompt .row { gap: 10px; }
-    .prompt .meta { font-size: .78rem; gap: 7px 11px; font-weight: 520; }
-    .qid { color: var(--teal); background: #e6f5ef; border-radius: 4px; padding: 3px 6px; font: 600 .78rem ui-monospace, monospace; }
-    .type { font-weight: 450; }
-    .type::before { content: '·'; margin-right: 10px; }
-    h3 { margin-top: 9px; font-size: 1.08rem; line-height: 1.52; font-weight: 540; letter-spacing: -.013em; white-space: pre-wrap; }
-    .copy { flex-shrink: 0; color: var(--sub); border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-size: .79rem; padding: 6px 8px; margin-right: -7px; }
-    .copy:hover { background: var(--mint); color: var(--teal); }
-    .manual { font-size: .81rem; padding-left: 9px; margin-top: 8px; }
-    details { border-top: 1px solid #e9edeb; }
-    summary { display: flex; align-items: center; list-style: none; gap: 9px; padding: 13px 22px; font-size: .82rem; color: var(--teal); font-weight: 620; border-radius: 0 0 12px 12px; }
-    summary::-webkit-details-marker { display: none; }
-    summary:hover { background: #f4f9f6; }
-    summary::before { content: ''; width: 7px; height: 7px; border-right: 1.8px solid; border-bottom: 1.8px solid; transform: rotate(-45deg); transition: transform .15s; margin-right: 3px; }
-    details[open] summary::before { transform: rotate(45deg); }
-    summary small { font-size: .78rem; color: var(--sub); font-weight: 420; }
-    .caution { color: var(--rust); font-size: .76rem; font-weight: 550; margin-left: auto; }
-    .rubric { padding: 0 22px 14px; }
-    .rubric > p { font-size: .84rem; color: var(--rust); padding: 10px 13px; background: var(--sand); margin: 3px 0 17px; border-radius: 7px; }
-    .rubric h4 { font-size: .86rem; padding: 10px 0; border-bottom: 1px solid var(--line); }
-    .rubric h4 small { color: var(--sub); font-weight: 430; font-size: .78rem; }
-    ol { margin: 0 0 9px; padding: 0; list-style: none; counter-reset: marks; }
-    li { display: grid; align-items: baseline; grid-template-columns: 21px 1fr auto; padding: 12px 0; gap: 9px; font-size: .9rem; }
-    li + li { border-top: 1px solid #ebefed; }
-    li::before { counter-increment: marks; content: counter(marks, decimal-leading-zero); color: #657976; font: .76rem ui-monospace, monospace; }
-    .criterion { white-space: pre-wrap; }
-    .flags { display: flex; gap: 7px; font-size: .75rem; font-weight: 550; align-items: center; }
-    .flags span { padding: 3px 8px; border-radius: 5px; background: #eef2f7; color: #45576c; }
-    .flags .add { background: #e6f5ef; color: #096651; }
-    .flags .deduct { background: var(--sand); color: var(--rust); }
-    .blank { padding: 12px 0; color: var(--sub); font-size: .86rem; }
-    footer { border-top: 1px solid var(--line); background: #eef2ee; color: var(--sub); font-size: .85rem; }
-    footer .wrap { padding-block: 30px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 46px; }
-    footer h2 { font-size: 1rem; color: var(--ink); margin-bottom: 6px; }
-    footer p + p { margin-top: 7px; }
-    .notice a, footer a { text-decoration-color: #7eaaa0; }
-    .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); color: white; background: #133d3a; padding: 10px 16px; border-radius: 9px; text-align: center; font-size: .85rem; }
-    .toast:empty { display: none; }
-    .error { padding-block: 36px; }
-    @media (max-width: 900px) {
-      .hero { align-items: flex-start; flex-direction: column; gap: 21px; padding-block: 26px; }
-      .metrics div { flex-direction: row-reverse; gap: 7px; align-items: baseline; }
-      dd { font-size: 1.8rem; margin: 0; }
-      .browser { grid-template-columns: 218px minmax(0, 1fr); }
-      li { grid-template-columns: 20px 1fr; }
-      .flags { grid-column: 2; }
-      .copy span { display: none; }
-      .copy { padding: 11px; }
-      .type::before { display: none; }
-    }
-    @media (max-height: 650px) { aside { position: static; } }
-    @media (max-width: 720px) {
-      header .wrap { min-height: 60px; }
-      .brand { font-size: .92rem; gap: 8px; }
-      .brand svg { width: 28px; height: 28px; }
-      .top-links a:first-child, .top-links span, .studies, .notice, .study-picker .kicker { display: none; }
-      .top-links { gap: 12px; font-size: .8rem; }
-      header .wrap { gap: 8px; }
-      @media (max-width: 420px) { .brand span { display: none; } }
-      .guides { margin-top: 15px; }
-      .guides a { padding-inline: 11px; gap: 7px; font-size: .86rem; }
-      .top-links a:last-child { border: none; padding: 9px 0; font-size: .8rem; }
-      .hero p { font-size: .88rem; }
-      .hero { padding-block: 23px 20px; gap: 16px; }
-      .metrics { width: 100%; justify-content: space-between; }
-      .metrics div { padding-inline: 0; flex: 1; justify-content: center; gap: 5px; }
-      .metrics div:first-child { justify-content: flex-end; }
-      .metrics div:last-child { justify-content: flex-start; }
-      dt { font-size: .76rem; }
-      dd { font-size: 1.48rem; }
-      .browser { display: block; padding-block: 20px; }
-      aside { position: static; margin-bottom: 23px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
-      .map-link { order: -1; margin: 0; font-size: .82rem; padding: 9px; gap: 5px; }
-      .search-block { grid-column: 1 / -1; }
-      .study-picker { grid-column: 1; grid-row: 1; min-width: 0; }
-      .mobile { display: block; }
-      .short { display: inline; }
-      .long { display: none; }
-      .study-picker, .search { margin: 0; }
-      .study-picker { order: -1; }
-      .search-block label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-      input, select { font-size: 1rem; }
-      .study h2 { font-size: 1.32rem; }
-      .study p { font-size: .88rem; }
-      .notice-mobile { display: block; color: var(--sub); font-size: .8rem; margin-bottom: 12px; }
-      .prompt { padding: 10px 15px 15px; }
-      h3 { font-size: 1rem; }
-      summary { padding-inline: 15px; flex-wrap: wrap; }
-      .rubric { padding-inline: 15px; }
-      .rubric h4 { flex-wrap: wrap; gap: 4px; }
-      .sources a { min-height: 40px; font-size: .78rem; padding-inline: 8px; gap: 4px; }
-      footer .wrap { grid-template-columns: 1fr; }
-    }
-    @media (max-width: 540px), (min-width: 721px) and (max-width: 805px) {
-      .map { padding: 7px; }
-      .map table { border-spacing: 3px; font-size: .8rem; }
-      .map thead th { font-size: .68rem; line-height: 1.35; }
-      .map tbody th { font-size: .75rem; line-height: 1.35; }
-      .map td a, .map .absent { padding-block: 13px; }
-      .map .map-note { font-size: .76rem; margin: 9px 4px 5px; }
-    }
-    @media (max-width: 375px) {
-      .map thead th:nth-child(3) { width: 18%; }
-      .map-link svg { display: none; }
-      .map-link { padding-inline: 6px; font-size: .76rem; }
-      .study-picker select { padding-inline: 6px; }
-    }
-  </style>
-</head>
-<body>
-  <a class="skip" href="#content">Skip to questions</a>
-  <header>
-    <div class="wrap row">
-      <a class="brand" href="./">
-        <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
-          <rect width="40" height="40" rx="11" fill="#84e0c1"/>
-          <path d="m8 13 12-6 12 6-12 6zM8 20l12 6 12-6M8 27l12 6 12-6" fill="none" stroke="#143b36" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round"/>
-        </svg>
-        <div>TrialDesignBench <span>Studio</span></div>
-      </a>
-      <nav class="top-links row" aria-label="Resources">
-        <a href="#sources">Source notes</a>
-        <a href="https://github.com/xjw1001001/TrialDesignBench-Studio"><span>Studio on </span>GitHub ↗</a>
-      </nav>
-    </div>
-  </header>
-  <main class="wrap">
-    <div class="hero row">
-      <div>
-        <div class="kicker">Public submissions · Read only</div>
-        <h1>Trial design questions</h1>
-        <p>Read a study’s statistical analysis plan, try the questions, then reveal the scoring rubrics.</p>
-        <nav class="guides" aria-label="Interactive guides / 交互式演练">
-          <a href="./workflows/?lang=en" hreflang="en">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg>
-            Interactive guides
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      name="description"
+      content="Browse public TrialDesignBench study questions, source documents and scoring rubrics in a read-only gallery."
+    />
+    <title>Question gallery · TrialDesignBench Studio</title>
+    <link rel="stylesheet" href="./site.css" />
+    <link rel="stylesheet" href="./gallery.css" />
+  </head>
+  <body>
+    <a class="gallery-skip" href="#content" data-zh="跳转到题目">Skip to questions</a>
+    <header id="site-header"></header>
+    <script src="./site.js"></script>
+    <main class="gallery site-wrap">
+      <h1 class="sr" data-zh="公开题库">Question gallery</h1>
+      <p id="loading" role="status" data-zh="正在加载题库…">Loading the collection…</p>
+      <noscript
+        >Enable JavaScript to browse the gallery or follow the source links below. 浏览题库需要启用
+        JavaScript，也可以直接查看下方的来源链接。</noscript
+      >
+      <div class="browser" hidden>
+        <aside class="gallery-side" aria-label="Browse the collection" data-label-zh="浏览公开题库">
+          <div class="search-block">
+            <label class="label" for="search" data-zh="搜索全部研究">Search all studies</label>
+            <div class="search">
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="10.5" cy="10.5" r="7.5" />
+                <path d="M16 16l5 5" />
+              </svg>
+              <input
+                id="search"
+                type="search"
+                placeholder="Search questions…"
+                autocomplete="off"
+                aria-controls="content"
+              />
+            </div>
+          </div>
+          <div class="study-picker">
+            <h2 class="label" data-zh="研究">Studies</h2>
+            <nav aria-label="Studies" data-label-zh="选择研究" class="studies"></nav>
+            <select aria-label="Choose a study" data-label-zh="选择研究" id="select"></select>
+          </div>
+          <a class="map-link" href="#coverage">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+            </svg>
+            <span data-zh="覆盖图">Coverage map</span>
           </a>
-          <a href="./workflows/?lang=zh" hreflang="zh-Hans" lang="zh-Hans">
-            交互式演练
-            <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-6-6 6 6-6 6"/></svg>
-          </a>
+          <div class="side-meta">
+            <p id="totals"></p>
+            <a href="#sources" data-zh="资料来源与许可">Sources and licenses</a>
+          </div>
+        </aside>
+        <div class="reading">
+          <span class="sr" role="status" id="search-count"></span>
+          <div id="content" tabindex="-1"></div>
+        </div>
+        <nav class="question-index" aria-label="On this page" data-label-zh="本页目录">
+          <h2 class="label" data-zh="本页题目">Questions on this page</h2>
+          <div id="outline"></div>
         </nav>
       </div>
-      <dl class="metrics" hidden>
-        <div><dt>Studies</dt><dd id="study-count"></dd></div>
-        <div><dt>Questions</dt><dd id="question-count"></dd></div>
-        <div><dt>Criteria</dt><dd id="criteria-count"></dd></div>
-      </dl>
-    </div>
-    <p id="loading" class="error" role="status">Loading the collection…</p>
-    <noscript>This gallery requires JavaScript. You can also read the submissions in the upstream repository linked below.</noscript>
-    <div class="browser" hidden>
-      <aside aria-label="Browse the collection">
-        <div class="search-block">
-          <label for="search" class="kicker">Search all studies</label>
-          <div class="search">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/>
-            </svg>
-            <input id="search" type="search" placeholder="Search all questions…" autocomplete="off" aria-controls="content">
-          </div>
+    </main>
+    <footer id="sources">
+      <div class="site-wrap">
+        <div>
+          <h2 data-zh="关于公开题库">About these submissions</h2>
+          <p
+            data-zh="本页按提交时的原文展示 TrialDesignBench 公开题目和评分标准。收录不代表已通过审核或审批。"
+          >
+            This independent gallery reproduces public TrialDesignBench prompts and rubrics as submitted.
+            Inclusion here does not imply review or approval.
+          </p>
+          <p>
+            <a href="https://github.com/BBSW-org/TrialDesignBench">TrialDesignBench</a> ·
+            <a href="./LICENSE.txt" data-zh="许可与署名">License and attribution</a>
+          </p>
+          <p>
+            <a id="revision" href="https://github.com/BBSW-org/TrialDesignBench/tree/main/data/json"
+              ><span data-zh="原始提交">Upstream submissions</span></a
+            >
+          </p>
         </div>
-        <a class="map-link" href="#coverage">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-            <rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>
-          </svg>
-          Coverage map
-        </a>
-        <div class="study-picker">
-          <h2 class="kicker">Studies</h2>
-          <nav aria-label="Studies" class="studies"></nav>
-          <select class="mobile" aria-label="Choose a study" id="select">
-            <option value="" disabled hidden>All studies</option>
-          </select>
+        <div>
+          <h2 data-zh="研究资料">Source documents</h2>
+          <p
+            data-zh="资料目录收录了 1,642 个不同的文章 DOI。本页仅展示上方列出的公开题目，研究资料链接指向公共登记平台。"
+          >
+            The catalog indexes 1,642 distinct article DOIs. This gallery includes only the submissions
+            shown above. Study links open public registry documents.
+          </p>
+          <p>
+            <a
+              href="https://huggingface.co/datasets/trialdesignbench/source"
+              data-zh="Hugging Face 资料目录"
+              >Hugging Face source catalog</a
+            >
+          </p>
+          <p>
+            <a id="catalog" href="https://huggingface.co/datasets/trialdesignbench/source"
+              ><span data-zh="目录快照">Catalog snapshot</span></a
+            >
+          </p>
         </div>
-        <div class="notice">
-          <strong>Rubrics contain spoilers</strong>
-          <p>Keep them closed while answering. Search covers question text and study details, leaving scoring criteria hidden.</p>
-          <p id="deduct-note"></p>
-        </div>
-      </aside>
-      <div>
-        <span class="sr" role="status" id="search-count"></span>
-        <div id="content" tabindex="-1"></div>
       </div>
-    </div>
-  </main>
-  <footer id="sources">
-    <div class="wrap">
-      <div>
-        <h2>About these submissions</h2>
-        <p>This independent gallery reproduces public <a href="https://github.com/BBSW-org/TrialDesignBench">TrialDesignBench</a> prompts and rubrics as submitted. Inclusion here does not imply review or approval.</p>
-        <p><a id="revision" href="https://github.com/BBSW-org/TrialDesignBench/tree/main/data/json">Upstream submissions</a> · <a href="./LICENSE.txt">License and attribution</a></p>
-      </div>
-      <div>
-        <h2>Source documents</h2>
-        <p>The <a href="https://huggingface.co/datasets/trialdesignbench/source">Hugging Face source catalog</a> indexes 1,642 distinct article DOIs. Only the submissions shown above are included in this gallery. Study links open public registry documents.</p>
-        <p><a id="catalog" href="https://huggingface.co/datasets/trialdesignbench/source">Catalog snapshot</a></p>
-      </div>
-    </div>
-  </footer>
-  <div class="toast" role="status"></div>
-  <script>
-    'use strict'
-    const $ = selector => document.querySelector(selector)
-    const content = $('#content')
-    const search = $('#search')
-    const chooser = $('#select')
-    const el = (tag, cls = '', text) => {
-      const node = document.createElement(tag)
-      if (cls) node.className = cls
-      if (text != null) node.textContent = text
-      return node
-    }
-    const plural = (n, singular, many = singular + 's') => n + ' ' + (n === 1 ? singular : many)
-    const criteria = p => p.rubrics.flatMap(r => r.criteria)
-    const direction = c => c.scoring === 'Deduct'
-    const studyHash = s => '#' + encodeURIComponent(s.id)
-    const promptHash = (s, p) => studyHash(s) + '/' + encodeURIComponent(p.id)
-    const category = p => p.design_element_other || p.design_element
-    const topics = [
-      ['endpoints', 'Hypotheses/Endpoints'],
-      ['multiplicity', 'Multiplicity control'],
-      ['sample-size', 'Sample size and power'],
-      ['interim', 'Interim analyses'],
-      ['others', 'Others'],
-    ]
-    const cellHash = (s, key) => '#coverage/' + encodeURIComponent(s.id) + '/' + key
-    const matchesTopic = (p, key, name) => key === 'others'
-      ? !topics.slice(0, -1).some(([, label]) => label === p.design_element)
-      : p.design_element === name
-    const type = p => p.question_type === 'derivation_required' ? 'Derivation' : 'Extraction'
-    const spoiler = () => el('p', 'notice-mobile', 'Rubrics contain spoilers. Open them after answering.')
-    const date = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
-    const link = (label, href) => {
-      const a = el('a', '', label)
-      a.href = href
-      return a
-    }
-    function sourceLink(label, value, short) {
-      const url = new URL(value)
-      if (url.protocol !== 'https:' || !['github.com', 'clinicaltrials.gov', 'cdn.clinicaltrials.gov', 'doi.org'].includes(url.hostname)) {
-        throw new Error('Unrecognized study link')
-      }
-      const a = link(label, url.href)
-      if (short) a.replaceChildren(el('span', 'long', label), el('span', 'short', short))
-      a.target = '_blank'
-      a.rel = 'noopener noreferrer'
-      const arrow = el('span', '', '↗')
-      arrow.setAttribute('aria-hidden', 'true')
-      a.append(arrow)
-      a.title = label + ' (opens in a new tab)'
-      return a
-    }
-    function pin(selector, sha, base, suffix = '') {
-      if (!/^[a-f0-9]{40}$/i.test(sha)) return
-      const a = $(selector)
-      a.href = base + sha + suffix
-      a.append(' · ' + sha.slice(0, 8))
-      a.title = sha
-    }
-    let timer
-    function announce(message) {
-      clearTimeout(timer)
-      $('.toast').textContent = message
-      timer = setTimeout(() => { $('.toast').textContent = '' }, 2800)
-    }
-    function copyButton(s, p, parent) {
-      const button = el('button', 'copy')
-      button.title = 'Copy link to ' + s.name + ' ' + p.id
-      button.setAttribute('aria-label', button.title)
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      for (const [name, value] of Object.entries({ width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'aria-hidden': 'true' })) {
-        icon.setAttribute(name, value)
-      }
-      const path = document.createElementNS(icon.namespaceURI, 'path')
-      path.setAttribute('d', 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 1 0-7.08-7.08l-1.7 1.7M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 1 0 7.08 7.08l1.7-1.7')
-      icon.append(path)
-      button.append(icon, el('span', '', 'Copy link'))
-      button.onclick = async () => {
-        const url = new URL(promptHash(s, p), location.href).href
-        try {
-          await navigator.clipboard.writeText(url)
-          announce('Question link copied')
-        } catch {
-          const input = parent.querySelector('.manual') || el('input', 'manual')
-          input.readOnly = true
-          input.setAttribute('aria-label', 'Question link')
-          input.value = url
-          parent.append(input)
-          input.select()
-          announce('Copy the selected link')
-        }
-      }
-      return button
-    }
-    function rubric(p) {
-      const all = criteria(p)
-      const deduct = all.filter(direction).length
-      const details = el('details')
-      const summary = el('summary', '', 'Scoring rubric')
-      summary.append(el('small', '', plural(all.length, 'criterion', 'criteria')))
-      if (deduct) summary.append(el('span', 'caution', deduct + ' Deduct'))
-      const body = el('div', 'rubric')
-      if (deduct) body.append(el('p', '', 'Studio scoring v1 excludes Deduct criteria. They are shown here with their original scoring direction.'))
-      for (const r of p.rubrics) {
-        const heading = el('h4', 'row', r.dimension || 'Criteria')
-        heading.append(el('small', '', r.artifact))
-        body.append(heading)
-        if (!r.criteria.length) {
-          body.append(el('div', 'blank', 'No criteria were supplied for this dimension.'))
-          continue
-        }
-        const list = el('ol')
-        for (const c of r.criteria) {
-          const item = el('li')
-          const flags = el('div', 'flags')
-          flags.append(el('span', '', c.importance + ' importance'), el('span', direction(c) ? 'deduct' : 'add', c.scoring))
-          item.append(el('span', 'criterion', c.criterion), flags)
-          list.append(item)
-        }
-        body.append(list)
-      }
-      details.append(summary, body)
-      return details
-    }
-    function question(s, p, fromMap = false) {
-      const card = el('article')
-      const prompt = el('div', 'prompt')
-      const top = el('div', 'row')
-      const tags = el('div', 'meta')
-      const id = fromMap ? link(p.id + ' ↗', promptHash(s, p)) : el('span', '', p.id)
-      id.className = 'qid'
-      if (fromMap) id.setAttribute('aria-label', 'Open ' + s.name + ' ' + p.id)
-      tags.append(id, el('span', '', category(p)), el('span', 'type', type(p)))
-      if (fromMap && p.design_element === 'Others' && !p.design_element_other?.trim()) {
-        tags.append(el('span', 'caution', 'Needs classification'))
-      }
-      top.append(tags, copyButton(s, p, prompt))
-      prompt.append(top, el('h3', '', p.question))
-      card.append(prompt, rubric(p))
-      return card
-    }
-    function sourceLinks(s) {
-      const sources = el('div', 'sources')
-      sources.append(sourceLink('Statistical analysis plan', s.sap, 'Analysis plan'))
-      if (s.protocol) sources.append(sourceLink('Protocol', s.protocol))
-      sources.append(
-        sourceLink(s.nct, 'https://clinicaltrials.gov/study/' + encodeURIComponent(s.nct)),
-        sourceLink('Paper · DOI', 'https://doi.org/' + s.doi, 'Paper'),
-        sourceLink('Submission JSON', s.source, 'JSON'),
-      )
-      return sources
-    }
-    function studyInfo(s) {
-      const block = el('section', 'study')
-      const meta = el('div', 'meta')
-      meta.append(el('h2', '', s.name), el('span', '', s.phase), el('span', '', 'Submitted ' + date.format(new Date(s.submittedAt))))
-      block.append(meta, el('p', '', s.title), sourceLinks(s))
-      return block
-    }
-    function showCoverage(studies, hash, scroll) {
-      const intro = el('section', 'study')
-      intro.append(el('h2', '', 'Coverage map'),
-        el('p', '', 'Select a number to read the public questions for that study and design element.'))
-      const panel = el('div', 'map')
-      const table = el('table')
-      table.append(el('caption', 'sr', 'Public questions by design element and study'))
-      const head = table.createTHead().insertRow()
-      const heading = (row, text, scope) => {
-        const th = el('th', '', text)
-        if (text === 'Hypotheses/Endpoints') th.replaceChildren('Hypotheses/', el('wbr'), 'Endpoints')
-        th.scope = scope
-        row.append(th)
-      }
-      heading(head, 'Design element', 'col')
-      studies.forEach(s => heading(head, s.name, 'col'))
-      const body = table.createTBody()
-      let selected
-      for (const [key, name] of topics) {
-        const row = body.insertRow()
-        heading(row, name, 'row')
-        for (const s of studies) {
-          const cell = row.insertCell()
-          const items = s.prompts.filter(p => matchesTopic(p, key, name))
-          const n = items.length
-          if (!n) {
-            const absent = el('span', 'absent', '—')
-            absent.setAttribute('aria-hidden', 'true')
-            cell.append(absent, el('span', 'sr', 'No public questions'))
-            continue
-          }
-          const a = link(n, cellHash(s, key))
-          a.className = n === 1 ? 'few' : n === 2 ? 'some' : 'many'
-          a.setAttribute('aria-label', s.name + ' · ' + name + ' · ' + plural(n, 'question'))
-          if (a.hash === hash) {
-            a.setAttribute('aria-current', 'true')
-            selected = { s, name, items }
-          }
-          cell.append(a)
-        }
-      }
-      const totals = table.createTFoot().insertRow()
-      heading(totals, 'All questions', 'row')
-      for (const s of studies) {
-        const a = link(s.prompts.length, studyHash(s))
-        a.setAttribute('aria-label', 'Browse all ' + plural(s.prompts.length, 'question') + ' for ' + s.name)
-        totals.insertCell().append(a)
-      }
-      panel.append(table, el('p', 'map-note',
-        'A dash means there are no public questions in this cell. Private submissions and review status are outside this snapshot.'))
-      intro.append(panel)
-      content.replaceChildren(intro)
-      document.title = 'Coverage map · TrialDesignBench Studio'
-      $('#search-count').textContent = 'Coverage map'
-      if (!selected) {
-        if (scroll && content.getBoundingClientRect().top < 0) content.scrollIntoView()
-        return
-      }
-      const { s, name, items } = selected
-      const hits = el('section', 'map-hits')
-      const bar = el('div', 'row result')
-      const title = s.name + ' · ' + name + ' · ' + plural(items.length, 'question')
-      bar.append(el('h2', '', title), link('Back to map', '#coverage'))
-      hits.append(bar, sourceLinks(s), spoiler(), ...items.map(p => question(s, p, true)))
-      content.append(hits)
-      document.title = title + ' · TrialDesignBench Studio'
-      $('#search-count').textContent = title
-      hits.tabIndex = -1
-      hits.focus({ preventScroll: true })
-      hits.scrollIntoView()
-    }
-    function gallery(data) {
-      const studies = data.studies
-      const prompts = studies.flatMap(s => s.prompts)
-      const marks = prompts.flatMap(criteria)
-      const deductions = marks.filter(direction).length
-      $('#study-count').textContent = studies.length
-      $('#question-count').textContent = prompts.length
-      $('#criteria-count').textContent = marks.length
-      if (deductions) $('#deduct-note').textContent = 'Studio scoring v1 excludes the ' + deductions + ' criteria marked Deduct.'
-      pin('#revision', data.revision, 'https://github.com/BBSW-org/TrialDesignBench/tree/', '/data/json')
-      pin('#catalog', data.sourceRevision, 'https://huggingface.co/datasets/trialdesignbench/source/tree/')
-      const tabs = studies.map((s, i) => {
-        const a = link('', studyHash(s))
-        const title = el('div')
-        title.append(el('b', '', s.name), el('small', '', plural(s.prompts.length, 'question') + ' · ' + plural(s.prompts.flatMap(criteria).length, 'criterion', 'criteria')))
-        a.append(el('span', 'num', String(i + 1).padStart(2, '0')), title)
-        $('.studies').append(a)
-        chooser.add(new Option(s.name, s.id))
-        return a
-      })
-      let active = studies[0]
-      function showStudy(study, selected) {
-        active = study
-        $('.map-link').removeAttribute('aria-current')
-        $('#search-count').textContent = ''
-        chooser.value = study.id
-        tabs.forEach((tab, i) => {
-          if (studies[i] === study) tab.setAttribute('aria-current', 'true')
-          else tab.removeAttribute('aria-current')
-        })
-        const heading = el('div', 'row list-title', plural(study.prompts.length, 'question'))
-        heading.append(el('span', '', study.doi))
-        content.replaceChildren(studyInfo(study), heading, spoiler())
-        for (const p of study.prompts) {
-          const card = question(study, p)
-          if (p === selected) card.classList.add('selected')
-          content.append(card)
-        }
-        document.title = study.name + (selected ? ' · ' + selected.id : '') + ' · TrialDesignBench Studio'
-      }
-      function clearSelection() {
-        $('.map-link').removeAttribute('aria-current')
-        tabs.forEach(tab => tab.removeAttribute('aria-current'))
-        chooser.value = ''
-      }
-      function clearSearch() {
-        search.value = ''
-        if (location.hash.startsWith('#coverage')) navigate(true)
-        else showStudy(active)
-        search.focus()
-      }
-      function showResults() {
-        const term = search.value.trim().toLowerCase()
-        if (content.getBoundingClientRect().top < 0) content.scrollIntoView()
-        if (!term) return clearSearch()
-        clearSelection()
-        const bar = el('div', 'row result')
-        const heading = el('h2')
-        const clear = el('button', '', 'Clear search')
-        clear.onclick = clearSearch
-        bar.append(heading, clear)
-        content.replaceChildren(bar, spoiler())
-        let hits = 0
-        for (const s of studies) {
-          const results = s.prompts.filter(p => [s.name, s.title, s.doi, s.nct, p.id, category(p), type(p), p.question].join(' ').toLowerCase().includes(term))
-          if (!results.length) continue
-          hits += results.length
-          const title = el('div', 'result-study')
-          title.append(link(s.name + ' ↗', studyHash(s)), el('span', '', plural(results.length, 'question')))
-          content.append(title, ...results.map(p => question(s, p)))
-        }
-        heading.textContent = plural(hits, 'match', 'matches') + ' across all studies'
-        $('#search-count').textContent = heading.textContent
-        if (!hits) content.append(el('p', '', 'Try a study ID, a topic such as multiplicity, or a phrase from a question.'))
-      }
-      function navigate(initial = false) {
-        const hash = location.hash
-        if (!initial && (hash === '#sources' || hash === '#content')) return
-        search.value = ''
-        if (hash === '#coverage' || hash.startsWith('#coverage/')) {
-          clearSelection()
-          $('.map-link').setAttribute('aria-current', 'page')
-          return showCoverage(studies, hash, !initial)
-        }
-        const study = studies.find(s => hash === studyHash(s) || hash.startsWith(studyHash(s) + '/')) || studies[0]
-        const selected = study.prompts.find(p => hash === promptHash(study, p))
-        showStudy(study, selected)
-        if (selected) content.querySelector('.selected').scrollIntoView()
-        else if (hash === '#sources' || hash === '#content') $(hash).scrollIntoView()
-        else if (!initial && content.getBoundingClientRect().top < 0) content.scrollIntoView()
-      }
-      chooser.onchange = () => {
-        const hash = studyHash(studies.find(s => s.id === chooser.value))
-        if (hash === location.hash) navigate()
-        else location.hash = hash
-      }
-      document.addEventListener('click', e => {
-        const a = e.target.closest('a')
-        if (a && a.hash && a.hash === location.hash && (a.hash.startsWith('#coverage') || studies.some(s => a.hash === studyHash(s)))) navigate()
-      })
-      window.addEventListener('hashchange', () => navigate())
-      search.oninput = showResults
-      $('#loading').hidden = true
-      $('.metrics').hidden = false
-      $('.browser').hidden = false
-      navigate(true)
-    }
-    fetch('./submissions.json')
-      .then(response => {
-        if (!response.ok) throw new Error('Missing submissions')
-        return response.json()
-      })
-      .then(gallery)
-      .catch(() => {
-        $('.browser').hidden = true
-        $('.metrics').hidden = true
-        $('#loading').hidden = false
-        $('#loading').textContent = 'The collection could not be loaded. Refresh the page or use the upstream submissions link below.'
-      })
-  </script>
-</body>
+    </footer>
+    <div class="gallery-toast" role="status"></div>
+    <template id="link-icon">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        aria-hidden="true"
+      >
+        <path
+          d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 1 0-7.08-7.08l-1.7 1.7M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 1 0 7.08 7.08l1.7-1.7"
+        />
+      </svg>
+    </template>
+    <script src="./gallery.js"></script>
+  </body>
 </html>

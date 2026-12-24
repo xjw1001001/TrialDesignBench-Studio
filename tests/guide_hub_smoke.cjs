@@ -1,103 +1,66 @@
-// Exercise the public guide directory from local fixtures, or GitHub Pages with --live.
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { chromium } = require('playwright')
+// Check the same tabs and destination hashes a reader sees from the public gallery.
+const { checkPages, base, assert } = require('./pages_browser.cjs')
 
-const live = process.argv.includes('--live')
-const base = live
-  ? 'https://xjw1001001.github.io/TrialDesignBench-Studio/'
-  : 'https://gallery.test/TrialDesignBench-Studio/'
-const hub = base + 'workflows/'
-const chapters = ['set', 'propose', 'review', 'contribute', 'draft', 'harbor', 'solver']
-
-async function check(browser, locale, width) {
-  const page = await browser.newPage({
-    locale,
-    viewport: { width, height: 920 },
-    serviceWorkers: 'block',
-  })
-  page.setDefaultTimeout(live ? 20000 : 6000)
-  const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  page.on('response', (r) => {
-    if (r.status() >= 400) errors.push(r.status() + ' ' + r.url())
-  })
-  await page.route('**/*', (route) => {
-    const req = route.request()
-    if (req.method() !== 'GET' || !req.url().startsWith(base)) {
-      errors.push('Unexpected request ' + req.method() + ' ' + req.url())
-      return route.abort()
-    }
-    if (live) return route.continue()
-    const file = req.url().slice(base.length).split(/[?#]/)[0]
-    return route.fulfill({
-      path: path.join(__dirname, '..', 'docs', file, !file || file.endsWith('/') ? 'index.html' : ''),
-    })
-  })
-  const links = page.locator('a[href]:visible')
-  const destinations = () => links.evaluateAll((list) => list.map((a) => a.href))
-  const open = async (url) => {
-    const index = (await destinations()).indexOf(url)
-    assert.ok(index >= 0, 'Missing link to ' + url)
-    await links.nth(index).click()
-    await page.waitForURL(url)
-  }
-  const language = () => page.evaluate(() => document.documentElement.lang.split('-')[0])
-  const inspect = async (lang) => {
-    await page.locator('a[href*="#create/1"]:visible').first().waitFor()
-    assert.equal(await language(), lang)
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
-    const study = base + 'study/' + lang + '.html#'
-    const tutorial = base + 'tutorial/?lang=' + lang
-    const routes = chapters.map((id) => hub + lang + '.html#' + id + '/1')
-    const examples = [study + 'create/1', study + 'review/1', tutorial + '#critic/1', tutorial]
-    const hrefs = await destinations()
-    for (const url of [...examples, ...routes]) assert.ok(hrefs.includes(url), 'Missing ' + url)
-    return [...examples, routes[0]]
-  }
-
-  const initial = locale.split('-')[0]
-  await page.goto(hub)
-  await inspect(initial)
-  const other = initial === 'en' ? 'zh' : 'en'
-  await page.goto(base + 'study/?lang=' + other)
-  await page.waitForURL(hub + '?lang=' + other)
-  await inspect(other)
+checkPages(async (page, lang, width) => {
   await page.goto(base)
   await page.locator('.study h2').waitFor()
-  assert.equal(await page.locator('a[href^="./workflows/"]').count(), 2)
-  assert.equal(await page.locator('a[href^="./tutorial/"], a[href^="./study/"]').count(), 0)
-  const directory = hub + '?lang=' + other
-  await open(directory)
-  await inspect(other)
-  await open(hub + '?lang=' + initial)
-  await inspect(initial)
-  await open(directory)
-  for (const url of await inspect(other)) {
-    await open(url)
-    const back = page.locator('.guides-home:visible').first()
-    await back.waitFor()
-    assert.equal(await language(), other)
-    assert.equal(await back.evaluate((a) => a.href), directory)
-    await back.click()
-    await page.waitForURL(directory)
-    await inspect(other)
+  const choose = page.locator('#site-lang')
+  const other = lang === 'zh' ? 'en' : 'zh'
+  assert.equal(await choose.inputValue(), lang)
+  const guide = page.locator('[data-site=guides]')
+  await guide.click()
+  await page.locator('.home-path').first().waitFor()
+  assert.equal(await page.locator('#chapters a').count(), 8)
+  assert.equal(await page.locator('.home-task').count(), 6)
+  await choose.selectOption(other)
+  await page.locator('.home-path.review').click()
+  await page.locator('.qid').first().waitFor()
+  assert.equal(await page.locator('.qid').count(), 8)
+  await page.locator('.qid[href$="P-007"]').first().click()
+  await page.locator('article.selected').waitFor()
+  assert.equal(await choose.inputValue(), other)
+  await guide.click()
+  await page.waitForURL(base + 'workflows/?lang=' + other + '#review/1')
+  const menu = page.locator('#guide-index .nav-toggle')
+  const toc = page.locator('#guide-toc .nav-toggle')
+  if (width <= 760) {
+    await menu.click()
+    await page.keyboard.press('Escape')
+    assert.equal(await menu.getAttribute('aria-expanded'), 'false')
+    await menu.click()
   }
-  assert.deepEqual(errors, [])
-  await page.close()
-  console.log('Guide links and return paths verified', initial, '→', other, width, live ? 'live' : 'offline')
-}
+  await page.locator('#chapters a[href="#create/1"]').click()
+  if (width <= 1060) await toc.click()
+  await page.locator('#guide-steps a[href="#create/3"]').click()
+  await page.locator('[data-act=add]').click()
+  await choose.selectOption(lang)
+  assert.match(await page.locator('.lesson').innerText(), /5 → 6/)
+  await page.locator('[data-site=gallery]').click()
+  await page.waitForURL(base + '?lang=' + lang + '#rationale-302/P-007')
+  await guide.click()
+  await page.waitForURL(base + 'workflows/?lang=' + lang + '#create/3')
+  assert.match(await page.locator('.lesson').innerText(), /5 → 6/)
+  await page.locator('.crumbs a').click()
+  await page.locator('.home-path').first().waitFor()
 
-async function run() {
-  const browser = await chromium.launch({ channel: process.env.STUDIO_BROWSER_CHANNEL || 'chrome' })
-  try {
-    await check(browser, 'en-US', 360)
-    await check(browser, 'zh-CN', 1360)
-  } finally {
-    await browser.close()
+  const legacy = [
+    ['study/' + lang + '.html#review/4/rewrite', 'review/4/rewrite'],
+    ['study/' + lang + '.html#create/2', 'create/2'],
+    ['workflows/' + lang + '.html#review/3', 'question/3'],
+    ['workflows/' + lang + '.html#contribute/4', 'submit/4'],
+    ['workflows/' + lang + '.html#solver/6', 'skills/4'],
+    ['tutorial/?lang=' + lang + '#critic/2', 'question/3/critic/2'],
+    ['tutorial/?lang=' + lang + '#ratings/4', 'ratings/4'],
+  ]
+  for (const [from, hash] of legacy) {
+    await page.goto(base + from)
+    await page.waitForURL(base + 'workflows/?lang=' + lang + '#' + hash)
+    await page.locator('#guide-main h1').waitFor()
+    assert.equal(await choose.inputValue(), lang)
   }
-}
-run().catch((error) => {
-  console.error(error)
-  process.exitCode = 1
+  console.log(
+    'Verified gallery and guide navigation, language, session choices and legacy links',
+    lang,
+    width,
+  )
 })

@@ -10,10 +10,12 @@ This is an independent, local research prototype built around [TrialDesignBench]
 
 | Interactive example | English | 中文 |
 | --- | --- | --- |
-| Review all eight public RATIONALE-302 questions. For P-007, compare a rubric-only regrade with a prompt rewrite. | [Review a set](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#review/1) | [审阅题库](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#review/1) |
-| Start from the fictional VISIT-01 protocol, add a derivation through feedback, test the new item and freeze the candidate. | [Create from study](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#create/1) | [从零出题](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#create/1) |
+| Review all eight public RATIONALE-302 questions. For P-007, compare a rubric-only regrade with a prompt rewrite. | [Review a set](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#review/1) | [审阅题库](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#review/1) |
+| Start from the fictional VISIT-01 protocol, add a derivation through feedback, test the new item and freeze the candidate. | [Create from study](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#create/1) | [从零出题](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#create/1) |
+| Compare two blind answers to N-06, select decisive criteria and decide whether to change the question. | [Compare models](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#compare/1) | [模型对比](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#compare/1) |
+| Replay R, revise a four-day answer using the output, then compare both grades. | [R feedback](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#rfeedback/1) | [R 验证与反馈](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#rfeedback/1) |
 
-The GitHub Pages examples simulate model responses and grades. They need no sign-in and cannot read your local workspace. Switch languages at any step. The guide directory in [English](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en) and [中文](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh) also includes task-specific guides, Critic Agent comparisons and screenshot exercises. Browse published submissions in the [question gallery](https://xjw1001001.github.io/TrialDesignBench-Studio/).
+The [gallery](https://xjw1001001.github.io/TrialDesignBench-Studio/) and [guides](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en) share a language selector. Switching languages keeps the active step and your choices. The original public prompts and rubrics stay in English. The examples use simulated answers, grades and R output. They require no sign-in and cannot read your workspace. Use the guide directory to open single-question checks, Critic Agent cases, peer review and submission, skill comparisons or rating disagreements.
 
 ## Install and run locally
 

@@ -4,14 +4,16 @@
 
 Studio 按研究组织题库。你可以从一份 Protocol 起草整套题，也可以导入已有题目，检查考点、给整卷反馈、盲答、判卷、修改并复测。它是围绕 [TrialDesignBench](https://github.com/BBSW-org/TrialDesignBench) 开发的独立本地研究原型。
 
-## 先体验两条工作流
+## 在线演练
 
 | 场景 | 中文 | English |
 | --- | --- | --- |
-| RATIONALE-302 公开八题，重点比较 P-007 只改评分项和同时改题干的区别 | [审阅已有题库](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#review/1) | [Review a set](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#review/1) |
-| VISIT-01 虚构研究，从初稿开始，根据整卷反馈增加一道推导题，盲答、判卷并定稿 | [从零出题](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#create/1) | [Create from study](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#create/1) |
+| RATIONALE-302 公开八题，重点比较 P-007 只改评分项和同时改题干的区别 | [审阅已有题库](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#review/1) | [Review a set](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#review/1) |
+| VISIT-01 虚构研究，从初稿开始，根据整卷反馈增加一道推导题，盲答、判卷并定稿 | [从零出题](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#create/1) | [Create from study](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#create/1) |
+| 在同一道推导题上对比两个模型，选择关键评分项，判断是否需要调整题目 | [模型对比](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#compare/1) | [Compare models](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#compare/1) |
+| 查看 R 复跑结果，检查“4 天”如何修订为“5 天”，比较前后判卷 | [R 验证与反馈](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#rfeedback/1) | [R feedback](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#rfeedback/1) |
 
-GitHub Pages 只展示公开题目和教学模拟。无需登录，页面不调用模型，也无法读写本机工作区。真实资料和模型测试请使用本地 Studio。
+通过顶栏在演练指南和公开题库之间切换。切换语言时保留当前步骤和选择，公开题干与评分标准保留英文原文。演练中的回答、评分和 R 输出均为模拟，无需登录，不会调用模型、执行代码或读写本机工作区。左侧目录还可进入单题复核、Critic Agent、同行审批与提交、Skill 对照及人机判卷分歧练习。
 
 ## 安装
 

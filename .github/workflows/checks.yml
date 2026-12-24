@@ -48,9 +48,16 @@ jobs:
           node tests/feedback_smoke.cjs
           node tests/lab_smoke.cjs
           node tests/study_set_smoke.cjs
+      - name: Exercise the bilingual Pages gallery and guides offline
+        env:
+          STUDIO_BROWSER_CHANNEL: chrome
+        run: |
+          node tests/gallery_coverage_smoke.cjs
           node tests/guide_hub_smoke.cjs
           node tests/workflow_guides_smoke.cjs
           node tests/study_guide_smoke.cjs
+          node tests/focused_guides_smoke.cjs
+          node tests/experiment_guides_smoke.cjs
       - name: Exercise study drafting, blind grading and selective retest offline
         run: |
           python -B tests/serve_paper_fixture.py --port 8940 &

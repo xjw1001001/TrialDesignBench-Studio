@@ -4,13 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <title>Interactive guides · 交互式演练 · TrialDesignBench Studio</title>
-    <script>
-      // Keep old directory bookmarks working. Individual study URLs stay unchanged.
-      const lang = new URLSearchParams(location.search).get('lang')
-      const directory = location.protocol === 'file:' ? '../workflows/index.html' : '../workflows/'
-      location.replace(directory + (lang === 'en' || lang === 'zh' ? '?lang=' + lang : ''))
-    </script>
+    <title>Guides · 演练指南 · TrialDesignBench Studio</title>
+    <script src="../legacy.js" data-family="study"></script>
   </head>
   <body>
     <a href="../workflows/?lang=en">Interactive guides</a>

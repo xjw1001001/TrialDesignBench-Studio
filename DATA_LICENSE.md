@@ -6,7 +6,7 @@ The [Studio MIT license](LICENSE) covers the original software and its documenta
 
 The [gallery snapshot](docs/submissions.json) records the upstream revision and a source link for each study. Studio selects and reformats the questions and scoring criteria from [TrialDesignBench submissions at `084391c1`](https://github.com/BBSW-org/TrialDesignBench/tree/084391c1765dfb93534a951f31ceba70b5c8279f/data/json). Keep the [upstream MIT notice](docs/LICENSE.txt), source links and any contributor credits with reused material. Check separate terms for embedded third-party content, including passages quoted in questions or rubrics.
 
-The [interactive walkthrough](docs/study/en.html) uses RATIONALE-302 P-007 from the public set. Keep the public item distinguishable from the example edits, answers and scores. The [Chinese walkthrough](docs/study/zh.html) follows the same example.
+The [interactive walkthrough](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#review/1) uses RATIONALE-302 P-007 from the public set. Keep the public item distinguishable from the example edits, answers and scores. The [Chinese walkthrough](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#review/1) follows the same example.
 
 ## Source metadata
 

@@ -1,0 +1,160 @@
+.exp-label {
+  color: var(--teal);
+  font-size: 13px;
+  font-weight: 620;
+}
+.exp-stage {
+  scroll-margin-block: 12px 100px;
+}
+.exp-stage:focus {
+  outline: none;
+}
+.exp-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.exp-panel > .btn {
+  justify-self: start;
+}
+.exp-panel .btn {
+  min-height: 44px;
+}
+.exp-panel .note {
+  margin: 0;
+}
+.exp-panel [role='alert'] {
+  color: #954611;
+  font-size: 14px;
+}
+.exp-panel .pairs label,
+.exp-panel legend {
+  color: var(--sub);
+  font-size: 14px;
+  font-weight: 550;
+}
+.exp-panel select {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 6px 10px;
+  background: white;
+  border: 1px solid #bac9d2;
+  border-radius: 7px;
+  color: var(--ink);
+  font-size: 16px;
+}
+.exp-panel fieldset {
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+  margin: 5px 0 0;
+  padding: 7px 0 0;
+}
+.exp-panel legend {
+  padding: 0 9px 0 0;
+}
+.exp-check {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 42px;
+  padding: 8px 0;
+}
+.exp-check input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 4px 0 0;
+}
+.exp-check:has(:disabled) {
+  cursor: default;
+}
+.exp-guide summary {
+  color: var(--blue);
+  font-size: 14px;
+  padding-block: 8px;
+}
+.exp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.exp-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 25%) 1fr;
+  gap: 12px;
+}
+.exp-row + .exp-row {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.exp-row b {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--sub);
+}
+.exp-row code {
+  color: var(--blue);
+  background: var(--wash);
+  padding: 3px 6px;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.exp-marks {
+  border-collapse: collapse;
+  font-size: 14px;
+  width: 100%;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.exp-marks :is(th, td) {
+  padding: 9px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.exp-marks th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.exp-marks th:not(:first-child) {
+  width: 23%;
+}
+.exp-marks tbody th {
+  font-weight: 450;
+}
+.exp-marks tfoot {
+  font-weight: 670;
+  color: var(--teal);
+}
+.exp-marks tfoot :is(th, td) {
+  border-bottom: none;
+}
+.exp-key {
+  color: var(--teal);
+  font-weight: 650;
+  font-size: 12px;
+  margin-right: 6px;
+}
+@media (max-width: 460px) {
+  .exp-row {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .exp-marks {
+    font-size: 13px;
+  }
+  .exp-marks :is(th, td) {
+    padding-inline: 2px;
+  }
+  .exp-marks th:not(:first-child) {
+    width: 24%;
+  }
+}
+@media (max-width: 760px) {
+  .exp-stage {
+    scroll-margin-top: 110px;
+  }
+}

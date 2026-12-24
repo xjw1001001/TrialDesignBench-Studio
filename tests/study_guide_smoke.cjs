@@ -1,95 +1,84 @@
-// Static Pages exercise. Network access is restricted to the walkthrough itself.
-const assert = require('node:assert/strict')
-const path = require('node:path')
-const { pathToFileURL } = require('node:url')
-const { chromium } = require('playwright')
-const live = process.argv.includes('--live')
-const base = live
-  ? 'https://xjw1001001.github.io/TrialDesignBench-Studio/study/'
-  : pathToFileURL(path.resolve(__dirname, '../docs/study') + path.sep).href
-async function run() {
-  const browser = await chromium.launch({ channel: process.env.STUDIO_BROWSER_CHANNEL || 'chrome' })
-  try {
-    for (const lang of ['zh', 'en']) {
-      const p = await browser.newPage({ viewport: { width: 1360, height: 940 }, serviceWorkers: 'block' })
-      const errors = []
-      p.on('pageerror', (e) => errors.push(e.message))
-      p.on('response', (r) => {
-        if (r.status() >= 400) errors.push(r.url())
-      })
-      await p.route('**/*', (r) => {
-        const req = r.request()
-        if (req.method() === 'GET' && req.url().startsWith(base)) return r.continue()
-        errors.push('Unexpected request ' + req.url())
-        return r.abort()
-      })
-      const pick = (key) => p.locator('[data-act="' + key + '"]').click()
-      const file = base + lang + '.html'
-      p.setDefaultTimeout(7500)
-      await p.goto(file)
-      await p.locator('main').waitFor()
-      const screen = async (name) => {
-        const target = process.env.STUDY_GUIDE_SHOTS
-        if (target)
-          await p.screenshot({ path: path.join(target, lang + '-' + name + '.png'), fullPage: true })
-      }
-      for (const width of [1360, 360]) {
-        await p.setViewportSize({ width, height: 920 })
-        const inspect = async (route, number) => {
-          await p.waitForURL(file + '#' + route + '/' + number)
-          await p.locator('.steps a:nth-child(' + number + ')[aria-current=step]').waitFor()
-          assert.equal(
-            await p.locator('.lang').getAttribute('href'),
-            './' + (lang === 'zh' ? 'en' : 'zh') + '.html#' + route + '/' + number,
-          )
-          assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1))
-          await screen(width + '-' + route + '-' + number)
-        }
-        await p.goto(file + '#review/1')
-        await inspect('review', 1)
-        assert.equal(await p.locator('.qid').count(), 8)
-        for (const route of ['review', 'create']) {
-          for (let i = 1; i <= 5; i++) {
-            await inspect(route, i)
-            if (i === (route === 'review' ? 3 : 4)) {
-              assert.equal(await p.locator('.content .tag').count(), 0)
-              await pick('next')
-              assert.equal(await p.locator('.content .tag').count(), route === 'review' ? 4 : 3)
-            }
-            if (route === 'review' && i === 5) assert.match(await p.locator('.scores').innerText(), /3 \/ 4/)
-            if (route === 'create' && i === 3) {
-              await pick('add')
-              assert.match(await p.locator('.content').innerText(), /5 → 6/)
-            }
-            if (route === 'create' && i === 5) {
-              await pick('next')
-              assert.equal(await p.locator('[data-act=freeze]').getAttribute('aria-pressed'), 'true')
-            }
-            await pick('next')
-          }
-        }
-        await p.waitForURL(file + '#review/1')
-        await p.locator('.steps a').nth(3).click()
-        await p.waitForURL(file + '#review/4')
-        await pick('rewrite')
-        assert.match(await p.locator('.lang').getAttribute('href'), /#review\/4\/rewrite$/)
-        await pick('next')
-        await p.waitForURL(file + '#review/5/rewrite')
-        assert.doesNotMatch(await p.locator('.scores').innerText(), /3 \/ 4/)
-        assert.equal(await p.locator('.scores b').count(), 2)
-        await p.locator('.lang').click()
-        assert.equal(await p.locator('html').getAttribute('lang'), lang === 'zh' ? 'en' : 'zh-Hans')
-        assert.match(p.url(), /#review\/5\/rewrite$/)
-      }
-      assert.deepEqual(errors, [])
-      console.log(lang, 'study guide verified at mobile and desktop widths')
-      await p.close()
-    }
-  } finally {
-    await browser.close()
+const { checkPages, base, assert } = require('./pages_browser.cjs')
+
+checkPages(async (page, lang, width) => {
+  const other = lang === 'zh' ? 'en' : 'zh'
+  const setLang = (locale) => page.selectOption('#site-lang', locale)
+  const go = (hash) => page.goto(base + 'workflows/?lang=' + lang + '#' + hash)
+  const visit = async (hash) => {
+    await page.waitForURL((url) => url.hash === '#' + hash)
+    await page
+      .locator('#guide-steps [aria-current=step][href^="#' + hash + '"]')
+      .waitFor({ state: 'attached' })
   }
-}
-run().catch((e) => {
-  console.error(e)
-  process.exitCode = 1
+  const action = (name) => page.locator('[data-act=' + name + ']')
+  const next = () => page.locator('[data-next]').click()
+  const lesson = page.locator('.lesson')
+  await go('create/1')
+  await page.locator('.st-targets summary').click()
+  const targets = page.locator('[data-quota]')
+  assert.deepEqual(await targets.evaluateAll((nodes) => nodes.map((x) => x.value)), [
+    '1',
+    '1',
+    '1',
+    '1',
+    '1',
+  ])
+  await targets.last().selectOption('4')
+  await setLang(other)
+  assert.equal(await targets.last().inputValue(), '4')
+  assert.match(await page.locator('output').innerText(), /8.*2.*6/)
+  await action('one').click()
+  await next()
+  await visit('create/2')
+  assert.equal(await lesson.locator('.tag').count(), 5)
+  await next()
+  await visit('create/3')
+  await action('add').click()
+  await setLang(lang)
+  assert.match(await lesson.innerText(), /5 → 6/)
+  await next()
+  await visit('create/4')
+  assert.equal(await lesson.locator('.tag').count(), 0)
+  await next()
+  assert.equal(await lesson.locator('.tag').count(), 3)
+  await next()
+  await visit('create/5')
+  await next()
+  assert.equal(await action('freeze').getAttribute('aria-pressed'), 'true')
+  await next()
+  await page.locator('.home-path.review').click()
+  await visit('review/1')
+  assert.equal(await lesson.locator('.qid').count(), 8)
+  await next()
+  await visit('review/2')
+  await action('unasked').click()
+  assert.equal(await lesson.locator('.row').count(), 1)
+  await action('gap').click()
+  await setLang(other)
+  assert.equal(await action('gap').getAttribute('aria-pressed'), 'true')
+  await next()
+  await visit('review/3')
+  assert.equal(await lesson.locator('.tag').count(), 0)
+  await next()
+  assert.equal(await lesson.locator('.tag').count(), 4)
+  await next()
+  await visit('review/4')
+  await next()
+  await visit('review/5')
+  assert.match(await lesson.innerText(), /3 \/ 4/)
+  await page.locator('.back').click()
+  await action('rewrite').click()
+  await setLang(lang)
+  await visit('review/4/rewrite')
+  await next()
+  await visit('review/5/rewrite')
+  await page.reload()
+  assert.deepEqual(await lesson.locator('.scores b').allTextContents(), ['4 / 4', '4 / 4'])
+  await next()
+  await page.locator('.home-path').first().waitFor()
+  console.log(
+    'Verified VISIT-01 targets, coverage, grading, both P-007 branches and finish paths',
+    lang,
+    width,
+  )
 })

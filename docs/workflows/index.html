@@ -4,101 +4,70 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="description" content="Practice creating, reviewing and testing trial design questions in Studio. Interactive guides in English and Chinese." />
-    <title>Interactive guides · 交互式演练 · TrialDesignBench Studio</title>
+    <meta
+      name="description"
+      content="Learn to draft, review, test and submit a study question set. Bilingual interactive examples of comparing models, verifying R results and improving rubrics."
+    />
+    <title>Guides · 演练指南 · TrialDesignBench Studio</title>
     <link rel="alternate" hreflang="en" href="?lang=en" />
     <link rel="alternate" hreflang="zh-Hans" href="?lang=zh" />
-    <link rel="stylesheet" href="./guides.css" />
+    <link rel="stylesheet" href="../site.css" />
+    <link rel="stylesheet" href="guides.css" />
+    <link rel="stylesheet" href="study.css" />
+    <link rel="stylesheet" href="focused.css" />
+    <link rel="stylesheet" href="experiments.css" />
   </head>
   <body>
-    <header>
-      <div class="wrap">
-        <a class="brand" href="../">
-          <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true">
-            <rect width="40" height="40" rx="11" fill="#84e0c1" />
-            <path d="m8 13 12-6 12 6-12 6zM8 20l12 6 12-6M8 27l12 6 12-6" fill="none" stroke="#143b36" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round" />
-          </svg>
-          <span>TrialDesignBench <b>Studio</b></span>
-        </a>
-        <a class="gallery" href="../" data-zh="公开题库">Question gallery</a>
-        <nav aria-label="Language / 语言">
-          <a href="?lang=en" hreflang="en" lang="en">English</a>
-          <a href="?lang=zh" hreflang="zh-Hans" lang="zh-Hans">中文</a>
-        </nav>
-      </div>
-    </header>
-    <main class="wrap">
-      <h1 data-zh="交互式演练">Interactive guides</h1>
-      <p data-zh="无需登录。示例中的模型回答和评分均为模拟。">Practice on sample studies with simulated answers and scores. No sign-in required.</p>
-      <section class="paths" aria-label="Study walkthroughs / 研究演练">
-        <a class="path create" href="../study/en.html#create/1">
-          <div class="meta">VISIT-01 <span data-zh="5 步">5 steps</span></div>
-          <h2 data-zh="从研究方案生成题库">Create a question set</h2>
-          <p data-zh="用虚构方案起草整套题，给 AI 提反馈，补充推导题，试答后定稿。">Start with a fictional protocol. Give feedback on the AI draft, add a derivation question and test the set.</p>
-          <strong data-zh="开始出题">Start drafting</strong>
-          <svg class="art" viewBox="0 0 108 102" aria-hidden="true">
-            <g transform="rotate(-10 50 52)">
-              <rect x="17" y="15" width="55" height="69" rx="6" fill="#c4e7d9" />
-              <path d="M25 26h9M25 34h9M25 42h9M25 50h9" />
-            </g>
-            <rect x="32" y="13" width="56" height="73" rx="6" fill="white" />
-            <path d="M43 26h17m-17 9h33M43 43h25M43 51h13" />
-            <path d="M43 62h11v12H43z" fill="#94ddc5" />
-            <g transform="rotate(38 81 67)">
-              <path d="M75 44h12v43l-6 10-6-10z" fill="white"/>
-              <path d="M75 52h12v34H75z" fill="#71d3b2" />
-              <path d="M81 52v34m-3 6h6" />
-            </g>
-          </svg>
-        </a>
-        <a class="path review" href="../study/en.html#review/1">
-          <div class="meta">RATIONALE-302 <span data-zh="5 步">5 steps</span></div>
-          <h2 data-zh="审阅并改进已有题库">Review an existing set</h2>
-          <p data-zh="看 8 道题的盲答结果，比较 P-007 改评分标准和改题干的效果。">Review eight blind answers. Compare a rubric edit with a rewrite of P-007.</p>
-          <strong data-zh="开始审题">Start reviewing</strong>
-          <svg class="art" viewBox="0 0 108 102" aria-hidden="true">
-            <g transform="rotate(7 49 49)">
-              <rect x="18" y="13" width="61" height="75" rx="6" fill="#c9e0ef" />
-              <rect x="24" y="18" width="49" height="64" rx="3" fill="white" />
-              <rect x="34" y="9" width="28" height="13" rx="4" fill="#a8cfe8" />
-              <path d="m31 34 3 3 6-7m-9 16 3 3 6-7m-9 16 3 3 6-7M46 34h19m-19 12h11M31 71h13" />
-            </g>
-            <path d="m82 75 16 15-6 6-16-16" fill="#9ecbe9" />
-            <circle cx="68" cy="66" r="21" fill="#c9e0ef" />
-            <circle cx="68" cy="66" r="16" fill="white" />
-            <path d="m60 66 6 6 11-12" stroke-width="3" />
-          </svg>
-        </a>
-      </section>
-      <h2 class="section-title" data-zh="专项演练">Guides by task</h2>
-      <div class="tasks">
-        <a href="./en.html#set/1"><svg aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4v6h4V4zM13 14v6h4v-6z"/></svg><span data-zh="按设计要素设置出题数量">Set question targets by design element</span></a>
-        <a href="./en.html#propose/1"><svg aria-hidden="true"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M18 3l3 3-10 10-4 1 1-4z"/></svg><span data-zh="提出一道新题">Propose a new question</span></a>
-        <a href="./en.html#review/1"><svg aria-hidden="true"><path d="M16 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M8 11l4 4L22 5"/></svg><span data-zh="复核单题与证据">Review a question and its evidence</span></a>
-        <a href="./en.html#contribute/1"><svg aria-hidden="true"><path d="M4 15v5h16v-5M12 16V3m-5 5 5-5 5 5"/></svg><span data-zh="提交题库并查看回执">Submit a set and check the receipt</span></a>
-        <a href="./en.html#draft/1"><svg aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4z"/></svg><span data-zh="让模型试答草稿">Test a draft with a model</span></a>
-        <a href="../tutorial/?lang=en#critic/1"><svg aria-hidden="true"><path d="M12 3v18m-5 0h10M3 6h18M6 6l-4 9h8zM18 6l-4 9h8z"/></svg><span data-zh="用 Critic Agent 压测评分标准">Stress-test a rubric with Critic Agent</span></a>
-        <a href="./en.html#harbor/1"><svg aria-hidden="true"><path d="M3 5h7v14H3zM14 5h7v14h-7zM6 9h1m10 0h1"/></svg><span data-zh="用 Harbor 对照有无 Skill 的表现">Compare runs with and without a skill in Harbor</span></a>
-        <a href="./en.html#solver/1"><svg aria-hidden="true"><path d="M21 9a9 9 0 0 0-15-4L3 8m0-5v5h5m-5 7a9 9 0 0 0 15 4l3-3m0 5v-5h-5M12 9v6m-3-3h6"/></svg><span data-zh="运行六步 Solver 并重测">Run the six-step solver and retest</span></a>
-      </div>
-      <a class="screens" href="../tutorial/?lang=en">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-4-3v3M2 9h20"/></svg>
-        <span data-zh="跟着截图练习">Screenshot tutorial</span>
-        <small data-zh="8 节 · 46 步">8 chapters · 46 steps</small>
-      </a>
-    </main>
+    <a class="skip" href="#guide-main">Skip to guide</a>
+    <header id="site-header" data-page="guides"></header>
+    <script src="../site.js"></script>
+    <div class="site-wrap guide-layout">
+      <nav id="guide-index" class="guide-nav">
+        <button class="nav-toggle" aria-expanded="false" aria-controls="chapters"></button>
+        <div id="chapters"></div>
+      </nav>
+      <aside id="guide-toc" class="guide-nav">
+        <button class="nav-toggle" aria-expanded="false" aria-controls="guide-steps"></button>
+        <nav id="guide-steps"></nav>
+      </aside>
+      <main id="guide-main" tabindex="-1">
+        <noscript>Enable JavaScript for the guided examples. 请开启 JavaScript 体验交互式演练。</noscript>
+      </main>
+    </div>
+    <template id="create-art"
+      ><svg class="art" viewBox="0 0 108 102" aria-hidden="true">
+        <g transform="rotate(-10 50 52)">
+          <rect x="17" y="15" width="55" height="69" rx="6" fill="#c4e7d9" />
+          <path d="M25 26h9M25 34h9M25 42h9M25 50h9" />
+        </g>
+        <rect x="32" y="13" width="56" height="73" rx="6" fill="white" />
+        <path d="M43 26h17m-17 9h33M43 43h25M43 51h13" />
+        <path d="M43 62h11v12H43z" fill="#94ddc5" />
+        <g transform="rotate(38 81 67)">
+          <path d="M75 44h12v43l-6 10-6-10z" fill="white" />
+          <path d="M75 52h12v34H75z" fill="#71d3b2" />
+          <path d="M81 52v34m-3 6h6" />
+        </g></svg
+    ></template>
+    <template id="review-art"
+      ><svg class="art" viewBox="0 0 108 102" aria-hidden="true">
+        <g transform="rotate(7 49 49)">
+          <rect x="18" y="13" width="61" height="75" rx="6" fill="#c9e0ef" />
+          <rect x="24" y="18" width="49" height="64" rx="3" fill="white" />
+          <rect x="34" y="9" width="28" height="13" rx="4" fill="#a8cfe8" />
+          <path d="m31 34 3 3 6-7m-9 16 3 3 6-7m-9 16 3 3 6-7M46 34h19m-19 12h11M31 71h13" />
+        </g>
+        <path d="m82 75 16 15-6 6-16-16" fill="#9ecbe9" />
+        <circle cx="68" cy="66" r="21" fill="#c9e0ef" />
+        <circle cx="68" cy="66" r="16" fill="white" />
+        <path d="m60 66 6 6 11-12" stroke-width="3" /></svg
+    ></template>
     <script>
-      const requested = new URLSearchParams(location.search).get('lang')
-      const lang = ['en', 'zh'].includes(requested) ? requested : navigator.language.startsWith('zh') ? 'zh' : 'en'
-      document.querySelector('nav a[hreflang^="' + lang + '"]').setAttribute('aria-current', 'page')
-      if (lang === 'zh') {
-        document.documentElement.lang = 'zh-Hans'
-        document.querySelectorAll('[data-zh]').forEach(el => el.textContent = el.dataset.zh)
-        document.querySelectorAll('main a').forEach(link => {
-          link.href = link.getAttribute('href').replace('/en.html', '/zh.html').replace('?lang=en', '?lang=zh')
-        })
-      }
-      document.title = document.querySelector('h1').textContent + ' · TrialDesignBench Studio'
+      window.StudioGuides = Object.create(null)
     </script>
+    <script src="study.js"></script>
+    <script src="focused.js"></script>
+    <script src="experiments.js"></script>
+    <script src="guides.js"></script>
   </body>
 </html>

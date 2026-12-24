@@ -166,7 +166,7 @@ Use [Guided workflows](http://127.0.0.1:8765/#workflow) for detailed authoring a
 
 ## Draft a study set with AI
 
-The separate [guided set builder](http://127.0.0.1:8765/#workflow?mode=set) supports a selected page range, per-element targets and individual guided drafts. Confirm each batch of up to six drafts and resume from **Saved question sets**. See the [English guide](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html#set/1) or [中文指南](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/zh.html#set/1). For an entire versioned set and blind trials use [Studies](http://127.0.0.1:8765/#workflow?mode=paper).
+The separate [guided set builder](http://127.0.0.1:8765/#workflow?mode=set) supports a selected page range, per-element targets and individual guided drafts. Confirm each batch of up to six drafts and resume from **Saved question sets**. The [English example](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=en#create/1) and [中文示例](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/?lang=zh#create/1) explain the default Studies targets and the separate Guided settings. For an entire versioned set and blind trials use [Studies](http://127.0.0.1:8765/#workflow?mode=paper).
 
 ## Optional code replay
 
@@ -198,11 +198,22 @@ The public website is a fixed snapshot served from `docs/`. To regenerate galler
 
 ## Publish the static walkthroughs
 
-For a fork, enable **Settings → Pages → Deploy from a branch**, choose **main** and **/docs**, then save. The gallery lives at the site root. The guide directory at `workflows/` follows the browser language. Use `workflows/?lang=en` or `workflows/?lang=zh` to share a specific language. To link directly to a study example, append `#review/1` or `#create/1` to `study/en.html` or `study/zh.html`. The public site uses relative paths. When forking, update the repository and live test links to your own owner and repository.
+For a fork, enable **Settings → Pages → Deploy from a branch**, choose **main** and **/docs**, then save. The gallery lives at the site root. Open `workflows/` for the guide directory. The top bar switches both views between `?lang=en` and `?lang=zh`. The site remembers the language and exercise choices in session storage when available. The first visit defaults to the browser language.
+
+Share a specific step with a URL such as `workflows/?lang=zh#review/4`, `workflows/?lang=en#compare/1` or `workflows/?lang=en#rfeedback/3`. The old `study/`, `tutorial/` and language-specific workflow pages redirect to the closest current lesson. When forking, update the repository and live test links to your own owner and repository.
 
 Publish only the curated static files in `docs/`. Keep databases, PDFs, credentials, local answers, review records and model receipts outside that folder. The local app requires Python and private storage. Uploading its `dist/` folder to Pages cannot provide the Studio API.
 
-After `npm ci`, use Chrome to run `node tests/guide_hub_smoke.cjs` for both languages and return paths, `node tests/study_guide_smoke.cjs` for the two study examples and `node tests/workflow_guides_smoke.cjs` for the seven workflow chapters. These checks run offline by default. Add `--live` to each command to verify the published site. Run `node tests/tutorial_smoke.cjs` and `node tests/gallery_coverage_smoke.cjs` locally to check the screenshot lessons, Critic Agent and public gallery.
+After `npm ci`, use Chrome to check the gallery, navigation, deep links and exercises. Each script serves local fixtures by default. Add `--live` to each command to check a Pages deployment.
+
+```shell
+node tests/gallery_coverage_smoke.cjs
+node tests/guide_hub_smoke.cjs
+node tests/workflow_guides_smoke.cjs
+node tests/study_guide_smoke.cjs
+node tests/focused_guides_smoke.cjs
+node tests/experiment_guides_smoke.cjs
+```
 
 ## Verify changes
 

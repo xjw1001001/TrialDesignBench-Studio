@@ -1,8 +1,9 @@
-// The public gallery can fetch only its own HTML and public submissions in this test.
+// Use only local public gallery fixtures unless --live is explicitly requested.
 const assert = require('node:assert/strict')
 const path = require('node:path')
 const { chromium } = require('playwright')
 const { studies } = require('../docs/submissions.json')
+const live = process.argv.includes('--live')
 
 async function run() {
   const browser = await chromium.launch({
@@ -10,18 +11,26 @@ async function run() {
     channel: process.env.STUDIO_BROWSER_CHANNEL || 'chrome',
   })
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 940 } })
+    const page = await browser.newPage({
+      locale: 'en-US',
+      viewport: { width: 1440, height: 940 },
+      serviceWorkers: 'block',
+    })
     const errors = []
-    const base = 'https://gallery.test/TrialDesignBench-Studio/'
-    page.setDefaultTimeout(5000)
+    const base = live
+      ? 'https://xjw1001001.github.io/TrialDesignBench-Studio/'
+      : 'https://gallery.test/TrialDesignBench-Studio/'
+    const files = ['index.html', 'site.js', 'site.css', 'gallery.js', 'gallery.css', 'submissions.json']
+    page.setDefaultTimeout(live ? 20000 : 5000)
     page.on('pageerror', (e) => errors.push(e.message))
     await page.route('**/*', async (route) => {
-      const url = route.request().url()
-      if (![base, base + 'submissions.json'].includes(url)) {
+      const url = route.request().url().split(/[?#]/)[0]
+      const file = url === base ? 'index.html' : url.slice(base.length)
+      if (!url.startsWith(base) || route.request().method() !== 'GET' || !files.includes(file)) {
         errors.push('Unexpected request to ' + url)
         return route.abort()
       }
-      const file = url === base ? 'index.html' : 'submissions.json'
+      if (live) return route.continue()
       return route.fulfill({ path: path.join(__dirname, '..', 'docs', file) })
     })
     const layout = async (width, mode) => {
@@ -37,6 +46,7 @@ async function run() {
     await page.goto(base)
     await page.locator('.study h2').waitFor()
     assert.equal(await page.locator('article').count(), studies[0].prompts.length)
+    await layout(1440, 'study')
     const map = page.locator('.map-link')
     await map.click()
     await page.waitForURL(base + '#coverage')
@@ -125,8 +135,55 @@ async function run() {
     await page.locator('#select').selectOption('achieve-1')
     await page.waitForURL(base + '#achieve-1')
     await page.locator('.study .sources').waitFor()
+    const language = page.locator('#site-lang')
+    await page.locator('#select').selectOption('rationale-302')
+    await page.locator('#question-jump').selectOption('#rationale-302/P-007')
+    await page.locator('article.selected summary').click()
+    const question = page.locator('article.selected')
+    const prompt = studies[2].prompts[6]
+    const criteria = prompt.rubrics.flatMap((r) => r.criteria.map((c) => c.criterion))
+    const practice = question.locator('details[open] .practice-link')
+    assert.equal(await practice.getAttribute('href'), base + 'workflows/?lang=en#review/1')
+    await language.selectOption('zh')
+    assert.equal(page.url(), base + '?lang=zh#rationale-302/P-007')
+    assert.equal(await page.locator('html').getAttribute('lang'), 'zh-Hans')
+    assert.equal(await question.locator('h3').textContent(), prompt.question)
+    assert.deepEqual(await question.locator('details[open] .criterion').allTextContents(), criteria)
+    assert.equal(await practice.getAttribute('href'), base + 'workflows/?lang=zh#review/1')
+    assert.match(await practice.innerText(), /审题演练/)
+    assert.equal(await page.locator('#question-jump').inputValue(), '#rationale-302/P-007')
+    await layout(320, 'open-zh')
+    await layout(1440, 'open-zh')
+    await page.locator('#outline a[aria-current][href="#rationale-302/P-007"]').waitFor()
+    await page.locator('#outline a[href="#rationale-302/P-004"]').click()
+    await question.locator('.qid').filter({ hasText: 'P-004' }).waitFor()
+    assert.equal(
+      await page.locator('#outline a[aria-current]').getAttribute('href'),
+      '#rationale-302/P-004',
+    )
+    await map.click()
+    await page.locator('.map tbody tr').first().getByText('假设与终点').waitFor()
+    await page.locator('.map a[href="#coverage/rationale-302/endpoints"]').click()
+    await page.locator('.map-hits summary').first().click()
+    await language.selectOption('en')
+    await page.locator('.map-hits details[open] .criterion').first().waitFor()
+    assert.equal(page.url(), base + '?lang=en#coverage/rationale-302/endpoints')
+    await page.locator('#search').fill('推导题')
+    const count = studies
+      .flatMap((s) => s.prompts)
+      .filter((p) => p.question_type === 'derivation_required').length
+    assert.equal(await page.locator('article').count(), count)
+    await language.selectOption('zh')
+    assert.equal(await page.locator('#search').inputValue(), '推导题')
+    assert.equal(await page.locator('article').count(), count)
+    await page.getByText('清空搜索').click()
+    await page.locator('.map-hits').waitFor()
+    await page.reload()
+    await page.getByText('返回覆盖图').click()
+    await page.locator('.map-hits').waitFor({ state: 'hidden' })
+    await layout(390, 'coverage-zh')
     assert.deepEqual(errors, [])
-    console.log('Verified all 15 gallery cells, 18 questions, navigation, search and layouts.')
+    console.log('Verified all 15 coverage cells, 18 questions, bilingual navigation, search and layouts.')
   } finally {
     await browser.close()
   }
