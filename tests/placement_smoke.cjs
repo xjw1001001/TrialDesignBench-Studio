@@ -166,7 +166,19 @@ async function run() {
       assert.equal(new URL(page.url()).hash, hash)
       assert.equal(await editor.inputValue(), prompt, 'Deep link must select the appended question')
     }
-    await page.locator('.sidebar a[href="#questions"]').click()
+    const sidebar = page.locator('#studio-navigation')
+    const catalog = sidebar.getByRole('link', { name: 'Questions', exact: true })
+    if (await catalog.isVisible()) {
+      await catalog.click()
+    } else {
+      assert.equal(await sidebar.getByRole('button', { name: 'More tools' }).count(), 0)
+      await page.keyboard.press('Control+k')
+      const search = page.getByRole('dialog', { name: 'Search this project' })
+      const library = search.getByRole('button', { name: /Question library · All studies/ })
+      assert.equal(await library.count(), 0)
+      await search.getByRole('searchbox').fill('Question library')
+      await library.click()
+    }
     await page.locator('.question-catalog').waitFor()
     if (process.env.QA_SHOTS)
       await page.screenshot({ path: path.join(process.env.QA_SHOTS, 'catalog.png') })

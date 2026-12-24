@@ -16,6 +16,17 @@ type Props = {
 }
 const space = 'https://huggingface.co/spaces/trialdesignbench/tdb-intake'
 
+async function checkPaper(body: string, hash: string) {
+  const response = await fetch('/api/contribute/paper-check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+  })
+  const result = await response.json()
+  if (!response.ok || result.hash !== hash)
+    throw Error(result.detail || 'Reopen the frozen paper to check this release.')
+}
+
 function QuestionPreview({ prompt }: { prompt: Release['rows'][number]['after'] }) {
   return (
     <div className="ct-question">
@@ -62,6 +73,8 @@ export function Contribute({
   const [error, bad] = useState('')
   const [modal, show] = useState<'preview' | 'send'>()
   const [digest, hashed] = useState<{ source: Release; value: string }>()
+  const [proof, verify] = useState<{ source: Release; error?: string }>()
+  const [attempt, retry] = useState(0)
   const mounted = useRef(false)
   const lock = useRef(false)
   const build = useMemo(() => {
@@ -75,6 +88,21 @@ export function Contribute({
   const hash = release && digest && digest.source === release ? digest.value : ''
   const checked = !!hash && confirm === hash
   const target = release?.comparison.username || ''
+  const paperRequest = release?.paper && hash && target && !release.warnings.length
+    ? JSON.stringify({
+        projectId: project.id, trialId: trial.id, decisionId: approved.id, revision: approved.revision,
+        baselineHash: release.baseline?.hash ?? '', hash, username: target, confirmUpload: false,
+      })
+    : ''
+  useEffect(() => {
+    if (!paperRequest || !release) return
+    let active = true
+    checkPaper(paperRequest, hash).then(
+      () => { if (active) verify({ source: release }) },
+      (e: Error) => { if (active) verify({ source: release, error: e.message }) },
+    )
+    return () => { active = false }
+  }, [paperRequest, release, hash, attempt])
   const active = useRef(hash)
   active.current = hash
   useEffect(() => {
@@ -109,11 +137,13 @@ export function Contribute({
   if (!release) return <ErrorBox error={build.error || 'Open an approved version first.'} />
   const c = release.comparison
   const verified = !release.warnings.length
+  const proofError = proof?.source === release ? proof.error : undefined
+  const ready = !release.paper || (!!paperRequest && proof?.source === release && !proofError)
   const who = !!target && target.length <= 80 && !/[\x00-\x1f]/.test(target)
   const inherited = release.rows.filter((r) => !r.approved).length
   const checkedCarry = !inherited || (!!hash && carried === hash)
   const direct = verified && !data.practice && config.enabled && target === config.author
-  const canProceed = who && checked && !busy
+  const canProceed = ready && who && checked && !busy
   const filename =
     (c.trial_id || 'trial').replace(/[^\w.-]/g, '_') +
     (verified ? '' : '-UNVERIFIED') +
@@ -122,8 +152,22 @@ export function Contribute({
   const changed = release.rows.filter((row) => row.status === 'Revised').length
   const added = release.rows.filter((row) => row.status === 'Added').length
 
-  function save() {
-    if (!canProceed) return
+  async function save() {
+    if (!canProceed || lock.current) return
+    if (paperRequest) {
+      lock.current = true
+      loading(true)
+      try {
+        await checkPaper(paperRequest, hash)
+        if (!mounted.current || active.current !== hash) return
+      } catch (e) {
+        if (mounted.current) verify({ source: release!, error: (e as Error).message })
+        return
+      } finally {
+        lock.current = false
+        if (mounted.current) loading(false)
+      }
+    }
     download(filename, { prompts: c.prompts })
     saved({
       mode: 'downloaded',
@@ -144,6 +188,7 @@ export function Contribute({
     try {
       let receipt: Receipt
       if (file) {
+        if (paperRequest) await checkPaper(paperRequest, hash)
         if (file.size > 4 * 1024 * 1024) throw Error('Choose a saved record of 4 MiB or less.')
         receipt = await matchManual(release!, JSON.parse(await file.text()))
       } else {
@@ -210,14 +255,22 @@ export function Contribute({
           {previous
             ? 'Base version ' + previous.version + ' by ' + previous.author
             : 'New submission'}{' '}
-          · {trial.doi || 'No DOI'}. All eligible approvals on this protocol and base are included.{' '}
+          · {trial.doi || 'No DOI'}.{' '}
+          {release.paper ? 'Only approvals for this frozen paper are included. ' :
+            'All eligible approvals on this protocol and base are included. '}
           {release.excluded > 0 &&
-            release.excluded +
-              ' local decision(s) outside this approval set are excluded. Original unreviewed questions are retained.'}
+            release.excluded + ' local decision(s) outside this approval set are excluded.' +
+              (release.paper ? '' : ' Original unreviewed questions are retained.')}
         </p>
+        {release.paper && verified && target && (
+          proofError ? <div className="warning">
+            {proofError}{' '}
+            <button className="link" onClick={() => { verify(undefined); retry(attempt + 1) }}>Retry check</button>
+          </div> : <p className="hint">{ready ? 'Frozen paper and approvals verified.' : 'Checking saved paper approvals…'}</p>
+        )}
         {release.warnings.length > 0 && (
           <div className="warning">
-            <strong>Pending checks · draft handoff only</strong>
+            <strong>{release.paper ? 'Resolve before export' : 'Pending checks · draft handoff only'}</strong>
             {release.warnings.map((w) => (
               <p key={w}>{w}</p>
             ))}
@@ -263,7 +316,7 @@ export function Contribute({
             </details>
           ))}
         </div>
-        <button type="button" className="link" onClick={() => show('preview')}>
+        <button type="button" className="link" disabled={!ready} onClick={() => show('preview')}>
           <FileJson size={16} /> Preview questions JSON
         </button>
       </section>
@@ -290,7 +343,7 @@ export function Contribute({
             type="checkbox"
             data-testid="contribute-confirm"
             checked={checked}
-            disabled={busy || !hash || !who}
+            disabled={busy || !ready || !hash || !who}
             onChange={(ev) => approve(ev.target.checked ? hash : '')}
           />
           <span>
@@ -329,7 +382,7 @@ export function Contribute({
             onClick={save}
           >
             <Download size={16} />
-            {verified ? 'Download questions JSON' : 'Download unverified JSON'}
+            {verified || release.paper ? 'Download questions JSON' : 'Download unverified JSON'}
           </button>
           {direct && (
             <button
@@ -395,7 +448,7 @@ export function Contribute({
           </details>
         )}
       </section>
-      {modal === 'preview' && (
+      {ready && modal === 'preview' && (
         <Modal
           title="Questions JSON · includes grading criteria"
           close={() => show(undefined)}
@@ -404,7 +457,7 @@ export function Contribute({
           <pre className="ct-preview">{JSON.stringify({ prompts: c.prompts }, null, 2)}</pre>
         </Modal>
       )}
-      {modal === 'send' && (
+      {ready && modal === 'send' && (
         <Modal
           title="Create a new HF submission?"
           close={() => {

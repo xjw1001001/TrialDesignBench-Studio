@@ -1,0 +1,110 @@
+export type Page = { doc: 'Protocol' | 'SAP'; page: number; text: string }
+export type Quote = Omit<Page, 'text'> & { quote: string }
+export type PaperItem = {
+  id: string
+  label: string
+  element: string
+  prompt: string
+  kind: 'extraction_only' | 'derivation_required'
+  referenceAnswer: string
+  rule: string
+  criteria: {
+    id: string
+    text: string
+    importance: 'High' | 'Medium' | 'Low'
+    dimension: string
+    checks: string[]
+  }[]
+  evidence: Quote[]
+}
+export type Topic = {
+  id: string
+  title: string
+  rule: string
+  element: string
+  depends: string[]
+  evidence: Quote[]
+}
+export type Change = { op: string; reason: string; item: PaperItem }
+export type Proposal = {
+  id: string
+  feedback: string
+  changes: Change[]
+  missing: { element: string; reason: string }[]
+}
+type Receipt = {
+  id: string
+  model: string
+  time: string
+  requestHash: string
+  inputTokens?: number
+  outputTokens?: number
+}
+type Artifact<T> = { runId: string; value: T; receipt: Receipt }
+export type Verdict = 'pass' | 'fail' | 'unclear'
+export type Review = {
+  answer?: Artifact<{ answers: { answer: string; code: string }[] }>
+  grade?: Artifact<unknown>
+  solver?: Artifact<unknown>
+  marks?: Record<string, { verdict: Verdict; checks: { verdict: Verdict; rationale: string }[] }>
+  score?: number
+  finding?: { finding: string; recommendation: string; evidence: Quote[] }
+  findingId?: string
+  decision?: { owner: string; note: string; criterion: string }
+}
+export type Run = {
+  runId: string
+  stage: string
+  status: string
+  error: string
+  completed: number
+  count: number
+  updated: string
+  cancelRequested: boolean
+  items: { key: string; status: string; receipt?: Receipt }[]
+}
+export type Version = {
+  id: string
+  paper: string
+  parent: string | null
+  number: number
+  created: string
+  note: string
+  owner: string
+  count: number
+}
+export type Edition = Version & {
+  mergedReview?: { itemId: string; source: string; sourceParent: string; answerId: string; gradeId: string }
+  pendingDraft?: number[]
+  draftGaps?: { element: string; reason: string }[]
+  project: string
+  trial: string
+  items: PaperItem[]
+  protocolHash: string
+  sources: { Protocol: string; SAP?: string }
+  sapIds: string[]
+  defaultSap: boolean
+  retired: string[]
+  baseline: string
+  origins: Record<
+    string,
+    { decisionId: string; questionId: string; revision: number; criterionIds: string[] }
+  >
+}
+export type Paper = {
+  sourceInfo: { doc: 'Protocol' | 'SAP'; pages: number; pdf?: string | null; omitted: number[] }[]
+  edition: Edition
+  reviews: Record<string, Review>
+  proposals: Proposal[]
+  history: Run[]
+  topics: Topic[]
+  score?: { graded: number; mean: number | null; unavailable?: boolean }
+  frozen: boolean
+}
+export type Stage = {
+  stage: 'answer' | 'judge' | 'solver' | 'study_set' | 'study_map' | 'plan_revision' | 'evidence_review'
+  ids?: string[]
+  feedback?: string
+  counts?: number[]
+  fresh?: boolean
+}

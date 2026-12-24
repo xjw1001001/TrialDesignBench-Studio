@@ -123,10 +123,17 @@ class _Quota(Record):
     count: int = Field(ge=1, le=6)
 
 
+class _StudyFocus(Record):
+    title: _Short
+    element: _Short
+    sourceIndices: list[Annotated[int, Field(ge=0)]] = Field(min_length=1, max_length=12)
+
+
 class _StudySet(Record):
     difficulty: Difficulty = "hard"
     evidence: list[_Passage] = Field(min_length=1, max_length=800)
     quotas: list[_Quota] = Field(min_length=1, max_length=5)
+    focus: list[_StudyFocus] = Field(default_factory=list, max_length=40)
     existing: list[Annotated[str, Field(min_length=1, max_length=1200, pattern=r"\S")]] = Field(max_length=100)
 
 
@@ -259,6 +266,8 @@ def _request(operation: str, payload: dict):
     if isinstance(request, (_Authoring, _Composition, _Evidence)) and sum(map(len, request.evidence)) > 40_000:
         raise ValueError("Shorten the linked evidence to at most 40,000 characters in total.")
     if isinstance(request, _StudySet):
+        if any(i >= len(request.evidence) for topic in request.focus for i in topic.sourceIndices):
+            raise ValueError("A mapped decision references a missing evidence page.")
         if len({q.element for q in request.quotas}) != len(request.quotas):
             raise ValueError("Set each design element's quota only once.")
         if sum(q.count for q in request.quotas) > 6:
@@ -290,6 +299,12 @@ def prepare(operation: str, payload: dict) -> tuple[str, str, dict]:
     context = AUTHORING_CONTEXT if operation != "match" else ""
     output = schema(_CONTRACTS[operation][1])
     if isinstance(request, _StudySet):
+        if request.focus:
+            context += (
+                " Use focus as the proposed study design map. Prioritize distinct mapped decisions within "
+                "each requested quota. Check each topic against its zero-based sourceIndices in evidence. "
+                "Only evidence can support a draft or a quotation. Report missing support as a gap. "
+            )
         selected = [q.element for q in request.quotas]
         props = output["properties"]
         props["missing"]["items"]["properties"]["element"]["enum"] = selected

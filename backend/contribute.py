@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .compile_task import _Prompt
+from .paper.store import Papers, digest as paper_digest
 from .persistence import WorkspaceStore
 
 REPO = "trialdesignbench/intake_form_data"
@@ -136,9 +137,72 @@ def _approved_step(session: dict, target: dict, reviews: list, digest: str) -> b
                for r in reviews)
 
 
-def render(data: dict, req: Upload) -> tuple[dict, dict | None]:
+def _paper_scope(papers, session, project, scope, base, reviews, pages, digest):
+    """Resolve the edition from the saved review, never from a browser-supplied manifest."""
+    _guard(papers is not None, "Reopen this release with its frozen paper.")
+    link = session["paperHandoff"]
+    v = papers.get(link["edition"])
+    _guard(v["project"] == project["id"] and v["trial"] == session["trialId"]
+           and v["paper"] == link["paper"], "This approval belongs to another paper or study.")
+    doc = papers.source(v["sources"]["Protocol"], v["project"], v["trial"], "Protocol")
+    _guard(not v["sapIds"] and doc["hash"] == v["protocolHash"] == digest
+           and doc["pages"] == list(pages.values())
+           and all(e["doc"] == "Protocol" for q in v["items"] for e in q["evidence"]),
+           "A paper release requires the same Protocol-only scope used in Guided.")
+    frozen = [e["manifest"] for e in papers.events(v["id"]) if e["type"] == "freeze"]
+    items = {q["id"]: q for q in v["items"]}
+    _guard(items and len(items) == len(v["items"]) and len(frozen) == 1
+           and [(r["itemId"], r["revision"]) for r in frozen[0]]
+           == [(k, paper_digest(q)) for k, q in items.items()],
+           "Freeze this exact paper before contributing.")
+    _guard(v["baseline"] == (base["hash"] if base else ""), "Restore the frozen intake baseline.")
+    if base:
+        canonical = json.dumps(base["raw"], sort_keys=True, ensure_ascii=False, allow_nan=False)
+        _guard(sha256(canonical.encode()).hexdigest() == v["baseline"]
+               and all(p["id"] in items and p["id"] in v["origins"]
+                       for p in base["raw"]["comparison"]["prompts"]),
+               "The paper must include every question from the pinned original submission.")
+
+    sessions = {s["id"]: s for s in project["guided"]
+                if (s.get("paperHandoff") or {}).get("edition") == v["id"]}
+    seen, chosen = set(), []
+    for d in scope:
+        flow = sessions.get(d.get("guidedId"))
+        if not flow:
+            continue
+        ref = flow["paperHandoff"]
+        key = ref["itemId"]
+        _guard(ref["paper"] == v["paper"] and key in items and key not in seen
+               and len(d["questions"]) == 1, "Each frozen question needs one distinct Guided review.")
+        _guard(_eligible(d, reviews, pages) and _approved_step(flow, d, reviews, digest),
+               f"Finish and save the independent review for {key}.")
+        item, q = items[key], d["questions"][0]
+        origin, intake = v["origins"].get(key), d.get("intake")
+        _guard(flow["questionId"] == q["id"] and (
+            (not origin and not intake and flow["mode"] == "propose") or
+            (origin and flow["mode"] == "review" and d["id"] == origin["decisionId"]
+             and q["id"] == origin["questionId"] and d["revision"] > origin["revision"]
+             and ((not base and not intake) or (intake and intake["promptId"] == key
+                                               and intake["hash"] == v["baseline"])))),
+            f"{key} no longer matches the original question identity.")
+        expected = [(c["text"], c["dimension"], c["importance"], "Add") for c in item["criteria"]]
+        actual = [(c["text"], c["dimension"], c["importance"], c["scoring"]) for c in q["criteria"]]
+        _guard(all(q[field] == item[field] for field in ("prompt", "kind", "element"))
+               and expected == actual
+               and (not item["referenceAnswer"] or item["referenceAnswer"] == q.get("referenceAnswer"))
+               and (not item["rule"] or item["rule"] == d["rule"])
+               and all(any(e["sectionId"] == f"protocol:{digest}:p{r['page']}" and e["quote"] == r["quote"]
+                           for e in d["evidence"]) for r in item["evidence"]),
+               f"{key} changed in Guided. Revise, test and freeze the updated paper first.")
+        seen.add(key)
+        chosen.append(d)
+    _guard(len(seen) == len(items), f"Guided approvals saved for {len(seen)} of {len(items)} frozen questions.")
+    return chosen
+
+
+def render(data: dict, req: Upload, papers: Papers | None = None, *, paper_only=False) -> tuple[dict, dict | None]:
     """Check the exact review, protocol and complete baseline on the server before network access."""
-    _guard(not data.get("practice"), "Practice workspaces cannot submit to HF.")
+    _guard(paper_only or not data.get("practice"), "Practice workspaces cannot submit to HF.")
     project = next(p for p in data["projects"] if p["id"] == req.projectId)
     trial = next(t for t in data["trials"] if t["id"] == req.trialId and t["id"] in project["trialIds"])
     key = _trial(trial["doi"])
@@ -167,6 +231,14 @@ def render(data: dict, req: Upload) -> tuple[dict, dict | None]:
     _guard(not base or len(originals) == len(base["questions"]), "Incomplete original submission.")
     positions = {r["id"]: i for i, r in enumerate(originals)}
     _guard(all(p["id"] == f"P-{i:03}" for i, p in enumerate(originals, 1)), "Check original numbering.")
+    paper = "paperHandoff" in session
+    _guard(paper or not paper_only, "Save the paper handoff before previewing this release.")
+    if paper:
+        scope = _paper_scope(papers, session, project, scope, base, data["reviews"], pages, digest)
+    else:
+        # A different workflow must not accidentally publish pending paper approvals.
+        reserved = {s["id"] for s in project["guided"] if "paperHandoff" in s}
+        scope = [d for d in scope if d.get("guidedId") not in reserved]
     prompts = [None] * len(originals)
     included = set()
     for d in scope:
@@ -181,7 +253,7 @@ def render(data: dict, req: Upload) -> tuple[dict, dict | None]:
             replace = intake and (len(d["questions"]) == 1 or q["id"] == original)
             slot = positions[intake["promptId"]] if replace else len(prompts)
             prompt = _render(q, d["category"], f"P-{slot+1:03}")
-            if not intake and d["id"] != target["id"] and any(_already_present(p, prompt) for p in originals):
+            if not paper and not intake and d["id"] != target["id"] and any(_already_present(p, prompt) for p in originals):
                 continue
             if replace:
                 _guard(prompts[slot] is None, "Multiple replacements for an original question.")
@@ -190,6 +262,8 @@ def render(data: dict, req: Upload) -> tuple[dict, dict | None]:
             prompts[slot] = prompt
         included.add(d["id"])
     _guard(target["id"] in included, "Approve a change to this baseline first.")
+    _guard(not paper or (len(scope) == len(prompts) and None not in prompts),
+           "Every release row must match one approved frozen question.")
     for i, saved in enumerate(originals):
         if prompts[i] is None:
             _guard(req.keepOriginals, "Confirm the unchanged upstream questions before contributing.")
@@ -285,17 +359,24 @@ def publish(client: httpx.Client, comparison: dict, base: dict | None, digest: s
     return _receipt(record, commit, digest)
 
 
-def _submit(store: WorkspaceStore, raw: bytes) -> dict:
+def _rebuild(store: WorkspaceStore, raw: bytes, *, preview=False):
     try:
         req = Upload.model_validate_json(raw)
     except ValidationError as exc:
         raise HTTPException(422, "Confirm the exact contribution preview.") from exc
-    if not req.confirmUpload or not _author() or req.username != _author():
+    if preview:
+        _guard(not req.confirmUpload, "A local check cannot authorize an upload.")
+    elif not req.confirmUpload or not _author() or req.username != _author():
         raise HTTPException(403, "Direct upload requires confirmation and an authorized contributor.")
     try:
-        comparison, base = render(store.read()["data"], req)
+        comparison, base = render(store.read()["data"], req, Papers(store.path), paper_only=preview)
+        return req, comparison, base
     except (KeyError, StopIteration, IndexError, TypeError, ValueError, AttributeError) as exc:
         raise HTTPException(409, "Wait for the current approval and checkpoints to save, then retry.") from exc
+
+
+def _submit(store: WorkspaceStore, raw: bytes) -> dict:
+    req, comparison, base = _rebuild(store, raw)
     try:
         with httpx.Client(base_url="https://huggingface.co", timeout=30, follow_redirects=False,
                           headers={"Authorization": "Bearer " + os.environ["STUDIO_HF_TOKEN"].strip()}) as client:
@@ -315,6 +396,12 @@ def install_contribute(app: FastAPI, read_payload, store: WorkspaceStore, _stora
     @app.get("/api/contribute/config")
     def config():
         return {"enabled": bool(_author()), "author": _author()}
+
+    @app.post("/api/contribute/paper-check")
+    async def paper_check(request: Request):
+        payload = await read_payload(request, "application/json", 8 * 1024)
+        req, _, _ = await run_in_threadpool(_rebuild, store, payload, preview=True)
+        return {"hash": req.hash}
 
     @app.post("/api/contribute")
     async def contribute(request: Request):

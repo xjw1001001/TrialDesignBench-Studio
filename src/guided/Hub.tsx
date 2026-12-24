@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, ClipboardCheck, FilePenLine, Route } from 'lucide-react'
 import { PageTitle, useApp, stamp, nav, urlD } from '../core'
+import { latestPaperUrl, studiesPath } from '../paper/navigation'
 import { setUrl } from './studySet'
 import { difficultyLabel } from '../authoring'
 import { QARecord } from './BenchmarkQA'
@@ -28,10 +29,11 @@ export const steps = (s: Session) => [
   'Receipt',
 ]
 export const taskName = (s: Session) => (s.mode === 'review' ? 'Review' : 'Propose')
+const studyPath = (id?: string) => '#' + (id ? latestPaperUrl(id) : studiesPath)
 export const hub = (trial = '', mode?: Mode) =>
   '#workflow?trial=' + encodeURIComponent(trial) + (mode ? '&mode=' + mode : '')
 export function WorkflowLinks({ trialId }: { trialId: string }) {
-  const { project } = useApp()
+  const { project, papersEnabled } = useApp()
   const pending = (project.guided || []).filter(
     (s) => !s.setAside && !s.outcome && s.step < 5 && (!trialId || s.trialId === trialId),
   )
@@ -39,6 +41,9 @@ export function WorkflowLinks({ trialId }: { trialId: string }) {
     <div className="wf-links">
       <Route size={19} />
       <b>Guided workflows</b>
+      {papersEnabled && <a href={studyPath(trialId)}>
+        {trialId ? 'Question set' : 'Studies'} <ArrowRight size={14} />
+      </a>}
       <a href={setUrl(trialId)}>
         Generate a question set <ArrowRight size={14} />
       </a>
@@ -107,7 +112,7 @@ export function RowActions({ d, q }: { d: Decision; q: Question }) {
 }
 
 export function Hub({ trialId, mode }: { trialId: string; mode?: string }) {
-  const { project, trials, ds, dialog } = useApp()
+  const { project, trials, ds, dialog, papersEnabled } = useApp()
   const [filter, search] = useState(
     new URLSearchParams(location.hash.split('?')[1]).get('find') || '',
   )
@@ -140,6 +145,15 @@ export function Hub({ trialId, mode }: { trialId: string; mode?: string }) {
         title="Guided workflows"
         description="Start with a study or a single question. Return to a saved checkpoint at any time."
       />
+      {papersEnabled && <section className="wf-card between">
+        <div>
+          <h2>Question set</h2>
+          <p>Draft or review a full set, test the questions and retest only what changed.</p>
+        </div>
+        <a className="btn brandbtn" data-testid="start-paper" href={studyPath(t?.id)}>
+          {t ? 'Open ' + t.name : 'Open Studies'} <ArrowRight size={15} />
+        </a>
+      </section>}
       <section className="wf-card stack">
         <div className="between">
           <div>

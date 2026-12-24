@@ -1,0 +1,178 @@
+"""Build disjoint, role-specific inputs from pinned records; never accept client-authored packets."""
+from __future__ import annotations
+
+from copy import deepcopy
+import re
+import unicodedata
+
+from ..score_task import score_task
+from .store import check, digest
+
+ELEMENTS = ("Hypotheses/Endpoints", "Multiplicity control", "Interim analyses",
+            "Sample size and power", "Others")
+
+
+def import_items(snapshot, project, trial, baseline, selected):
+    """Intake versions must never be mixed just because they have the same prompt number."""
+    items, origins = [], {}
+    sections = {s["id"]: (i, s["text"]) for i, s in enumerate(trial["workflowProtocol"]["sections"], 1)}
+    for decision in snapshot["decisions"]:
+        if decision["projectId"] != project or decision["trialId"] != trial["id"]:
+            continue
+        origin = decision.get("intake") or {}
+        if origin.get("hash", "") != baseline:
+            continue
+        for q in decision["questions"]:
+            ref = [decision["id"], q["id"]]
+            if ref not in selected:
+                continue
+            qid = origin.get("promptId") or f"L-{len(items)+1:03d}"
+            check(qid not in origins and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", qid)), "Duplicate or invalid question ID.")
+            criteria = [{"id": f"C{i+1:03d}", "text": c["text"], "dimension": c["dimension"],
+                         "importance": c["importance"], "checks": []}
+                        for i, c in enumerate(q["criteria"]) if c["scoring"] == "Add"]
+            evidence = []
+            for e in decision["evidence"]:
+                found = sections.get(e["sectionId"])
+                if found and e["quote"].strip() and e["quote"] in found[1]:
+                    evidence.append({"doc": "Protocol", "page": found[0], "quote": e["quote"]})
+            item = dict(id=qid, label=q["label"].strip() or decision["title"] or qid,
+                        prompt=q["prompt"], kind=q["kind"], element=q["element"],
+                        referenceAnswer=q.get("referenceAnswer", ""), rule=decision["rule"],
+                        evidence=evidence, criteria=criteria)
+            items.append(item)
+            origins[qid] = dict(decisionId=ref[0], questionId=ref[1], revision=decision["revision"],
+                                digest=digest(item), original=deepcopy(q), criterionIds=[
+                                    c["id"] for c in q["criteria"] if c["scoring"] == "Add"])
+    check(len(items) == len(selected), "Questions changed or are from another submission. Save the study and reload.", 409)
+    return sorted(items, key=lambda x: x["id"]), origins
+
+
+def pages_for(documents, include_sap=True):
+    return [dict(doc=doc, page=i, text=text) for doc, body in documents.items()
+            if doc == "Protocol" or include_sap for i, text in enumerate(body["pages"], 1) if text.strip()]
+
+
+def public_text(documents, include_sap):
+    return "\n\n".join(f"{p['doc']} · p. {p['page']}\n{p['text']}" for p in pages_for(documents, include_sap))
+
+
+def _normal(value):
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def check_prompt(item, items):
+    """Defense in depth for literal author copy/paste; the actual wire preview is still required."""
+    prompt = _normal(item["prompt"])
+    for other in items:
+        private = [other["referenceAnswer"], other["rule"]]
+        for c in other["criteria"]:
+            private.extend([c["text"], *c["checks"]])
+        for value in private:
+            needle = _normal(value)
+            check(len(needle) < 12 or needle not in prompt, "A public question contains private scoring or author text.")
+
+
+def document_for(version, documents, item):
+    visible = item["id"] in version["sapIds"]
+    original = version.get("origins", {}).get(item["id"], {}).get("original", {})
+    check(item["evidence"] or original.get("prompt") == item["prompt"],
+          f"{item['id']} needs a linked source passage before testing a new or rewritten question.")
+    check(not visible or "SAP" in documents, "Attach an SAP before sharing it.")
+    if not visible:
+        check(not any(e["doc"] == "SAP" for e in item["evidence"]),
+              f"{item['id']} cites an unavailable SAP. Review its source scope or revise the evidence.")
+    check_prompt(item, version["items"])
+    text = public_text(documents, visible)
+    check(len(text) <= 600_000, "Public materials exceed 600,000 characters. Pin a shorter source.")
+    return text
+
+
+def answer_packet(document, item):
+    # Local ID is deliberately constant. No numbering from another item or revision enters a request.
+    return {"instruction": document, "questions": [{"id": "P-001", "prompt": item["prompt"]}]}
+
+
+def check_rows(item):
+    rows = []
+    for i, c in enumerate(item["criteria"], 1):
+        for j, text in enumerate(c["checks"] or [c["text"]], 1):
+            rows.append((c["id"], dict(id=f"P-001/C{i:03d}/S{j:02d}", text=text, dimension=c["dimension"])))
+    check(0 < len(rows) <= 80, "A single question must have between 1 and 80 checks.")
+    return rows
+
+
+def judge_packet(item, answer):
+    return {"questions": [{"id": "P-001", "prompt": item["prompt"], "answer": answer["answer"],
+                           "code": answer["code"], "criteria": [row for _, row in check_rows(item)]}]}
+
+
+def reduced_marks(item, value):
+    verdicts = {entry["id"]: entry for entry in value["verdicts"]}
+    grouped = {}
+    for cid, row in check_rows(item):
+        grouped.setdefault(cid, []).append(verdicts[row["id"]])
+    return {cid: {"verdict": next(name for name in ("fail", "unclear", "pass")
+                                   if any(m["verdict"] == name for m in marks)), "checks": marks}
+            for cid, marks in grouped.items()}
+
+
+def grade_summary(items, reviews):
+    rows, keys = [], []
+    for item in items:
+        info = reviews[item["id"]]
+        if "marks" not in info:
+            continue
+        keys.append(item["id"])
+        qid = f"P-{len(keys):03d}"
+        for i, c in enumerate(item["criteria"], 1):
+            rows.append(dict(id=f"{qid}/C{i:03d}", question=qid, dimension=c["dimension"],
+                             importance=c["importance"], verdict=info["marks"][c["id"]]["verdict"]))
+    if not rows:
+        return None
+    try:
+        score = score_task({"criteria": rows})
+    except RuntimeError:
+        return {"unavailable": True}
+    for k, result in zip(keys, score["questions"]):
+        reviews[k]["score"] = result["score"]
+    return dict(version=score["version"], graded=len(keys),
+                mean=score["mean"] if len(keys) == len(items) else None)
+
+
+def study_payload(pages, counts, items, topics):
+    # Prioritise pages cited by mapped topics without modifying the quoted page text.
+    refs = {(e["doc"], e["page"]) for t in topics for e in t["evidence"]}
+    ordered = sorted(pages, key=lambda p: (p["doc"], p["page"]) not in refs)
+    indices = {(p["doc"], p["page"]): i for i, p in enumerate(ordered)}
+    focus = []
+    for topic in topics:
+        refs = {(e["doc"], e["page"]) for e in topic["evidence"]}
+        if refs and refs <= indices.keys():
+            focus.append(dict(title=topic["title"], element=topic["element"],
+                              sourceIndices=sorted(indices[ref] for ref in refs)))
+    payload = {"evidence": [p["text"] for p in ordered], "difficulty": "hard",
+            "quotas": [dict(element=e, count=n) for e, n in zip(ELEMENTS, counts) if n],
+            "existing": [item["prompt"][:1200] for item in items][:100]}
+    if focus:
+        payload["focus"] = focus
+    return payload, ordered
+
+
+def draft_changes(drafts, pages, prior):
+    taken = set(prior)
+    changes = []
+    for entry in drafts:
+        i = 1
+        while f"N-{i:02d}" in taken:
+            i += 1
+        qid = f"N-{i:02d}"
+        taken.add(qid)
+        q = entry["question"]
+        evidence = [dict(doc=pages[e["sourceIndex"]]["doc"], page=pages[e["sourceIndex"]]["page"],
+                         quote=e["quote"]) for e in entry["quotes"]]
+        item = dict(id=qid, label=q["label"], element=q["element"], kind=q["kind"], prompt=q["prompt"],
+                    rule=entry["rule"], referenceAnswer=entry["referenceAnswer"], evidence=evidence,
+                    criteria=[dict(c, id=f"C{j:03d}", checks=[]) for j, c in enumerate(q["criteria"], 1)])
+        changes.append(dict(op="add_item", item=item, reason=entry["title"]))
+    return changes

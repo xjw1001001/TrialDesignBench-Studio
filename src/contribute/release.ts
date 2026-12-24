@@ -23,6 +23,7 @@ type Change = {
   issues: string[]
 }
 export type Release = {
+  paper?: boolean
   baseline?: {
     id: string
     hash: string
@@ -157,9 +158,23 @@ export function assemble(
     status: 'Unchanged',
     issues: [],
   }))
-  const selected = scope.filter(
-    (d) => (!d.intake || d.intake.hash === base?.hash) && acceptable(d, trial, reviews),
-  )
+  const sessions = new Map(project.guided?.map((s) => [s.id, s]))
+  function link(d: Decision) {
+    const s = d.guidedId && sessions.get(d.guidedId)
+    if (!s || !('paperHandoff' in s)) return
+    const ref = s.paperHandoff as { paper: string; edition: string; itemId: string } | null
+    if (!ref?.paper || !ref.edition || !ref.itemId) throw Error('Restore the paper handoff first.')
+    return ref
+  }
+  const paper = link(current)
+  const selected = scope.filter((d) => {
+    const ref = link(d)
+    if (ref?.paper !== paper?.paper || ref?.edition !== paper?.edition) return false
+    return (!d.intake || d.intake.hash === base?.hash) && acceptable(d, trial, reviews)
+  })
+  if (paper && (new Set(selected.map((d) => link(d)!.itemId)).size !== selected.length ||
+      selected.some((d) => d.questions.length !== 1 || (d.intake && d.intake.promptId !== link(d)!.itemId))))
+    throw Error('Each frozen question needs its own matching Guided approval.')
   let last = Math.max(0, ...originals.map((p) => (/^P-\d{3}$/.test(p.id) ? Number(p.id.slice(2)) : 0)))
   const newId = () => {
     if (last >= 999) throw Error('No additional three-digit prompt IDs are available.')
@@ -177,7 +192,7 @@ export function assemble(
       )
     prompts.forEach((p, i) => {
       // Re-importing a later snapshot must never append an earlier proposal twice.
-      if (!d.intake && d.id !== current.id && originals.some((before) => sameQuestion(before, p)))
+      if (!paper && !d.intake && d.id !== current.id && originals.some((before) => sameQuestion(before, p)))
         return
       const dest = i === first ? slot : undefined
       const before = dest === undefined ? undefined : originals[dest]
@@ -188,6 +203,8 @@ export function assemble(
       else rows[dest] = change
     })
   }
+  if (paper && rows.some((r) => !r.approved))
+    throw Error('Review every original question in this frozen paper before contributing.')
   const prompts = rows.map((r) => r.after)
   if (
     new Set(prompts.map((p) => p.question.trim().replace(/\s+/g, ' ').toLowerCase())).size !==
@@ -217,6 +234,7 @@ export function assemble(
   if (new TextEncoder().encode(JSON.stringify(comparison)).length > 2 * 1024 * 1024)
     warnings.push('The contribution exceeds the 2 MiB limit.')
   return {
+    ...(paper && { paper: true }),
     rows,
     comparison,
     warnings,

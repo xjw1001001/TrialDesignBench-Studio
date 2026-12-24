@@ -1,16 +1,66 @@
 # TrialDesignBench Studio
 
-**A shared environment where people and AI agents build and improve clinical trial design benchmarks together.** A reviewer can trace a disputed score to the original answer, the criterion and the source passage. The author can propose a change, ask an agent for alternative wording, and test the reviewed revision against a later answer.
+[中文安装与使用](README.zh-CN.md) · [Installation and deployment](INSTALL.md) · [Try the interactive example](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html)
+
+**Build and review an entire clinical trial design question set in one study workspace.** Start with a protocol or a submitted set. Check coverage, propose revisions, compare blind answers with the rubric and retest only the work affected by each edit.
 
 This is an independent, local research prototype built around [TrialDesignBench](https://github.com/BBSW-org/TrialDesignBench). It runs on one trusted computer. Use public sources you have permission to process and fictional scenarios.
 
-## Try the workflows
+## Try it in your browser
 
-[English walkthroughs](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html) · [中文工作流演练](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/zh.html)
+| Interactive example | English | 中文 |
+| --- | --- | --- |
+| Review all eight public RATIONALE-302 questions. For P-007, compare a rubric-only regrade with a prompt rewrite. | [Review a set](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#review/1) | [审阅题库](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#review/1) |
+| Start from the fictional VISIT-01 protocol, add a derivation through feedback, test the new item and freeze the candidate. | [Create from study](https://xjw1001001.github.io/TrialDesignBench-Studio/study/en.html#create/1) | [从零出题](https://xjw1001001.github.io/TrialDesignBench-Studio/study/zh.html#create/1) |
 
-Follow a fictional study from question drafting through feedback and contribution. Open [Review and Benchmark QA](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html#review/1) to see the question and private rubric together, or [Try this draft](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html#draft/1) to see how a model answer is graded while the author edits. The guides work without signing in or sending data to a model. The [local application](INSTALL.md) runs the actual workflows.
+The GitHub Pages examples are static. They simulate model responses and grades, need no sign-in and cannot read your local workspace. Switch languages at any step. The [gallery](https://xjw1001001.github.io/TrialDesignBench-Studio/) contains published submissions. The seven earlier, task-specific guides remain available in [English](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/en.html) and [中文](https://xjw1001001.github.io/TrialDesignBench-Studio/workflows/zh.html).
 
-## Generate a question set for a new study
+## Install and run locally
+
+Use Git, Python 3.12 and Node.js 22.x (22.13 or newer). Follow the [Windows PowerShell instructions](INSTALL.md#windows-powershell) or run these commands on macOS or Linux.
+
+```sh
+git clone https://github.com/xjw1001001/TrialDesignBench-Studio.git
+cd TrialDesignBench-Studio
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+npm ci
+npm run build
+python scripts/dev.py --check
+```
+
+The offline check exercises the pinned compiler and scorer. Expect **87.5%** on a fictional two-question case. Choose a server below and leave its terminal open.
+
+| Goal | Command | Open |
+| --- | --- | --- |
+| Try Studio with simulated models and temporary storage | `python -B tests/serve_paper_fixture.py` | [VISIT-01 on port 8940](http://127.0.0.1:8940/#workflow?mode=paper&trial=synthetic-visit) · [step-by-step exercise](INSTALL.md#practice-a-full-study) |
+| Keep edits and optionally use a live model | `python scripts/dev.py` | [Studies on port 8765](http://127.0.0.1:8765/#workflow?mode=paper) · [connect a provider](INSTALL.md#connect-a-model) |
+
+**Deployment.** One Python process serves the built UI and API on loopback. Use a single process per data directory. Set `STUDIO_DATA_DIR` before startup to choose private storage. Stop with Ctrl+C before backing up the whole directory. Rebuild after frontend changes and restart after backend changes. Keep this unauthenticated service off public networks. See [backups and upgrades](INSTALL.md#storage-backups-and-updates), [optional code replay](INSTALL.md#optional-code-replay) and [publishing the walkthroughs](INSTALL.md#publish-the-static-walkthroughs).
+
+**Live AI.** In **AI settings**, connect an eligible ChatGPT plan or configure an API endpoint. Inspect each outgoing request and its source scope. An initial five-item draft plus five answers and five grades takes 11 calls, above the default session allowance of eight. Start with one question or deliberately adjust your budget. Inspect disputed scores against the source. The same model in isolated sessions can still share blind spots.
+
+## Create or review a study question set
+
+Open [Studies](http://127.0.0.1:8765/#workflow?mode=paper) and select a study. **Recent studies** opens the latest multi-question set in the current project, falling back to a single question, an empty draft or the study page. **My reviews** lists unresolved test findings and peer reviews. Find the study library on the Studies page. Search with Ctrl K for a study, library question or earlier workflow.
+
+1. Choose **Create from study** to preview a first draft from the pinned protocol. Confirmation authorizes one model call and saving supported questions as an editable local draft. By default, Studio requests one question for each of five design elements. Inspect reported gaps and quotations. Use **Design map** to explore the evidence and optionally map prerequisites. **Add questions** supports custom targets in separately confirmed batches of up to six.
+2. Choose **Review existing questions** to resume the latest set. If there is no saved set, this imports the original questions from one submission. **Import original questions** starts a separate set when revisions already exist. Use **Sources** to inspect pages and manage SAP access. Check document rights and contents before sending anything.
+3. In **Question set**, switch between **List** and **Coverage**. Expand a design element to inspect proposed protocol topics, quotes and matching rubric checks. **Unasked only** shows candidate gaps. **+ Feedback** appends an editable suggestion without sending it. You can also write overall feedback, such as “Add derivations and split broad criteria into individual checks.” Select **Propose changes**, compare the proposals and save the edits you accept. **Show changes** compares versions.
+4. Choose **Test questions**. Each answering request contains one public prompt and approved document text. Inspect the preview for accidental disclosures. Preview and confirm independent grading after the answers are saved. The grader sees the prompt, answer, inert code and checks. Weights stay local. Eight questions can take 16 calls on the first pass. Check the session allowance or start with one item.
+5. In **Test results**, use **Suggest adjustments** to have the author analyze graded results. Check the selected questions and outgoing context. The author sees the private set and sources, marks and, when space permits, answer excerpts and reasons for missed checks. Choose any suggested edits, inspect the differences and save a new version. Review unresolved findings separately and record decisions. A changed prompt requires a new answer. Rubric-only changes generally reuse the answer and trigger regrading. Weight-only changes recalculate the score locally.
+6. **Finalize** shows what remains before freezing a candidate. Freezing saves the result locally without approving publication. Export the public question manifest separately from the private review record. Guided handoff and Harbor R verification require protocol-only tasks. Formal contribution checks the frozen edition and original submission. The quick test never executes generated R on the host.
+
+Studio stores versions, jobs and receipts in separate SQLite tables. Cancel stops unsent work. Check provider usage before retrying interrupted requests. Set `STUDIO_PAPERS=0` before launching to use the earlier navigation and disable the paper API while retaining saved data.
+
+**How to interpret coverage.** The five rows count questions under their assigned elements. A single question may test multiple topics, including ones in other elements. Local English text patterns and supported protocol entries from the optional design map provide a first pass. **Asked** links a matching prompt and scoring requirement. **Check** needs review. **Unasked** means no match was detected. Verify gaps against the original document, especially for scanned pages, tables and unusual wording.
+
+## Advanced workflows
+
+The following sections cover the earlier standalone tools. Use **Ctrl K** to find them or use the links below with the local server running. For the study workspace, follow [Create or review a study question set](#create-or-review-a-study-question-set) above.
+
+### Generate a question set with the earlier batch tool
 
 1. Open [Guided workflows → Generate a question set](http://127.0.0.1:8765/#workflow?mode=set). Select **Add new study** or choose an existing trial, then confirm the protocol version. Set the page range and check that the extracted text contains the relevant methods.
 2. Request 0–10 drafts for each design element. The four standard categories default to one each. **Others** defaults to zero and covers additional, specifically named rules. Zero skips a category. These are upper limits. When evidence is insufficient, Studio records the gap for that category and moves on. It can return no drafts.
@@ -51,7 +101,7 @@ AI assistance is optional. Each call has its own preview and confirmation. The [
 
 Open the [public map](https://xjw1001001.github.io/TrialDesignBench-Studio/#coverage) to browse the snapshot by study and intake design element. Select a number to share a group of questions. A dash means that no public question appears there. Whether the topic applies requires a source check.
 
-In Studio, choose **Overview → Coverage map → Full map**. Select a count to open a question, review or result. A **+** opens a drafting suggestion. Read the source and check whether the topic applies before starting a draft. **Next steps** lists questions that need attention. **Decision checks** opens the existing evidence and scoring checks.
+For cross-study coverage, open the [local library map](http://127.0.0.1:8765/#map). Select a count to open a question, review or result. A **+** opens a drafting suggestion. Read the source and check whether the topic applies before starting a draft. **Next steps** lists questions that need attention. **Decision checks** opens the existing evidence and scoring checks.
 
 The map counts each nonempty prompt once under its primary decision. **Agent tested** counts approved questions with a saved agent response and a human or model score for the current version and criteria. A failed answer still counts. Pasted answers, practice exercises and simulations are excluded. The [local public collection](http://127.0.0.1:8765/#public/map) starts with drafts. Private feedback, local approvals and agent results stay in Studio.
 

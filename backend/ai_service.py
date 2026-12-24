@@ -22,10 +22,14 @@ from packages.tdb_assist import OPERATIONS as AUTHOR_OPERATIONS
 from . import ai_provider
 from .ai_provider import OPENAI_BASE, Provider, ProviderError, validate_provider
 from .ai_prompts import prepare, validate_result
+from .paper.author import OPERATIONS as PAPER_OPERATIONS
 from .solver_api import SolverReplyError
 
 ROLES = ("author", "answer", "judge")
-ROLE_FOR = {**dict.fromkeys(AUTHOR_OPERATIONS, "author"), "figure": "author", "answer": "answer", "solver": "answer", "judge": "judge"}
+ROLE_FOR = {
+    **dict.fromkeys(AUTHOR_OPERATIONS | PAPER_OPERATIONS, "author"),
+    "figure": "author", "answer": "answer", "solver": "answer", "judge": "judge",
+}
 DEFAULT_LIMITS = {"decision": 2048, "questions": 4096, "answer": 8192, "judge": 8192}
 
 
@@ -218,7 +222,9 @@ class AIService:
         config = self._config(op)
         # Whole-study drafts include several answers and rubrics. Use the larger output
         # budget while keeping the author role and its selected model.
-        budget = "answer" if op in ("solver", "study_set") else op if op in DEFAULT_LIMITS else "questions"
+        budget = op if op in DEFAULT_LIMITS else "questions"
+        if op in ("solver", "study_set", "study_map", "plan_revision"):
+            budget = "answer"
         limit = None if self.plan.current else self.limits[budget]
         digest = _fingerprint([op, config.kind, config.base_url, config.model, limit, system, content, schema])
         return op, payload, system, content, schema, config, limit, digest

@@ -57,6 +57,9 @@ import { mapTopics } from './studyCoverage'
 import { Feedback } from './FeedbackPanel'
 import { Editor, Reader } from './editor'
 import { Workflow } from './guided/Workflow'
+import { StudyNavigation } from './paper/StudyNavigation'
+import { MyReviews } from './paper/MyReviews'
+import { latestPaperUrl, paperUrl, studiesPath, studyTab, studyTabs } from './paper/navigation'
 import { onProtocol } from './guided/protocol'
 import type { Snapshot, Project } from './types'
 const root = createRoot(document.getElementById('root')!)
@@ -78,13 +81,28 @@ const otherPages = [
   { id: 'trials', name: 'Trial library' },
   { id: 'ai', name: 'AI settings' },
 ]
+// Study-specific agent links need a trial. All other project pages can open from search.
+const searchablePages = [
+  { id: studiesPath, name: 'Studies' },
+  { id: 'my-reviews', name: 'My reviews' },
+  ...workspaceLinks,
+  ...otherPages.filter((p) => p.id !== 'agent'),
+]
+const pageDescriptions: Record<string, string> = {
+  questions: 'Question library · All studies',
+  trials: 'Study library · Sources and imports',
+  workflow: 'Resume guided drafts or peer review',
+  lab: 'Compare evaluations across models',
+}
 function Start() {
+  const [papersEnabled, enablePapers] = useState(false)
   const [state, set] = useState<Snapshot>(),
     [err, bad] = useState('')
   useEffect(() => {
     fetch('/api/state')
       .then(async (r) => {
         if (!r.ok) throw Error('Could not open the local workspace.')
+        enablePapers(r.headers.get('X-Studio-Papers') === '1')
         set(await r.json())
       })
       .catch((e) => bad(e.message))
@@ -106,7 +124,7 @@ function Start() {
         )}
       </div>
     )
-  return <App initial={state} />
+  return <App initial={state} papersEnabled={papersEnabled} />
 }
 function isPublicRoute() {
   return (
@@ -123,7 +141,7 @@ function initialProject(projects: Project[]) {
   }
   return localStorage.studioProject || ''
 }
-function App({ initial }: { initial: Snapshot }) {
+function App({ initial, papersEnabled }: { initial: Snapshot; papersEnabled: boolean }) {
   const [data, setData] = useState(initial.data),
     snap = useRef(initial),
     busy = useRef(false),
@@ -140,7 +158,8 @@ function App({ initial }: { initial: Snapshot }) {
     clearTimeout(hide.current)
     hide.current = window.setTimeout(() => say(''), 3300)
   }
-  const [route, go] = useState(location.hash.slice(1) || 'home'),
+  const startPage = papersEnabled ? studiesPath : 'home'
+  const [route, go] = useState(location.hash.slice(1) || startPage),
     [modal, open] = useState<Dialog>(null),
     [forTrial, select] = useState(''),
     [collapsed, fold] = useState(() => localStorage.studioNavCollapsed === 'true'),
@@ -155,7 +174,10 @@ function App({ initial }: { initial: Snapshot }) {
   const project = data.projects.find((p) => p.id === proj) ?? data.projects[0]
   const trials = data.trials.filter((t) => project.trialIds.includes(t.id))
   const params = new URLSearchParams(query)
-  const trialId = trials.find((t) => t.id === params.get('trial'))?.id ?? ''
+  const study = trials.find((v) => v.id === params.get('trial'))
+  const trialId = study?.id ?? ''
+  const paperPage = papersEnabled && page === 'workflow' && !id && params.get('mode') === 'paper'
+  const onPaper = paperPage && !!(params.get('edition') || params.get('latest'))
   const workspacePath = (key: string) =>
     key === 'agent' && page === 'agent'
       ? path
@@ -189,7 +211,7 @@ function App({ initial }: { initial: Snapshot }) {
   const changeProject = (p: string) => {
     localStorage.studioProject = p
     pick(p)
-    nav('home')
+    nav(startPage)
     dialog(null)
   }
   const setUser = (s: string) => {
@@ -199,7 +221,7 @@ function App({ initial }: { initial: Snapshot }) {
   useEffect(() => {
     function pop() {
       if (isPublicRoute()) pick(initialProject(snap.current.data.projects))
-      go(location.hash.slice(1) || 'home')
+      go(location.hash.slice(1) || startPage)
       open(null)
       setMobile(false)
       window.scrollTo(0, 0)
@@ -225,9 +247,14 @@ function App({ initial }: { initial: Snapshot }) {
       window.removeEventListener('beforeunload', leave)
     }
   }, [])
+  const pageTitle = paperPage
+    ? (study?.name || 'Studies') + (onPaper ? ' · ' + studyTabs[studyTab(params)] : '')
+    : page === 'my-reviews'
+      ? 'My reviews'
+      : d?.title || t?.name || project.name
   useEffect(() => {
-    document.title = (d?.title || t?.name || project.name) + ' · TrialDesignBench Studio'
-  }, [route, d?.title, project.name])
+    document.title = pageTitle + ' · TrialDesignBench Studio'
+  }, [pageTitle])
   async function persist() {
     if (busy.current || !dirty.current) return
     busy.current = true
@@ -281,6 +308,7 @@ function App({ initial }: { initial: Snapshot }) {
     dialog(null)
   }
   const ctx: Shared = {
+    papersEnabled,
     data,
     ds,
     project,
@@ -296,7 +324,31 @@ function App({ initial }: { initial: Snapshot }) {
   }
   const subpage = otherPages.find((l) => l.id === selectNav)
   const section = workspaceLinks.find((l) => l.id === (subpage?.parent ?? selectNav))
-  const title = subpage?.name ?? section?.name ?? 'Overview'
+  const guidedTrial =
+    page === 'workflow' && id ? project.guided?.find((s) => s.id === id)?.trialId : undefined
+  const currentStudy = trialId || t?.id || guidedTrial
+  const activeArea =
+    page === 'my-reviews' || selectNav === 'reviews'
+      ? 'reviews'
+      : currentStudy
+        ? 'study'
+        : paperPage || page === 'trials'
+          ? 'studies'
+          : undefined
+  const title = page === 'my-reviews' ? 'My reviews' : (subpage?.name ?? section?.name ?? 'Overview')
+  const links = !papersEnabled && workspaceLinks.map((l) => (
+    <a
+      href={'#' + workspacePath(l.id)}
+      key={l.id}
+      className={l.id === section?.id ? 'active' : ''}
+      aria-current={l.id === section?.id ? (subpage ? 'location' : 'page') : undefined}
+      onClick={() => setMobile(false)}
+    >
+      <l.icon />
+      {l.name}
+      {l.id === 'reviews' && qcount > 0 && <em>{qcount}</em>}
+    </a>
+  ))
   return (
     <Ctx.Provider value={ctx}>
       <div className={'app ' + (collapsed ? 'fold ' : '') + (mobile ? 'mobile-open' : '')}>
@@ -304,7 +356,7 @@ function App({ initial }: { initial: Snapshot }) {
           <button className="shade" aria-label="Close sidebar" onClick={() => setMobile(false)} />
         )}
         <aside className="sidebar" id="studio-navigation">
-          <a className="brand" href="#home">
+          <a className="brand" href={'#' + startPage} onClick={() => setMobile(false)}>
             <img src="/studio.svg" />
             <div>
               TrialDesignBench<span>STUDIO</span>
@@ -319,48 +371,45 @@ function App({ initial }: { initial: Snapshot }) {
             <b>{project.name}</b>
             <ChevronsUpDown />
           </button>
-          <div className="side-label">Workspace</div>
-          <nav aria-label="Workspace">
-            {workspaceLinks.map((l) => (
-              <a
-                href={'#' + workspacePath(l.id)}
-                key={l.id}
-                className={l.id === section?.id ? 'active' : ''}
-                aria-current={l.id === section?.id ? (subpage ? 'location' : 'page') : undefined}
-                onClick={() => setMobile(false)}
-              >
-                <l.icon />
-                {l.name}
-                {l.id === 'reviews' && qcount > 0 && <em>{qcount}</em>}
-              </a>
-            ))}
-          </nav>
-          <div className="trial-nav">
-            <a
-              href="#trials"
-              aria-current={selectNav === 'trials' ? 'location' : undefined}
-              onClick={() => setMobile(false)}
-            >
-              <BookOpen />
-              Trial library
-            </a>
-            <button aria-label="Add trial" title="Add trial" onClick={() => dialog('trial')}>
-              <Plus />
-            </button>
-          </div>
-          <nav className="side-trials" aria-label="Trials">
-            {trials.map((v, i) => (
-              <a
-                key={v.id}
-                href={'#trial/' + v.id}
-                className={v.id === t?.id ? 'selected' : ''}
-                onClick={() => setMobile(false)}
-              >
-                <i className={'trial-dot dot' + (i % 4)} />
-                <span>{v.name}</span>
-              </a>
-            ))}
-          </nav>
+          {papersEnabled ? (
+            <StudyNavigation
+              key={project.id}
+              active={activeArea}
+              current={currentStudy}
+              close={() => setMobile(false)}
+            />
+          ) : (
+            <>
+              <div className="side-label">Workspace</div>
+              <nav aria-label="Workspace">{links}</nav>
+              <div className="trial-nav">
+                <a
+                  href="#trials"
+                  aria-current={selectNav === 'trials' ? 'location' : undefined}
+                  onClick={() => setMobile(false)}
+                >
+                  <BookOpen />
+                  Trial library
+                </a>
+                <button aria-label="Add trial" title="Add trial" onClick={() => dialog('trial')}>
+                  <Plus />
+                </button>
+              </div>
+              <nav className="side-trials" aria-label="Trials">
+                {trials.map((v, i) => (
+                  <a
+                    key={v.id}
+                    href={'#trial/' + v.id}
+                    className={v.id === t?.id ? 'selected' : ''}
+                    onClick={() => setMobile(false)}
+                  >
+                    <i className={'trial-dot dot' + (i % 4)} />
+                    <span>{v.name}</span>
+                  </a>
+                ))}
+              </nav>
+            </>
+          )}
           <div className="sideend">
             <a
               href="#ai"
@@ -373,7 +422,7 @@ function App({ initial }: { initial: Snapshot }) {
             </a>
             <button className="guide-link" onClick={() => dialog('guide')}>
               <CircleHelp />
-              Quick guide
+              {papersEnabled ? 'Help' : 'Quick guide'}
             </button>
             <button className="identity" title="Local profile" onClick={() => dialog('profile')}>
               <span className="avatar">{initials(user)}</span>
@@ -410,21 +459,45 @@ function App({ initial }: { initial: Snapshot }) {
               <Menu />
             </button>
             <div className="crumb">
-              <button onClick={() => dialog('projects')}>{project.name}</button>
-              <ChevronRight />
-              {subpage && section && (
+              {paperPage ? (
                 <>
-                  <a className="crumb-parent" href={'#' + workspacePath(section.id)}>
-                    {section.name}
+                  <a className={study ? 'crumb-parent' : undefined} href={'#' + studiesPath}>
+                    Studies
                   </a>
-                  <ChevronRight />
+                  {study && (
+                    <>
+                      <ChevronRight />
+                      <a className="study-name" href={'#' + paperUrl(study.id)}>
+                        {study.name}
+                      </a>
+                    </>
+                  )}
+                  {study && onPaper && (
+                    <>
+                      <ChevronRight />
+                      <b>{studyTabs[studyTab(params)]}</b>
+                    </>
+                  )}
                 </>
-              )}
-              <a href={'#' + workspacePath(selectNav)}>{title}</a>
-              {t && (
+              ) : (
                 <>
+                  <button onClick={() => dialog('projects')}>{project.name}</button>
                   <ChevronRight />
-                  <b>{t.name}</b>
+                  {subpage && section && (
+                    <>
+                      <a className="crumb-parent" href={'#' + workspacePath(section.id)}>
+                        {section.name}
+                      </a>
+                      <ChevronRight />
+                    </>
+                  )}
+                  <a href={'#' + workspacePath(selectNav)}>{title}</a>
+                  {t && (
+                    <>
+                      <ChevronRight />
+                      <b>{t.name}</b>
+                    </>
+                  )}
                 </>
               )}
             </div>
@@ -479,7 +552,9 @@ function App({ initial }: { initial: Snapshot }) {
                 </a>
               </div>
             )}
-            {page === 'trials' ? (
+            {page === 'my-reviews' && papersEnabled ? (
+              <MyReviews />
+            ) : page === 'trials' ? (
               <Library catalogOpen={id === 'catalog'} />
             ) : page === 'workflow' ? (
               <Workflow id={id} trialId={trialId} mode={params.get('mode')||undefined} />
@@ -532,7 +607,7 @@ function App({ initial }: { initial: Snapshot }) {
   )
 }
 function Pop({ type, trial }: { type: Dialog; trial: string }) {
-  const { data, project, changeProject, user, setUser, trials, dialog, edit, create, ds } =
+  const { data, project, changeProject, user, setUser, trials, dialog, edit, create, ds, papersEnabled } =
       useApp(),
     close = () => dialog(null)
   const [value, input] = useState(type === 'profile' ? user : ''),
@@ -544,6 +619,48 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
     close()
     nav(path)
   }
+  if (type === 'guide' && papersEnabled)
+    return (
+      <Modal title="Working with a study" close={close}>
+        <div className="stack tour">
+          <div>
+            <b>Start or resume a question set</b>
+            <p>
+              Open Studies to draft from a protocol or review existing questions. Select a recent
+              study to reopen the latest set.
+            </p>
+          </div>
+          <div>
+            <b>Give feedback</b>
+            <p>
+              Describe what to change across the set in your own words. Compare the proposed changes and
+              save the ones you want in a new version.
+            </p>
+          </div>
+          <div>
+            <b>Test and refine</b>
+            <p>
+              A model answers without the rubric. A separate request grades the answer. Ask the
+              agent to suggest adjustments based on those results and choose the edits to keep. Retest before
+              finalizing it for peer review.
+            </p>
+          </div>
+          <p className="hint">
+            Check the destination and source permissions before sending each request. Model
+            calls may incur charges.
+          </p>
+          <p>
+            Open My reviews to check pending decisions and submissions from other authors.
+            Use Search (Ctrl K) to find a study, library question or page such as Guided workflows
+            or Evaluation lab.
+          </p>
+          <div className="modalfoot">
+            <button className="btn" onClick={() => dialog('search')}>Search</button>
+            <button className="btn brandbtn" onClick={() => go(studiesPath)}>Open Studies</button>
+          </div>
+        </div>
+      </Modal>
+    )
   if (type === 'guide')
     return (
       <Modal title="Build a trial benchmark" close={close}>
@@ -628,7 +745,7 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
         </div>
       </Modal>
     )
-  if (type === 'trial') return <TrialForm close={close} />
+  if (type === 'trial' || type === 'paper-study') return <TrialForm close={close} startPaper={type === 'paper-study'} />
   if (type === 'projects')
     return (
       <Modal title="Projects" close={close}>
@@ -654,6 +771,9 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
     )
   if (type === 'search') {
     const match = (s: string) => s.toLowerCase().includes(value.trim().toLowerCase())
+    const pages = papersEnabled && value.trim()
+      ? searchablePages.filter((p) => match(p.name) || match(pageDescriptions[p.id] ?? ''))
+      : []
     const t = trials.filter((a) => match(a.name + ' ' + a.title)),
       questions = value.trim()
         ? ds.flatMap((d) =>
@@ -666,22 +786,38 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
         <input
           autoFocus
           type="search"
-          placeholder="Question, trial, decision or rule…"
+          placeholder={
+            papersEnabled ? 'Study, library question, decision or page…' : 'Question, trial, decision or rule…'
+          }
           value={value}
           onChange={(e) => input(e.target.value)}
         />
+        {pages.map((p) => (
+          <ActionRow
+            key={'page/' + p.id}
+            title={p.name}
+            sub={pageDescriptions[p.id] ?? 'Project page'}
+            onClick={() => go(p.id)}
+          />
+        ))}
+        {t.map((a) => (
+          <ActionRow
+            key={a.id}
+            title={a.name}
+            sub={papersEnabled ? 'Study · ' + a.title : a.title}
+            onClick={() => go(papersEnabled ? latestPaperUrl(a.id) : 'trial/' + a.id)}
+          />
+        ))}
         {questions.map(({ d, q }) => (
           <ActionRow
             key={d.id + '/' + q.id}
             title={q.label || 'Untitled question'}
             sub={
-              'Question · ' + trials.find((trial) => trial.id === d.trialId)?.name + ' · ' + d.title
+              (papersEnabled ? 'Library question · ' : 'Question · ') +
+              trials.find((trial) => trial.id === d.trialId)?.name + ' · ' + d.title
             }
             onClick={() => go(questionPath(d, q))}
           />
-        ))}
-        {t.map((a) => (
-          <ActionRow key={a.id} title={a.name} sub={a.title} onClick={() => go('trial/' + a.id)} />
         ))}
         {dec.map((d) => (
           <ActionRow
@@ -691,7 +827,7 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
             onClick={() => go(urlD(d.id))}
           />
         ))}
-        {!questions.length && !dec.length && !t.length && <Empty title="No matching items" />}
+        {!pages.length && !questions.length && !dec.length && !t.length && <Empty title="No matching items" />}
       </Modal>
     )
   }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowRight, Check, History, Pause, ChevronLeft } from 'lucide-react'
 import { useApp, same, stamp, Modal, ErrorBox } from '../core'
 import { DesignElementFields } from '../DesignElementFields'
@@ -35,6 +35,8 @@ import { advanceQA, closeIssue, phase, phases, qaIssue, reopenQA, startQA } from
 import { QANav, QAStep, QARecord, TestBench } from './BenchmarkQA'
 import { RunHistory } from './TryDraft'
 import './workflow.css'
+
+const PaperPage = lazy(() => import('../paper/PaperPage').then(({ PaperPage }) => ({ default: PaperPage })))
 
 const checks = [
   [
@@ -396,9 +398,16 @@ function Peer(props: Props) {
 }
 
 export function Workflow({ id, trialId, mode }: { id?: string; trialId: string; mode?: string }) {
-  const { project, trials } = useApp()
+  const { project, trials, papersEnabled } = useApp()
   const s = project.guided?.find((f) => f.id === id)
   const trial = trials.find((t) => t.id === s?.trialId)
+  if (!id && mode === 'paper' && !papersEnabled)
+    return <p>Question sets are unavailable on this server. <a className="link" href="#workflow">Guided workflows</a></p>
+  if (!id && mode === 'paper') return (
+    <Suspense fallback={<p>Opening study…</p>}>
+      <PaperPage key={project.id + trialId} trialId={trialId} />
+    </Suspense>
+  )
   if (!id && mode === 'set') return <StudySetPage key={project.id + trialId} trialId={trialId} />
   if (!id) return <Hub trialId={trialId} mode={mode} />
   if (s?.setAside && s.questionSetId)

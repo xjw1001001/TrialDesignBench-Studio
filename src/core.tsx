@@ -120,6 +120,7 @@ export type Dialog =
   | 'project'
   | 'new'
   | 'trial'
+  | 'paper-study'
   | 'profile'
   | 'search'
   | 'projects'
@@ -127,6 +128,7 @@ export type Dialog =
   | 'confirm'
   | null
 export type Shared = {
+  papersEnabled?: boolean
   data: Studio
   project: Project
   trials: Trial[]

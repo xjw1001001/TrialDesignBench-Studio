@@ -19,6 +19,7 @@ from .contribute import install_contribute
 from .harbor_service import install_harbor, validate_harbor_history
 from .harbor_single import install_single, validate_single_history
 from .persistence import StaleWrite, WorkspaceStore
+from .paper.api import install_papers
 
 ROOT = Path(__file__).resolve().parent.parent
 HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
@@ -67,6 +68,9 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
     app = FastAPI(title="TrialDesignBench Studio", docs_url=None, redoc_url=None, openapi_url=None)
 
     install_ai(app, read_payload, storage or data_dir())
+    papers_enabled = os.environ.get("STUDIO_PAPERS", "1") != "0"
+    if papers_enabled:
+        install_papers(app, read_payload, store, storage or data_dir())
     install_contribute(app, read_payload, store, storage or data_dir())
     install_harbor(app, read_payload, store, storage or data_dir())
     install_single(app, read_payload, store, storage or data_dir())
@@ -103,7 +107,7 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
 
     @app.get("/api/state")
     def state():
-        return JSONResponse(store.read())
+        return JSONResponse(store.read(), headers={"X-Studio-Papers": "1" if papers_enabled else "0"})
 
     @app.get("/api/pages/{trial_id}")
     def reference_pages(trial_id: str):

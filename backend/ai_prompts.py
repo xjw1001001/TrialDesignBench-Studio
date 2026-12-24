@@ -13,6 +13,7 @@ from pydantic import Field, ValidationError
 
 from packages import tdb_assist
 from packages.tdb_assist.wire import COMMON, Dimension, Record, Text, schema
+from .paper import author as paper_author
 
 _PROMPTS = {
     "answer": (
@@ -124,6 +125,8 @@ def prepare(operation: str, payload: dict) -> tuple[str, str | dict, dict]:
     if operation == "solver":
         from .solver_api import prepare_solver
         return prepare_solver(payload)
+    if isinstance(operation, str) and operation in paper_author.OPERATIONS:
+        return paper_author.prepare(operation, payload)
     if isinstance(operation, str) and operation in tdb_assist.OPERATIONS:
         return tdb_assist.prepare(operation, payload)
     request = _request(operation, payload)
@@ -146,6 +149,8 @@ def validate_result(operation: str, payload: dict, value: dict) -> dict:
     if operation == "solver":
         from .solver_api import validate_solver
         return validate_solver(payload, value)
+    if isinstance(operation, str) and operation in paper_author.OPERATIONS:
+        return paper_author.validate_result(operation, payload, value)
     if isinstance(operation, str) and operation in tdb_assist.OPERATIONS:
         return tdb_assist.validate_result(operation, payload, value)
     request = _request(operation, payload)

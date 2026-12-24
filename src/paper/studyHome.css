@@ -1,0 +1,35 @@
+.pw-home .pw-top .pw-line select {
+  max-width: 100%;
+  width: 142px;
+  font-weight: 550;
+  height: 39px;
+}
+.pw-home .pw-study {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pw-home .pw-check {
+  align-items: flex-start;
+  font-weight: 480;
+}
+.pw-home details input[type='file'] {
+  margin-bottom: 8px;
+}
+.pw-home details .btn,
+.pw-home > .link {
+  align-self: flex-start;
+}
+.pw-home details > .stack,
+.pw-home details > .pw-panel {
+  margin-top: 14px;
+}
+.pw-home .pw-choices small {
+  color: var(--secondary);
+}
+.pw-home .pw-has-saved button:last-child > svg:first-child {
+  background: var(--green);
+  color: white;
+}
+.pw-home .pw-has-saved button:first-child > svg:first-child {
+  background: var(--pale);
+  color: var(--green);
+}

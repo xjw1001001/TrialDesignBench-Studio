@@ -1,5 +1,6 @@
 import { RunHistory } from './ModelRun'
 import { WorkflowLinks } from './guided/Hub'
+import { paperUrl } from './paper/navigation'
 import { StudyMap } from './StudyMap'
 import { PublicCatalog, type CatalogItem } from './PublicCatalog'
 import { ImportProgress, PublicSummary, SourceLinks, SubmissionDetails } from './Progress'
@@ -564,7 +565,11 @@ export function Library({ catalogOpen = false }: { catalogOpen?: boolean }) {
     </>
   )
 }
-export function TrialForm({ close, paper }: { close: () => void; paper?: CatalogItem }) {
+export function TrialForm({ close, paper, startPaper = false }: {
+  close: () => void
+  paper?: CatalogItem
+  startPaper?: boolean
+}) {
   const { edit, project, data, trials, toast } = useApp()
   const [withAgent, setAgent] = useState(false)
   const [withSet, setWithSet] = useState(
@@ -597,7 +602,9 @@ export function TrialForm({ close, paper }: { close: () => void; paper?: Catalog
       ),
     }))
     close()
-    nav(withSet ? 'workflow?mode=set&trial=' + encodeURIComponent(id) : (withAgent ? 'agent/' : 'trial/') + id)
+    if (startPaper) nav(paperUrl(id))
+    else if (withSet) nav('workflow?mode=set&trial=' + encodeURIComponent(id))
+    else nav((withAgent ? 'agent/' : 'trial/') + id)
   }
   async function upload(file: File | PublicDocument) {
     E('')
@@ -685,7 +692,7 @@ export function TrialForm({ close, paper }: { close: () => void; paper?: Catalog
   }
   const other = data.trials.filter((t) => !project.trialIds.includes(t.id))
   return (
-    <Modal title="Add trial" close={() => !saving && close()} wide={!!mode}>
+    <Modal title={startPaper ? 'Add study' : 'Add trial'} close={() => !saving && close()} wide={!!mode}>
       <fieldset disabled={busy || saving} className={'trial-intake' + (mode ? ' with-guide' : '')}>
         {paper ? (
           <div className="catalog-docs">
@@ -865,28 +872,34 @@ export function TrialForm({ close, paper }: { close: () => void; paper?: Catalog
           <button className="btn" onClick={close}>
             Cancel
           </button>
-          <div className="study-after-add">
-          <label className="agent-after-add">
-            <input
-              type="checkbox"
-              checked={withAgent}
-              onChange={(e) => {
-                setAgent(e.target.checked)
-                if (e.target.checked) setWithSet(false)
-              }}
-            />
-            Plan questions with Agent
-          </label>
-          <label className="agent-after-add">
-            <input type="checkbox" checked={withSet} onChange={(e) => {
-              setWithSet(e.target.checked)
-              if (e.target.checked) setAgent(false)
-            }}/>
-            Generate a question set after adding this trial
-          </label>
-          </div>
+          {!startPaper && (
+            <div className="study-after-add">
+              <label className="agent-after-add">
+                <input
+                  type="checkbox"
+                  checked={withAgent}
+                  onChange={(e) => {
+                    setAgent(e.target.checked)
+                    if (e.target.checked) setWithSet(false)
+                  }}
+                />
+                Plan questions with Agent
+              </label>
+              <label className="agent-after-add">
+                <input
+                  type="checkbox"
+                  checked={withSet}
+                  onChange={(e) => {
+                    setWithSet(e.target.checked)
+                    if (e.target.checked) setAgent(false)
+                  }}
+                />
+                Generate a question set after adding this trial
+              </label>
+            </div>
+          )}
           <button className="btn brandbtn" disabled={busy || saving} onClick={submit}>
-            {saving ? 'Adding trial…' : 'Add trial'}
+            {saving ? 'Adding…' : startPaper ? 'Add study' : 'Add trial'}
           </button>
         </div>
       </fieldset>

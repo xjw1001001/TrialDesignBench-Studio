@@ -1,0 +1,58 @@
+.sidebar .recent-heading {
+  margin-top: 21px;
+  margin-bottom: 6px;
+  margin-right: 4px;
+}
+.recent-heading button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: #bdd3da;
+}
+.recent-heading svg {
+  width: 16px;
+  height: 16px;
+}
+.sidebar nav.recent-studies a {
+  padding: 11px 12px;
+  gap: 13px;
+  font-size: 13px;
+  color: #c3d4da;
+}
+.sidebar nav.recent-studies a.active {
+  color: #a9efd6;
+  background: #245148;
+}
+.sidebar nav.recent-studies .trial-dot {
+  height: 7px;
+  width: 7px;
+  margin: 0 5px;
+  border: 1.5px solid #87a7ae;
+  background: transparent;
+}
+.sidebar nav.recent-studies a.active .trial-dot {
+  border-color: #91e5c6;
+  background: #91e5c6;
+}
+.sidebar nav.recent-studies a.active span {
+  font-weight: 580;
+}
+.recent-heading button:hover {
+  background: #ffffff0d;
+  color: #f5ffff;
+}
+.crumb .study-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-height: 790px) {
+  .sidebar .side-label {
+    margin-top: 16px;
+    margin-bottom: 6px;
+  }
+  .sidebar nav.recent-studies a {
+    padding-block: 9px;
+  }
+}
