@@ -229,6 +229,17 @@ python -B scripts/dev.py --check
 
 For the authoring package tests, set `PYTHONPATH` to `packages` for the command with `PYTHONPATH=packages python -B -m unittest discover -s packages/tdb_assist/tests` in Bash. In PowerShell set `$env:PYTHONPATH = 'packages'` first, then run `python -B -m unittest discover -s packages/tdb_assist/tests`.
 
+The backend suite checks compiler artifacts, scoring parity and recovery after a restart. To exercise the same **1.7.2 → 1.7.3** upgrade as CI, install the previous Studio pin in a separate directory. Run from the current 1.7.3 environment in Bash.
+
+```bash
+baseline=$(mktemp -d)
+python -m pip install --no-deps --target "$baseline" \
+  "trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634"
+STUDIO_TDB_BASELINE="$baseline" python -B -m unittest discover -s tests -p 'backend_upgrade_recovery.py'
+```
+
+Only the writer process imports the previous build. The current build reopens a synthetic frozen study and a simulated Harbor replay. Without `STUDIO_TDB_BASELINE`, both processes use the current build. The tests use temporary storage and simulated replies. They never run R.
+
 Browser checks use Chrome and the Playwright dependency installed by `npm ci`. Run the two columns in separate terminals. Start a **fresh** fixture for each row and leave it untouched before starting the browser check.
 
 | Terminal 1 | Terminal 2 |
@@ -239,3 +250,9 @@ Browser checks use Chrome and the Playwright dependency installed by `npm ci`. R
 | `python -B tests/serve_guided_fixture.py` | `node tests/guided_stress_smoke.cjs` |
 
 Stop each fixture with Ctrl+C. For a busy port, set the same `STUDIO_TEST_PORT` in both shells before starting. The study test checks creation, feedback, Coverage, blind answers, grading, revision, selective retesting, model comparison, freezing and guided handoff. Only the optional `--harbor` row requires a working Harbor runtime. It uses real isolated execution with simulated model replies and checks a four-day answer revised to five, paired grading and unchanged regular scores. See [Studio checks](.github/workflows/checks.yml) for continuous integration.
+
+### R integration checks
+
+The [R verification workflow](.github/workflows/r-verification.yml) runs on relevant pull requests and supports manual runs. The numerical job exercises the bundled checks with R and gsDesign and fails on skipped tests. The Harbor job runs `tests/harbor_live.py` and the `--harbor` browser exercise above with synthetic data and simulated model replies. It runs each submitted script twice in a disconnected container and checks the saved grades after restart or reload.
+
+The CI image uses Ubuntu 24.04 and base R 4.3.3 on a disposable GitHub-hosted runner. It does not test Windows or WSL provisioning. For a local installation, use the [dedicated runtime](scripts/harbor_pair/README.md) and keep private job files outside the checkout.

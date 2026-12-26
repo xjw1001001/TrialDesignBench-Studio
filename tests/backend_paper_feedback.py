@@ -159,8 +159,12 @@ class PaperFeedback(unittest.TestCase):
         self.assertEqual(before["code"], doc["previous_submission"]["code"])
         self.assertEqual(before, dict(after, answer=before["answer"]))
         self.assertIn("PRIVATE five days", json.dumps(after))
-        for token in ("fixture-solver", "999", "PRIVATE answer", "r_stdout", "PRIVATE limiting rule"):
-            self.assertNotIn(token, str(grading["requests"]))
+        # Match only what reaches the judge. Random receipt IDs can contain "999".
+        for request in grading["requests"]:
+            self.assertEqual(request["model"], "fixture-judge")
+            wire = json.dumps([request["system"], request["content"], request["schema"]])
+            for token in ("fixture-solver", "print(999)", "PRIVATE answer", "r_stdout", "PRIVATE limiting rule"):
+                self.assertNotIn(token, wire)
         self.send(self.url, grading, stage="r_compare")
         saved = self.get(self.url)
         self.assertIsNone(saved["stage"])
