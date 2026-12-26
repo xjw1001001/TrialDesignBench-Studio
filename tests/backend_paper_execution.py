@@ -23,7 +23,7 @@ else:
     from backend_harbor_service import TEXT, judge_reply, workspace
 
 
-@unittest.skipUnless(find_spec("trialdesignbench"), "Requires local TDB 1.7.2")
+@unittest.skipUnless(find_spec("trialdesignbench"), "Install the pinned TrialDesignBench package")
 class PaperReplay(unittest.TestCase):
     def setUp(self):
         self.folder = Path(self.enterContext(TemporaryDirectory()))

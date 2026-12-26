@@ -93,7 +93,7 @@ class CompileInput(unittest.TestCase):
             compile_task(example())
 
 
-@unittest.skipUnless(find_spec("trialdesignbench") is not None, "Add TDB 1.7.2 src to PYTHONPATH")
+@unittest.skipUnless(find_spec("trialdesignbench") is not None, "Install the pinned TrialDesignBench package")
 class NativeCompile(unittest.TestCase):
     def test_real_offline_build_and_cleanup(self):
         data = example()

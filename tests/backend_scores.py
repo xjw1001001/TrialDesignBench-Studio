@@ -84,7 +84,7 @@ class CalibrationInput(unittest.TestCase):
                 score_task({"criteria": [mark()]})
 
 
-@unittest.skipUnless(HAVE_TDB, "Install TDB 1.7.2 or add its src to PYTHONPATH")
+@unittest.skipUnless(HAVE_TDB, "Install the pinned TrialDesignBench package")
 class NativeCalibration(unittest.TestCase):
     def test_real_native_scoring_and_pooled_dimensions(self):
         from trialdesignbench import scoring

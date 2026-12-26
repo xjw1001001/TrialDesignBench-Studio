@@ -10,7 +10,7 @@ Start with the interactive guides in [English](https://xjw1001001.github.io/Tria
 
 ## Install
 
-Use Git, Python 3.12 and Node.js 22.x (22.13.0 or newer) with npm. Run from a terminal on a trusted computer. Installation downloads npm and Python dependencies, including the [pinned TrialDesignBench compiler and scorer](https://github.com/BBSW-org/TrialDesignBench/commit/8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634). The study exercise needs no model credentials, R, Docker or trial downloads.
+Use Git, Python 3.12 and Node.js 22.x (22.13.0 or newer) with npm. Run from a terminal on a trusted computer. Installation downloads npm and Python dependencies, including the [pinned TrialDesignBench 1.7.3 compiler and scorer](https://github.com/BBSW-org/TrialDesignBench/commit/9363ac36aadb6b91d6eecedf87c7194797f3c4e2). The study exercise needs no model credentials, R, Docker or trial downloads.
 
 ### macOS and Linux
 

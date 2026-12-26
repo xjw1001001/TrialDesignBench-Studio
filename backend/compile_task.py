@@ -149,7 +149,7 @@ def compile_task(payload: dict) -> dict:
         from trialdesignbench import build, dataset
         task_id = dataset.task_id_from_trial_id(intake.trial_id)
     except (ImportError, AttributeError):
-        raise RuntimeError("Install TrialDesignBench 1.7.2 or add its trusted src directory "
+        raise RuntimeError("Install TrialDesignBench from requirements-dev.txt or add its trusted src directory "
                            "to the server's PYTHONPATH and restart Studio.") from None
 
     if (not isinstance(task_id, str) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", task_id)
@@ -173,6 +173,6 @@ def compile_task(payload: dict) -> dict:
         raise ValueError("TrialDesignBench rejected the dataset. Check the source, questions "
                          "and Add rubrics, then export again.") from None
     except (OSError, AttributeError, TypeError):
-        raise RuntimeError("Unable to build locally. Check the TrialDesignBench 1.7.2 "
+        raise RuntimeError("Unable to build locally. Check the pinned TrialDesignBench "
                            "installation and access to temporary storage.") from None
     return _preview(task_id, intake.comparison.prompts, public, private)
