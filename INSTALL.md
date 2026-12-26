@@ -250,3 +250,9 @@ Browser checks use Chrome and the Playwright dependency installed by `npm ci`. R
 | `python -B tests/serve_guided_fixture.py` | `node tests/guided_stress_smoke.cjs` |
 
 Stop each fixture with Ctrl+C. For a busy port, set the same `STUDIO_TEST_PORT` in both shells before starting. The study test checks creation, feedback, Coverage, blind answers, grading, revision, selective retesting, model comparison, freezing and guided handoff. Only the optional `--harbor` row requires a working Harbor runtime. It uses real isolated execution with simulated model replies and checks a four-day answer revised to five, paired grading and unchanged regular scores. See [Studio checks](.github/workflows/checks.yml) for continuous integration.
+
+### R integration checks
+
+The [R verification workflow](.github/workflows/r-verification.yml) runs on relevant pull requests and supports manual runs. The numerical job exercises the bundled checks with R and gsDesign and fails on skipped tests. The Harbor job runs `tests/harbor_live.py` and the `--harbor` browser exercise above with synthetic data and simulated model replies. It runs each submitted script twice in a disconnected container and checks the saved grades after restart or reload.
+
+The CI image uses Ubuntu 24.04 and base R 4.3.3 on a disposable GitHub-hosted runner. It does not test Windows or WSL provisioning. For a local installation, use the [dedicated runtime](scripts/harbor_pair/README.md) and keep private job files outside the checkout.
