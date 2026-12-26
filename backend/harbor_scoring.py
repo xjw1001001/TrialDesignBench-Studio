@@ -63,7 +63,7 @@ def _convert(prompt):
     try:
         from trialdesignbench.dataset import IntakeSubmission, convert_prompts
     except ImportError:
-        raise RuntimeError("Install TrialDesignBench 1.7.2 to prepare judgments.") from None
+        raise RuntimeError("Install TrialDesignBench from requirements-dev.txt to prepare judgments.") from None
     _canonical(prompt)
     try:
         item = _Prompt.model_validate(prompt)

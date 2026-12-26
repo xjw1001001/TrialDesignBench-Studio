@@ -59,7 +59,7 @@ def score_task(payload: dict) -> dict:
         from trialdesignbench.schema import CriterionResult, QuestionGrade
     except ImportError as exc:
         raise RuntimeError(
-            "Manual scoring needs TrialDesignBench. Install trialdesignbench 1.7.2 "
+            "Manual scoring needs TrialDesignBench. Install it from requirements-dev.txt "
             "or add its src directory to PYTHONPATH, then restart Studio."
         ) from exc
 

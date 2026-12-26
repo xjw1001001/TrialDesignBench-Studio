@@ -1,4 +1,4 @@
-"""Check one Studio intake export with TrialDesignBench 1.7.2, offline.
+"""Check one Studio intake export locally with the pinned TrialDesignBench package.
 
 Example from the project root (Python 3.12 and TDB on the import path):
     python scripts/check_intake.py path/to/intake.json

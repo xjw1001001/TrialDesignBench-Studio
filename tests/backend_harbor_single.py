@@ -106,7 +106,7 @@ class SingleRunner(unittest.TestCase):
                     self.assertEqual(client.post(url, json=bad).status_code, 422)
 
 
-@unittest.skipUnless(find_spec("trialdesignbench"), "Requires local TDB 1.7.2")
+@unittest.skipUnless(find_spec("trialdesignbench"), "Install the pinned TrialDesignBench package")
 class WorkflowTest(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(TemporaryDirectory()))

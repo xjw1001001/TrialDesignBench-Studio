@@ -60,7 +60,7 @@ def responses(packets):
     return replies
 
 
-@unittest.skipUnless(find_spec("trialdesignbench"), "Requires local TDB 1.7.2")
+@unittest.skipUnless(find_spec("trialdesignbench"), "Install the pinned TrialDesignBench package")
 class PairScoring(unittest.TestCase):
     def test_blind_packets_keep_question_ids_without_arm_or_context(self):
         from trialdesignbench.judge import JUDGE_SYSTEM_PROMPT
