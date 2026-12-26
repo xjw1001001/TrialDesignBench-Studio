@@ -24,7 +24,13 @@ jobs:
           node-version: '22'
           cache: npm
       - name: Install Python and pinned TrialDesignBench source
-        run: python -m pip install -r requirements-dev.txt
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+      - name: Stage the previous Studio pin for offline recovery tests
+        run: |
+          python -m pip install --no-deps --target "$RUNNER_TEMP/tdb-baseline" \
+            "trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634"
       - name: Install locked web dependencies
         run: npm ci --no-audit --no-fund
       - name: Test Studio logic and build the interface
@@ -35,6 +41,7 @@ jobs:
       - name: Test the local API with temporary storage
         env:
           STUDIO_DATA_DIR: ${{ runner.temp }}/studio-tests
+          STUDIO_TDB_BASELINE: ${{ runner.temp }}/tdb-baseline
         run: |
           python -B -m unittest discover -s tests -p "backend*.py"
           PYTHONPATH=packages python -B -m unittest discover -s packages/tdb_assist/tests

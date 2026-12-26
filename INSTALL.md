@@ -229,6 +229,17 @@ python -B scripts/dev.py --check
 
 For the authoring package tests, set `PYTHONPATH` to `packages` for the command with `PYTHONPATH=packages python -B -m unittest discover -s packages/tdb_assist/tests` in Bash. In PowerShell set `$env:PYTHONPATH = 'packages'` first, then run `python -B -m unittest discover -s packages/tdb_assist/tests`.
 
+The backend suite checks compiler artifacts, scoring parity and recovery after a restart. To exercise the same **1.7.2 → 1.7.3** upgrade as CI, install the previous Studio pin in a separate directory. Run from the current 1.7.3 environment in Bash.
+
+```bash
+baseline=$(mktemp -d)
+python -m pip install --no-deps --target "$baseline" \
+  "trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634"
+STUDIO_TDB_BASELINE="$baseline" python -B -m unittest discover -s tests -p 'backend_upgrade_recovery.py'
+```
+
+Only the writer process imports the previous build. The current build reopens a synthetic frozen study and a simulated Harbor replay. Without `STUDIO_TDB_BASELINE`, both processes use the current build. The tests use temporary storage and simulated replies. They never run R.
+
 Browser checks use Chrome and the Playwright dependency installed by `npm ci`. Run the two columns in separate terminals. Start a **fresh** fixture for each row and leave it untouched before starting the browser check.
 
 | Terminal 1 | Terminal 2 |
