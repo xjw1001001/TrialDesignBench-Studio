@@ -18,6 +18,7 @@ import {
   type Probe,
 } from '../src/critic'
 import type { CriticFinding } from '../src/criticChecks'
+import { setScoringVersion } from '../src/scoringVersion'
 import type { Decision, Question, Studio, Trial } from '../src/types'
 
 const quote = 'Visits on days 3 through 6 are eligible, including both endpoints.'
@@ -320,6 +321,23 @@ test('weighted full credit is checked in both directions, incomplete and uncerta
   const gap = testScore(q.criteria, ['pass', 'pass'], 'reject')
   assert.equal(gap?.points, '4 / 4')
   assert.equal(gap?.mismatch, true)
+})
+
+test('Critic keeps unversioned Add-only diagnostics and their original mark positions under v2', (t) => {
+  const probe: Probe = {
+    ...freshProbe(challenges[2]),
+    votes: ['pass', 'fail'],
+    graded: readGrade(result('judge', { verdicts }), item),
+  }
+  const snapshot = structuredClone(probe)
+  const prior = testScore(q.criteria, probe.votes, probe.expected)
+  setScoringVersion('2')
+  t.after(() => setScoringVersion('1'))
+  assert.deepEqual(blindGrade(q, 'Yes.'), item)
+  assert.deepEqual(testScore(q.criteria, probe.votes, probe.expected), prior)
+  assert.equal(prior?.points, '3 / 4')
+  assert.equal(testScore(q.criteria, ['pass', 'fail', 'pass'], 'reject'), null)
+  assert.deepEqual(probe, snapshot)
 })
 
 test('task identity allows a rescore after a rubric revision but not a change of prompt or source', async () => {

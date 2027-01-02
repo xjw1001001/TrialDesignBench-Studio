@@ -2,11 +2,15 @@ import { useState } from 'react'
 import { AIAction, type Receipt } from '../ai'
 import type { Mark } from '../aiRuns'
 import { ErrorBox, stamp } from '../core'
-import { addCriteria, blindGrade, readGrade, type Challenge } from '../critic'
+import { addCriteria, readGrade, type Challenge } from '../critic'
+import { scoringVersion } from '../scoringVersion'
+import {
+  guidedCriteria, guidedJudge, guidedPolicy, guidedScore, netPoints, validCriteria, type GuidedMark,
+} from './diagnostics'
 import type { Question } from '../types'
 import {
   caseIssue,
-  guidedScore,
+  mixedStress,
   letter,
   latest,
   lockStress,
@@ -43,7 +47,11 @@ const labels = {
 const target = (c: Challenge) => (c.expected === 'accept' ? 'Full credit' : 'Lose points')
 type Result = ReturnType<typeof latest>
 const points = (r: Result, history = false) =>
-  r?.score && (history || guidedScore(r.score)) ? r.score.earned + '/' + r.score.possible : '—'
+  r?.score && (history || guidedScore(r.score)) ? netPoints(r.score) + '/' + r.score.possible : '—'
+function comparable(a: Result, b: Result) {
+  if ((a?.score && !guidedScore(a.score)) || (b?.score && !guidedScore(b.score))) return false
+  return !a?.score || !b?.score || guidedPolicy(a.score) === guidedPolicy(b.score)
+}
 const gradeSource = (r: NonNullable<Result>) => r.receipt?.model || 'Manual'
 const message = {
   mismatch: 'Unexpected score',
@@ -200,11 +208,12 @@ function Grade({
   const [working, wait] = useState(false)
   const [votes, set] = useState<Record<number, Mark['verdict']>>({})
   const [reason, explain] = useState('')
-  const payload = blindGrade(q, state.cases[index].answer)
-  const add = addCriteria(q.criteria)
-  if (!q.prompt.trim() || !add.length || add.length > 80 || add.some((c) => !c.text.trim()))
-    return <p className="warning">Complete the question and 1–80 Add criteria before grading.</p>
-  async function grade(marks: Mark[], receipt?: Receipt) {
+  const payload = guidedJudge(q, state.cases[index].answer)
+  const rows = guidedCriteria(q)
+  const v2 = scoringVersion() === '2'
+  if (!q.prompt.trim() || !validCriteria(q))
+    return <p className="warning">Complete the question and 1–80 criteria including an Add row.</p>
+  async function grade(marks: GuidedMark[], receipt?: Receipt) {
     if (working) return
     wait(true)
     bad('')
@@ -215,8 +224,13 @@ function Grade({
       bad((e as Error).message)
     }
     // Retain marks if local arithmetic fails. A retry does not resend the model request.
-    change(recordStress(state, q, { index, by: user, marks, receipt, score }, protocol, revision))
-    wait(false)
+    try {
+      change(recordStress(state, q, { index, by: user, marks, receipt, score }, protocol, revision))
+    } catch (e) {
+      bad((e as Error).message)
+    } finally {
+      wait(false)
+    }
   }
   const form = (
     <>
@@ -237,15 +251,16 @@ function Grade({
         />
         <small>
           {allowJudge
-            ? 'The judge sees this answer, the question and Add criteria. Your expectations stay private.'
+            ? 'The judge sees this answer, the question and rubric rows. Your expectations stay private.'
             : 'Check the suspected answer leak before requesting a judge.'}
         </small>
       </div>
       <details>
-        <summary>Rate each Add criterion manually</summary>
-        {add.map((c, i) => (
+        <summary>{v2 && rows.some(c => c.scoring === 'Deduct')
+          ? 'Rate each Add and Deduct criterion manually' : 'Rate each Add criterion manually'}</summary>
+        {rows.map((c, i) => (
           <label className="wf-row" key={c.id}>
-            <div>{c.text}</div>
+            <div>{v2 && <b>{c.scoring} · </b>}{c.text}</div>
             <select
               data-testid={'stress-vote-' + i}
               disabled={working}
@@ -262,7 +277,7 @@ function Grade({
         <button
           className="btn"
           type="button"
-          disabled={working || add.some((_, i) => !votes[i])}
+          disabled={working || rows.some((_, i) => !votes[i])}
           onClick={() =>
             void grade(
               payload.questions[0].criteria.map(({ id }, i) => ({
@@ -331,10 +346,12 @@ function Breakdown({
   q,
   result,
   title,
+  version,
 }: {
   q: Pick<Question, 'criteria'>
   result: NonNullable<Result>
   title: string
+  version: '1' | '2'
 }) {
   return (
     <div className="wf-criterion">
@@ -345,17 +362,19 @@ function Breakdown({
         <small>
           {result.by} · {stamp(result.at)}
           {result.score && ' · TDB scoring v' + result.score.version}
+          {result.score?.version === '2' &&
+            ' · Add credit ' + result.score.earned + ' · Raw penalty ' + result.score.penalty}
         </small>
       </div>
-      {addCriteria(q.criteria).map((c, i) => {
+      {guidedCriteria(q, version).map((c, i) => {
         const mark = result.marks[i]
         return (
           <div className="wf-finding" key={c.id}>
             <b>
-              C{q.criteria.indexOf(c) + 1} · {c.importance} · {mark.verdict}
+              C{q.criteria.indexOf(c) + 1} · {c.scoring} · {c.importance} · {mark?.verdict}
             </b>
             <p>{c.text}</p>
-            {result.receipt && <small>{mark.rationale}</small>}
+            {result.receipt && <small>{mark?.rationale}</small>}
           </div>
         )
       })}
@@ -380,7 +399,9 @@ export function Stress({
   const index = cases[selected] ? selected : 0
   const c = cases[index]
   const round = stressRound(state, q, protocol, revision)
-  const first = state?.rounds[0]
+  const version = scoringVersion()
+  const mixed = mixedStress(state, round)
+  const first = state?.rounds.find(r => (r.scoringVersion ?? '1') === version)
   const baseline = first !== round ? first : undefined
   const status = stressStatus(state, q, protocol, revision)
   const current = latest(round, index)
@@ -391,10 +412,7 @@ export function Stress({
     : control !== index
       ? latest(round, control)
       : undefined
-  const compare =
-    (candidate?.score && !guidedScore(candidate.score)) || (current?.score && !guidedScore(current.score))
-      ? undefined
-      : candidate
+  const compare = !mixed && comparable(candidate, current) ? candidate : undefined
   const canEdit = !readOnly && user.trim() && change
   const summary = stressSummary(state, q, protocol, revision)
   const missing =
@@ -415,8 +433,9 @@ export function Stress({
         )}
       </div>
       <small>
-        Synthetic answers only. This diagnostic uses scoring v1 and Add criteria only. Deduct rows
-        are excluded. These checks stay out of benchmark scores.
+        Synthetic answers only. {version === '2'
+          ? 'Scoring v2 awards credit for Add passes and subtracts failed Deduct rows. A Deduct pass means the fault is absent.'
+          : 'Scoring v1 uses Add criteria only.'} These checks stay out of benchmark scores.
       </small>
       {missing && !!missing.length && (
         <p className="warning">
@@ -442,6 +461,7 @@ export function Stress({
               </button>
             )}
           </div>
+          {mixed && <p className="warning">{summary}</p>}
           {status.stale && (
             <p className="warning">
               Retest these fixed answers on the current version. Earlier ratings are shown for
@@ -457,7 +477,8 @@ export function Stress({
             </div>
             {cases.map((item, i) => {
               const result = latest(round, i)
-              const check = outcome(item, result)
+              const earlier = latest(baseline, i)
+              const check = mixed ? 'pending' : outcome(item, result)
               return (
                 <button
                   key={i}
@@ -477,8 +498,8 @@ export function Stress({
                     </small>
                   </span>
                   <span>{target(item)}</span>
-                  {baseline && <span>{points(latest(baseline, i))}</span>}
-                  <b data-testid={'stress-score-' + i}>{points(result)}</b>
+                  {baseline && <span>{!mixed && comparable(earlier, result) ? points(earlier) : '—'}</span>}
+                  <b data-testid={'stress-score-' + i}>{mixed ? '—' : points(result)}</b>
                 </button>
               )
             })}
@@ -502,9 +523,9 @@ export function Stress({
             </p>
           )}
           {current?.score && !guidedScore(current.score) && (
-            <p className="warning">Saved score excluded. Rate again with scoring v1 to compare results.</p>
+            <p className="warning">Saved score excluded. Rate again to compare results.</p>
           )}
-          {!retired && outcome(c, current) === 'mismatch' && (
+          {!mixed && !retired && outcome(c, current) === 'mismatch' && (
             <div className="warning">
               {c.expected === 'reject'
                 ? 'This answer earned full credit. Identify which required detail the rubric failed to check.'
@@ -522,6 +543,7 @@ export function Stress({
             <div className="stress-compare">
               {compare && (
                 <Breakdown
+                  version={version}
                   q={baseline?.item || q}
                   result={compare}
                   title={
@@ -530,7 +552,7 @@ export function Stress({
                 />
               )}
               {current && (
-                <Breakdown q={q} result={current} title={letter(index) + ' · v' + revision} />
+                <Breakdown version={version} q={q} result={current} title={letter(index) + ' · v' + revision} />
               )}
             </div>
           )}
@@ -554,6 +576,7 @@ export function Stress({
                     .map((x, k) => (
                       <Breakdown
                         key={k}
+                        version={r.scoringVersion ?? '1'}
                         q={r.item}
                         result={x}
                         title={letter(index) + ' · v' + r.revision}

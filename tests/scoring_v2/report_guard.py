@@ -13,7 +13,10 @@ from trialdesignbench.schema import RubricSet
 from trialdesignbench.scoring import ScoringConfig
 
 from backend.report_validation import ReportRejected, Trial, checked_report, issue_grade, save_manifest
-from scoring_v2 import reporting as fixture
+if __package__:
+    from . import reporting as fixture
+else:
+    import reporting as fixture
 
 
 def _hash(raw):
@@ -105,9 +108,8 @@ class Batch:
 def _mutations(batch):
     target = batch.grades[1]
     original = target.read_bytes()
-    cases = [
-        ("scoring_version", value) for value in ("1", None, 2, True, "unknown")
-    ] + [("package_version", "1.7.3"), ("rubrics_sha256", "a" * 64), ("task_id", "other"),
+    cases = [("scoring_version", "1"), ("package_version", "1.7.3"),
+         ("rubrics_sha256", "a" * 64), ("task_id", "other"),
          ("trial_id", "other"), ("schema_version", "1"), ("questions.0.schema_version", "1"),
          ("questions.0.criteria.0.schema_version", "1"), ("judge.schema_version", None),
          ("submission.schema_version", 2), ("checks.0.schema_version", True)]
@@ -124,12 +126,16 @@ def _mutations(batch):
                 obj[key] = value
             fixture._write(target, data)
             batch.rejected(path.replace(".0.", "[0]."))
+    invalid = [None, 2, True, "unknown", 0, "v2", 2.0, {}]
+    for value in invalid:
+        fixture._write(target, dict(json.loads(original), scoring_version=value))
+        batch.rejected("scoring_version")
     target.write_bytes(original + b"\n")
     batch.rejected("grade.json")
     target.unlink()
     batch.rejected("grade.json")
     target.write_bytes(original)
-    return len(cases) * 2 + 2
+    return len(cases) * 2 + len(invalid) + 2
 
 
 def run() -> dict:

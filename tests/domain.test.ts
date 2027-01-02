@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { matchRange } from '../src/search'
+import { setScoringVersion } from '../src/scoringVersion'
 import {
   defaultDesignElement,
   designElementFields,
@@ -261,6 +262,26 @@ test('all intake envelopes round trip and preserve unsupported Deduct for review
   assert.equal(d.questions[0].criteria[1].scoring, 'Deduct')
   assert.match(validateDecision(d).join(' '), /Deduct/)
   assert.throws(() => makeIntake(trial, [d], 'Tester'), /Deduct/)
+})
+
+test('v2 mixed drafts preserve polarity while retaining the Add requirement for each dimension', (t) => {
+  const d = seeded()
+  const [extract, derive] = d.questions
+  extract.criteria[0].scoring = 'Deduct'
+  const method = derive.criteria.find((c) => c.dimension === 'Method')!
+  derive.criteria.unshift({ ...method, id: 'penalty', text: 'Counts a visit twice.', scoring: 'Deduct' })
+  t.after(() => setScoringVersion('1'))
+  setScoringVersion('2')
+  const raw = makeIntake(trial, [d], 'Tester')
+  const parsed = parseIntake(raw)
+  assert.equal(parsed[0].criteria[0].scoring, 'Deduct')
+  assert.deepEqual(parsed[1].criteria.filter((c) => c.dimension === 'Method').map((c) => c.scoring),
+    ['Deduct', 'Add'])
+  assert.deepEqual(makeIntake(trial, [{ ...d, questions: parsed }], 'Tester').comparison, raw.comparison)
+  method.scoring = 'Deduct'
+  assert.throws(() => makeIntake(trial, [d], 'Tester'), /Add criteria for Method/)
+  extract.criteria.forEach((c) => { c.scoring = 'Deduct' })
+  assert.match(validateDecision(d).join(' '), /at least one Add/)
 })
 
 test('source matches are literal, handle wrapped PDF text and preserve offsets', () => {

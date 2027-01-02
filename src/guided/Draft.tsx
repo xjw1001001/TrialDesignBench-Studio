@@ -1,4 +1,5 @@
 import { useApp, stamp } from '../core'
+import { scoringVersion } from '../scoringVersion'
 import { DesignElementFields } from '../DesignElementFields'
 import type { Criterion, Question } from '../types'
 import { changeDraft, draftError, question, type Session } from './state'
@@ -88,6 +89,7 @@ export function DecisionSummary({ s }: { s: Session }) {
 
 const dimensions = ['Inputs used', 'Method', 'Calculated value']
 export function Draft(props: Props) {
+  const v2 = scoringVersion() === '2'
   const { ds } = useApp()
   const { s, trial, update } = props
   const q = question(s),
@@ -255,15 +257,21 @@ export function Draft(props: Props) {
         <div className="wf-card stack">
           <h2 data-testid="edit-rubric">Private rubric · {q.criteria.length}</h2>
           <p>
-            Write one independently checkable requirement per row. V1 awards Add points. Deduct is
-            pending upstream support.
+            Write one independently checkable requirement per row.{' '}
+            {v2 ? 'Add earns points on pass. Deduct subtracts points on fail. Include at least one Add row.'
+              : 'Scoring v1 awards Add points only.'}
           </p>
           {q.criteria.map((c, i) => (
             <div className="wf-edit-criterion stack" key={c.id}>
               <div className="between">
-                <b>
-                  {i + 1} · {c.scoring}
-                </b>
+                <b>{i + 1}{!v2 && ' · ' + c.scoring}</b>
+                {v2 && (
+                  <select aria-label={'Scoring ' + (i + 1)} value={c.scoring}
+                    onChange={(e) => rubric(c, { scoring: e.target.value as Criterion['scoring'] })}>
+                    <option>Add</option>
+                    <option>Deduct</option>
+                  </select>
+                )}
                 <select
                   aria-label={'Importance ' + (i + 1)}
                   value={c.importance}

@@ -124,6 +124,8 @@ def worker(action, work, tree):
         assert paper["net"] == paper["original"] == 2 / 3 and paper["penalty"] == 1
         assert all(paper[k] for k in ("reopened", "rollbackGuard", "rejudgeOnFlip"))
         result["mixedPaper"] = paper
+        from backend_compiled_scores import verify_compiled
+        result["compiled"] = verify_compiled(work)
         result["history"] = history.candidate(work)
         result["report"] = reporting.run(major, legacy_grade=grade)
     return result

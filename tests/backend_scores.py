@@ -5,6 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
+from backend import scoring_policy as policy
 from backend.score_task import score_task
 from packages.tdb_assist.screen import screen_models
 
@@ -88,6 +89,8 @@ class CalibrationInput(unittest.TestCase):
 class NativeCalibration(unittest.TestCase):
     def test_real_native_scoring_and_pooled_dimensions(self):
         from trialdesignbench import scoring
+        version = policy.channel()
+        self.assertIn(version, ("1", "2"))
         payload = {"criteria": [
             mark("P-001/answer/1"),
             mark("P-001/answer/2", importance="Low", verdict="fail", dimension="extraction"),
@@ -98,17 +101,28 @@ class NativeCalibration(unittest.TestCase):
         original = deepcopy(payload)
         with patch.object(scoring, "score_question", wraps=scoring.score_question) as native:
             result = score_task(payload)
-        self.assertEqual(native.call_count, 3)
+        question_groups = [["P-001/answer/1", "P-001/answer/2"], ["c3"], ["c4", "c5"]]
+        # v2 scores each question's dimensions separately to apply a local zero floor.
+        dimension_groups = [question_groups[0], ["c3"], ["c4"], ["c5"]] if version == "2" else []
+        self.assertEqual([[c.criterion_id for c in call.args[0]] for call in native.call_args_list],
+                         question_groups + dimension_groups)
         self.assertEqual(original, payload)
-        self.assertEqual(result, {
-            "version": "1", "mean": (0.75 + 0 + 1) / 3,
+        expected = {
+            "version": version, "mean": (0.75 + 0 + 1) / 3,
             "questions": [
                 {"id": "P-001", "score": .75, "earned": 3, "possible": 4},
                 {"id": "P-002", "score": 0, "earned": 0, "possible": 2},
                 {"id": "P-003", "score": 1, "earned": 4, "possible": 4},
             ],
             "dimensions": {"extraction": .75, "Method": .6, "Calculated value": 1},
-        })
+        }
+        if version == "2":
+            expected.update(schemaVersion="2", packageVersion="1.8.0",
+                            revision="1e44f0a024c29d842b143dec7ae5442df983d52f",
+                            weights={"High": 3, "Medium": 2, "Low": 1}, rubricPenalty=0)
+            for row, (passed, failed) in zip(expected["questions"], [(1, 1), (0, 1), (2, 0)], strict=True):
+                row.update(penalty=0, counts={"pass": passed, "fail": failed, "unclear": 0, "error": 0})
+        self.assertEqual(result, expected)
 
     def test_unclear_and_error_count_in_denominator_without_reward_gates(self):
         result = score_task({"criteria": [

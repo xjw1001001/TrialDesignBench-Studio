@@ -1,6 +1,8 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { agentEvidence } from '../src/agentEvidence'
+import { coverageMetrics } from '../src/coverageMetrics'
+import { scoringVersion, setScoringVersion } from '../src/scoringVersion'
 import type { Attempt, Grade } from '../src/aiRuns'
 import type { Report } from '../src/calibration'
 import type { Decision, Question, Studio } from '../src/types'
@@ -130,6 +132,52 @@ test('a failed answer regraded against a new private rubric counts once at the n
   assert.equal(agentEvidence(data, 'p').get(q)?.reportId, 'human')
   delete human.attemptId
   assert.equal(agentEvidence(data, 'p').size, 0)
+})
+
+test('mixed v2 evidence keeps its saved policy after rollback and rejects changed polarity', (t) => {
+  const previous = scoringVersion()
+  t.after(() => setScoringVersion(previous))
+  setScoringVersion('2')
+  const { data, q, report, grade, attempt } = fixture()
+  report.instructionHash = attempt.instructionHash = grade.instructionHash = 'a'.repeat(64)
+  report.rubricHash = grade.rubricHash = 'b'.repeat(64)
+  attempt.rubricHash = 'c'.repeat(64)
+  attempt.receipt.requestHash = 'd'.repeat(64)
+  grade.receipt.requestHash = 'e'.repeat(64)
+  q.criteria[1].scoring = 'Deduct'
+  for (const links of [report.links, grade.links]) {
+    links[0].criteria[0].scoring = 'Add'
+    links[0].criteria[1].scoring = 'Deduct'
+  }
+  report.scores = {
+    version: '2',
+    schemaVersion: '2',
+    packageVersion: '1.8.0',
+    revision: '1e44f0a024c29d842b143dec7ae5442df983d52f',
+    weights: { High: 3, Medium: 2, Low: 1 },
+    rubricPenalty: 0,
+    dimensions: { extraction: 0 },
+    mean: 0,
+    questions: [{
+      id: 'P-001', earned: 0, possible: 3, penalty: 1, score: 0,
+      counts: { pass: 0, fail: 2, unclear: 0, error: 0 },
+    }],
+  }
+  const snapshot = structuredClone(report)
+  assert.equal(agentEvidence(data, 'p').get(q)?.reportId, report.id)
+  setScoringVersion('1')
+  assert.equal(agentEvidence(data, 'p').get(q)?.reportId, report.id)
+  assert.equal(coverageMetrics(data, 'p').scored, 1)
+  for (const source of [attempt, grade]) {
+    const hash = source.receipt.requestHash
+    source.receipt.requestHash = 'invalid'
+    assert.equal(agentEvidence(data, 'p').size, 0)
+    source.receipt.requestHash = hash
+  }
+  q.criteria[1].scoring = 'Add'
+  assert.equal(agentEvidence(data, 'p').size, 0)
+  assert.equal(coverageMetrics(data, 'p').scored, 0)
+  assert.deepEqual(report, snapshot)
 })
 
 test('practice, pasted answers, simulation and unverified model responses are excluded', () => {

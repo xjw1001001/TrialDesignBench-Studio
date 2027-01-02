@@ -1,14 +1,15 @@
 import type { AIResult, Receipt } from '../ai'
-import type { Mark } from '../aiRuns'
-import { addCriteria, blindGrade } from '../critic'
+import { scoringVersion } from '../scoringVersion'
+import { guidedCriteria, guidedJudge, type GuidedMark } from './diagnostics'
 import type { Criterion, Question } from '../types'
 import type { Protocol } from './protocol'
 import type { StressScore } from './StressState'
 
 export type DraftGrade = {
+  scoringVersion?: '2'
   receipt: Receipt
   criteria: Criterion[]
-  marks: Mark[]
+  marks: GuidedMark[]
   revision: number
   score?: StressScore
 }
@@ -66,13 +67,14 @@ export function matchesDraft(run: DraftRun, q: Question, protocol?: string) {
 export function draftJudge(run: DraftRun, q: Question, protocol?: string) {
   if (!matchesDraft(run, q, protocol))
     throw Error('Generate a new answer for the edited question or protocol.')
-  const request = blindGrade(q, run.answer)
+  const request = guidedJudge(q, run.answer)
   request.questions[0].code = run.code
   return request
 }
 export function sameRubric(grade: DraftGrade, q: Question) {
-  const current = addCriteria(q.criteria)
+  const current = guidedCriteria(q)
   return (
+    (grade.scoringVersion === undefined ? '1' : grade.scoringVersion) === scoringVersion() &&
     grade.criteria.length === current.length &&
     grade.criteria.every((c, i) => {
       const next = current[i]

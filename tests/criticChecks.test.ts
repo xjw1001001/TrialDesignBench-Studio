@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { criticChecks } from '../src/criticChecks'
+import { setScoringVersion } from '../src/scoringVersion'
 import type { Content, Criterion, Decision, Question, Trial } from '../src/types'
 
 const quote = 'Study days 5 to 9 are eligible, including both endpoints.'
@@ -92,6 +93,14 @@ test('ignored penalties and missing dimensions cannot supply a scored derivation
   assert.ok(
     check({ kind: 'derivation_required' }).some((f) => f.issue.includes('invalid derivation')),
   )
+})
+
+test('v2 treats penalties as supported without counting them as available credit', (t) => {
+  t.after(() => setScoringVersion('1'))
+  setScoringVersion('2')
+  const penalty = row('Invents a visit.', '', 'Deduct')
+  assert.deepEqual(check({ criteria: [penalty, ...q.criteria] }), [])
+  assert.ok(check({ criteria: [penalty] }).some((finding) => finding.issue.includes('No usable Add')))
 })
 
 test('custom design elements respect the same category fallback as Studio', () => {

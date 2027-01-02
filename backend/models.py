@@ -328,6 +328,15 @@ class MappingRow(Model):
     criteria: list[ScoredCriterion]
 
 
+def _check_scoring_kinds(links: list[MappingRow]):
+    # Historical Add-only mappings did not record polarity. Never fill a gap
+    # in a new mapping where even one omitted Deduct could change the score.
+    criteria = [c for q in links for c in q.criteria]
+    if any("scoring" in c.model_fields_set for c in criteria):
+        if any((c.model_extra or {}).get("scoring") not in ("Add", "Deduct") for c in criteria):
+            raise ValueError("An explicit rubric needs Add or Deduct on every criterion")
+
+
 class Receipt(Source):
     billing: Literal["chatgpt", "openai", "compatible"] | None = None
     operation: Literal["answer", "judge"]
@@ -382,6 +391,7 @@ class Grade(AIRecord):
 
     @model_validator(mode="after")
     def judged_criteria(self):
+        _check_scoring_kinds(self.links)
         criteria = [c.id for q in self.links for c in q.criteria]
         marks = {m.id for m in self.marks}
         if (self.receipt.operation != "judge" or len(marks) != len(self.marks)
@@ -418,42 +428,61 @@ class Scorecard(Row):
         if {c.id for q in self.links for c in q.criteria} != set(self.verdicts):
             raise ValueError("Each criterion needs a verdict")
         if isinstance(self.scores, ScoresV2):
-            self._check_add_card(self.scores)
+            self._check_v2_card(self.scores)
         return self
 
-    def _check_add_card(self, scores: ScoresV2):
-        """Check the stored preview contract with its own weights, independent of the installed scorer."""
+    def _check_v2_card(self, scores: ScoresV2):
+        """Validate frozen v2 arithmetic using only this card's mapping and weights."""
+        _check_scoring_kinds(self.links)
         validate_score_input({"criteria": [
             dict(id=c.id, question=c.question, importance=c.importance, dimension=c.dimension,
                  verdict=self.verdicts[c.id])
             for q in self.links for c in q.criteria
         ]})
-        if scores.rubricPenalty or len({(q.decisionId, q.questionId) for q in self.links}) != len(self.links):
-            raise ValueError("Saved v2 scorecards require distinct questions without penalties")
-        earned, possible = Counter(), Counter()
+        if len({(q.decisionId, q.questionId) for q in self.links}) != len(self.links):
+            raise ValueError("Saved v2 scorecards require distinct questions")
+        net, possible = Counter(), Counter()
+        loss = 0.0
         for q, row in zip(self.links, scores.questions, strict=True):
-            if not q.criteria or len({c.criterionId for c in q.criteria}) != len(q.criteria) or row.penalty:
-                raise ValueError("Invalid v2 question mapping or penalty")
+            if not q.criteria or len({c.criterionId for c in q.criteria}) != len(q.criteria):
+                raise ValueError("Invalid v2 question mapping")
             counts = dict.fromkeys(row.counts, 0)
-            credit = total = 0.0
+            credit = total = penalty = 0.0
+            earned, available, deductions = Counter(), Counter(), Counter()
             for c in q.criteria:
-                if c.question != q.question or (c.model_extra or {}).get("scoring", "Add") != "Add":
-                    raise ValueError("Only matching Add criteria can be saved in this scorecard")
+                if c.question != q.question:
+                    raise ValueError("Scorecard criterion belongs to a different question")
                 dimension = c.dimension or "extraction"
                 vote = self.verdicts[c.id]
                 counts[vote] += 1
                 weight = scores.weights[c.importance]
+                if (c.model_extra or {}).get("scoring") == "Deduct":
+                    if vote == "fail":
+                        penalty += weight
+                        deductions[dimension] += weight
+                    continue
                 total += weight
-                possible[dimension] += weight
+                available[dimension] += weight
                 if vote == "pass":
                     credit += weight
                     earned[dimension] += weight
+            if available.keys() != {c.dimension or "extraction" for c in q.criteria}:
+                raise ValueError("Each scored dimension needs an Add criterion")
+            score = max(0.0, credit - penalty) / total
+            loss += credit / total - score
+            # Clamp within each question and dimension before pooling questions.
+            for dimension, weight in available.items():
+                net[dimension] += max(0.0, earned[dimension] - deductions[dimension])
+                possible[dimension] += weight
             if (counts != row.counts or row.earned > row.possible or not isclose(row.earned, credit, rel_tol=1e-12)
                     or not isclose(row.possible, total, rel_tol=1e-12)
-                    or not isclose(row.score, credit / total, rel_tol=1e-12)):
+                    or not isclose(row.penalty, penalty, rel_tol=1e-12)
+                    or not isclose(row.score, score, rel_tol=1e-12)):
                 raise ValueError("Stored points or counts do not match the v2 rubric and verdicts")
+        if not isclose(scores.rubricPenalty, loss / len(self.links), rel_tol=1e-12):
+            raise ValueError("Stored v2 penalty does not match the mean loss after the zero floor")
         if possible.keys() != scores.dimensions.keys() or any(
-            not isclose(scores.dimensions[d], earned[d] / n, rel_tol=1e-12) for d, n in possible.items()
+            not isclose(scores.dimensions[d], net[d] / n, rel_tol=1e-12) for d, n in possible.items()
         ):
             raise ValueError("The v2 dimension scores do not match the saved criteria")
 

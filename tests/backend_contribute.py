@@ -12,20 +12,23 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import httpx
+from pydantic import ValidationError
 
 from backend.app import create_app
-from backend.contribute import Upload, API, _json, render, publish
+from backend.contribute import Upload, API, _json, _original, _render, render, publish
 from backend.models import Studio
 from backend.persistence import WorkspaceStore
+from backend.scoring_policy import channel
 
 DIGEST = "d23f3e03e3aee2660275a70cc5a6f7462d0ecd683dcd339d8eb71684a482bda9"
+MIXED_DIGEST = "f33d24d7e930acf3400ffc27c8acadaf1ff0f99ca01f76fe76e1a6a693f84739"
 HEAD, COMMIT = "a" * 40, "b" * 40
 REQUEST = Upload(projectId="p", trialId="t", decisionId="d", revision=1, username="fictional",
                  hash=DIGEST, baselineHash="", confirmUpload=True)
 FOLDER = "submissions/10_0000_example__fictional"
 
 
-def fixture():
+def fixture(*, mixed=False):
     now = "2026-01-01T00:00:00Z"
     page = "The visit is due on day 4."
     digest = sha256(_json([page])).hexdigest()
@@ -35,6 +38,9 @@ def fixture():
     question = {"id": "q", "label": "", "element": "Interim analyses", "kind": "extraction_only",
                 "prompt": "What day is the visit due?", "referenceAnswer": "Do not share",
                 "criteria": [{"id": "c", "scoring": "Add", "importance": "High", "text": "Day 4", "dimension": ""}]}
+    if mixed:
+        question["criteria"].insert(0, dict(id="penalty", dimension="", text="Invents an extra visit.",
+                                             importance="Low", scoring="Deduct"))
     decision = {"projectId": "p", "trialId": "t", "id": "d", "status": "approved", "guidedId": "s",
                 "title": "Window", "scope": "All visits", "rule": "Private note", "revision": 1,
                 "exceptions": "", "updated": now,
@@ -95,6 +101,84 @@ class Hub:
 
 
 class ContributionTests(unittest.TestCase):
+    def test_mixed_contribution_matches_browser_and_rejects_wrong_policy(self):
+        data = fixture(mixed=True)
+        req = REQUEST.model_copy(update={"hash": MIXED_DIGEST})
+        with patch.dict(os.environ, STUDIO_SCORING_V2="0"), self.assertRaises(HTTPException):
+            render(data, req)
+        # An opt-in alone cannot authorize an unverified installation.
+        with patch.dict(os.environ, STUDIO_SCORING_V2="1"), \
+                patch("backend.contribute.scoring_policy.resolve", side_effect=ValueError), \
+                self.assertRaises(HTTPException):
+            render(data, req)
+        if channel() == "1":
+            return
+        comparison, base = render(data, req)
+        self.assertEqual(sha256(_json(comparison)).hexdigest(), MIXED_DIGEST)
+        prompt, = comparison["prompts"]
+        self.assertEqual(_original(prompt), prompt)
+        self.assertEqual([c["scoring"] for c in prompt["rubrics"][0]["criteria"]], ["Deduct", "Add"])
+        self.assertNotIn("Private", str(comparison))
+        self.assertNotIn("Do not share", str(comparison))
+        with self.assertRaises(HTTPException):
+            render(data, REQUEST)
+        hub = Hub()
+        with hub.client() as client:
+            self.assertEqual(publish(client, comparison, base, MIXED_DIGEST)["hash"], MIXED_DIGEST)
+        self.assertEqual(hub.record["comparison"], comparison)
+        self.assertEqual(len(hub.posts), 1)
+
+    def test_v2_requires_credit_in_every_dimension_including_inherited_rubrics(self):
+        q = fixture(mixed=True)["decisions"][0]["questions"][0]
+        q.update(kind="derivation_required", element="Interim analyses")
+        q["criteria"][0]["dimension"] = "Method"
+        q["criteria"][1]["dimension"] = "Inputs used"
+        q["criteria"].append(dict(q["criteria"][1], id="total", dimension="Calculated value"))
+        if channel() == "1":
+            with self.assertRaises(HTTPException):
+                _render(q, "Other", "P-001")
+            return
+        with self.assertRaisesRegex(ValidationError, "Add criterion"):
+            _render(q, "Other", "P-001")
+        q["criteria"].append(dict(q["criteria"][1], id="method", dimension="Method"))
+        raw = _render(q, "Other", "P-001")
+        method = raw["rubrics"].pop(1)
+        raw["rubrics"].append(method)
+        self.assertEqual(_original(raw), raw)
+        method["criteria"].pop()
+        with self.assertRaisesRegex(ValidationError, "Add criterion"):
+            _original(raw)
+
+    def test_mixed_original_keeps_polarity_only_after_explicit_confirmation(self):
+        data = fixture()
+        comparison, _ = render(data, REQUEST)
+        before = deepcopy(comparison)
+        prompt = before["prompts"][0]
+        prompt["question"] = "What day is the first visit?"
+        prompt["rubrics"][0]["criteria"].insert(0, dict(
+            criterion="Invents a visit.", importance="Low", scoring="Deduct"))
+        comparison["prompts"][0]["id"] = "P-002"
+        comparison["prompts"].insert(0, prompt)
+        raw = dict(submissionId=FOLDER + "/2020.json", comparison=before,
+                   username="fictional", trial_id="10.0000_example")
+        base = dict(id=raw["submissionId"], hash="c" * 64, submittedAt="2020-01-01T00:00:00Z",
+                    raw=raw, author="fictional", trialId="10.0000_example", questions=[{}])
+        data["projects"][0]["submissions"] = [base]
+        req = REQUEST.model_copy(update={"baselineHash": base["hash"], "hash": sha256(_json(comparison)).hexdigest()})
+        with self.assertRaises(HTTPException):
+            render(data, req)
+        req = req.model_copy(update={"keepOriginals": True})
+        with patch.dict(os.environ, STUDIO_SCORING_V2="0"), self.assertRaises(ValidationError):
+            render(data, req)
+        if channel() == "2":
+            self.assertEqual(render(data, req), (comparison, base))
+            hub = Hub()
+            hub.record = raw
+            with hub.client() as client:
+                self.assertEqual(publish(client, comparison, base, req.hash)["count"], 2)
+            self.assertEqual(hub.record["comparison"], comparison)
+            self.assertEqual(len(hub.posts), 1)
+
     def test_rebuild_matches_browser_and_excludes_private_notes(self):
         comparison, base = render(fixture(), REQUEST)
         self.assertEqual(sha256(_json(comparison)).hexdigest(), DIGEST)

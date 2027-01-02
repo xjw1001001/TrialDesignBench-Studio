@@ -1,10 +1,13 @@
 import { addCriteria } from '../critic'
 import { matchesDraft, sameRubric } from './draftRun'
-import { guidedScore } from './StressState'
+import { scoringVersion } from '../scoringVersion'
+import { guidedCriteria, guidedPolicy, markId, matchesScore, uncertain, validCriteria } from './diagnostics'
+import { conclusionFor } from './StressState'
 import type { Question } from '../types'
 import type { Session } from './state'
 
 export type Screen = {
+  scoringVersion?: '2'
   id: string
   revision: number
   snapshot: string
@@ -48,7 +51,7 @@ export function planError(q: Question, models: string[], keys: string[]) {
     keys.some((id) => !add.some((c) => c.id === id && c.importance === 'High' && c.text.trim()))
   )
     return 'Select one or two High Add criteria that decide the final outcome.'
-  if (add.some((c) => !c.text.trim())) return 'Complete each Add criterion first.'
+  if (!validCriteria(q)) return 'Complete each rubric row before screening.'
   return ''
 }
 
@@ -57,8 +60,8 @@ export function screenResult(s: Session, q: Question, protocol: string) {
   const lock = s.screens?.[0]
   if (!lock || lock.snapshot !== screenKey(s, q, protocol) || planError(q, lock.models, lock.keys))
     return
-  const keys = addCriteria(q.criteria).flatMap((c, i) =>
-    lock.keys.includes(c.id) ? ['P-001/C-' + String(i + 1).padStart(3, '0')] : [],
+  const keys = guidedCriteria(q).flatMap((c, i) =>
+    lock.keys.includes(c.id) ? [markId(i)] : [],
   )
   const runs = [...(s.draftRuns || [])].reverse()
   const entries = lock.models.map((model) => {
@@ -77,31 +80,43 @@ export function screenResult(s: Session, q: Question, protocol: string) {
         .reverse()
         .find(
           (g) =>
-            sameRubric(g, q) && g.receipt.status === 'completed' && g.receipt.operation === 'judge',
+            g.receipt.status === 'completed' && g.receipt.operation === 'judge',
         )
     const score = grade?.score
+    const incompatible = !!grade && (!sameRubric(grade, q) ||
+      (!!score && (score.version !== scoringVersion() || !matchesScore(score, q, grade.marks))))
     const complete = !!(
       score &&
-      guidedScore(score) &&
+      !incompatible &&
       score.score !== null &&
       score.conclusion &&
       score.conclusion.total === keys.length &&
       keys.every((id) => grade.marks.some((m) => m.id === id))
     )
-    return { model, run, grade, score, complete }
+    if (complete && score.version === '2') {
+      const expected = conclusionFor(q, grade.marks, keys)
+      const actual = score.conclusion!
+      if (actual.status !== expected.status || actual.passed !== expected.passed ||
+          JSON.stringify(actual.failed) !== JSON.stringify(expected.failed) ||
+          JSON.stringify(actual.unclear) !== JSON.stringify(expected.unclear))
+        return { model, run, grade, score, complete: false, incompatible: true }
+    }
+    return { model, run, grade, score, complete, incompatible: incompatible || (!!score && !complete) }
   })
   const receipts = entries.flatMap((e) =>
     [e.run?.receipt.id, e.grade?.receipt.id].filter((v): v is string => !!v),
   )
   const totals = new Set(entries.flatMap(({ score }) => score ? [score.possible] : []))
-  if (totals.size > 1 || entries.some(({ score }) => score &&
-    (!guidedScore(score) || !Number.isFinite(score.possible) || score.possible <= 0)))
+  const policies = new Set(entries.flatMap(({ score }) => score ? [guidedPolicy(score)] : []))
+  if ((lock.scoringVersion === undefined ? '1' : lock.scoringVersion) !== scoringVersion() ||
+    policies.size > 1 || totals.size > 1 || entries.some(({ incompatible, score }) =>
+      incompatible || (score && (!Number.isFinite(score.possible) || score.possible <= 0))))
     return { lock, entries, keys, next: undefined, status: 'incompatible' as const, receipts, resolved: false }
   const next = entries.find((e) => !e.complete)
   const solved = entries.filter((e) => e.score?.conclusion?.status === 'pass').length
   const status: keyof typeof advice = next
     ? 'pending'
-    : entries.some((e) => e.grade?.marks.some((m) => m.verdict === 'unclear'))
+    : entries.some((e) => e.grade?.marks.some(uncertain))
       ? 'check_judging'
       : solved === 2
         ? entries.every((e) => (e.score?.score ?? 0) >= 0.9)
@@ -119,7 +134,7 @@ export function screenResult(s: Session, q: Question, protocol: string) {
 }
 
 export const advice = {
-  incompatible: 'These saved grades cannot be compared. Start a new screen with scoring v1.',
+  incompatible: 'The saved grades or screening plan do not match this scoring policy. Start a new screen to retest.',
   pending: 'Awaiting both graded answers',
   check_judging: 'Resolve unclear marks before interpreting difficulty.',
   revise:

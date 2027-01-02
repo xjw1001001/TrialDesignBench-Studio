@@ -35,6 +35,37 @@ def preview():
     return card
 
 
+def mixed_card():
+    card = preview()
+    card.update(id="mixed", verdicts={})
+    # The first failed Deduct exceeds all the credit on the first question.
+    # It must not erase credit in the next question or in other dimensions.
+    groups = [
+        [("Inputs used", "High", "Deduct", "fail"), ("Inputs used", "Low", "Add", "pass"),
+         ("Method", "Medium", "Add", "pass"), ("Method", "Medium", "Deduct", "unclear"),
+         ("Calculated value", "Medium", "Add", "pass"), ("Calculated value", "Low", "Deduct", "error")],
+        [("Inputs used", "High", "Add", "pass"), ("Method", "Medium", "Add", "fail"),
+         ("Calculated value", "Low", "Add", "pass"), ("Calculated value", "Low", "Deduct", "fail"),
+         ("Calculated value", "High", "Deduct", "pass")],
+    ]
+    for link, rules in zip(card["links"], groups, strict=True):
+        qid = link["question"]
+        link["criteria"] = []
+        for index, (dimension, importance, scoring, vote) in enumerate(rules, 1):
+            key = f"{qid}/rule/{index}"
+            link["criteria"].append(dict(id=key, question=qid, dimension=dimension, importance=importance,
+                                         scoring=scoring, criterionId=f"c{index}", text=f"Private check {key}"))
+            card["verdicts"][key] = vote
+    scores = card["scores"]
+    scores.update(weights={"High": 7.5, "Medium": 2.5, "Low": 1.25}, mean=1 / 3, rubricPenalty=5 / 9,
+                  dimensions={"Inputs used": 6 / 7, "Method": .5, "Calculated value": 2 / 3})
+    scores["questions"][0].update(score=0, earned=6.25, possible=6.25, penalty=7.5,
+                                  counts={"pass": 3, "fail": 1, "unclear": 1, "error": 1})
+    scores["questions"][1].update(score=2 / 3, earned=8.75, possible=11.25, penalty=1.25,
+                                  counts={"pass": 3, "fail": 2, "unclear": 0, "error": 0})
+    return card
+
+
 class ScorecardVersionsTest(unittest.TestCase):
     def test_mixed_archive_round_trip_without_resolving_current_scorer(self):
         data = sample()
@@ -45,10 +76,57 @@ class ScorecardVersionsTest(unittest.TestCase):
             old["scores"].update(version=version, custom="preserve")
             data["calibrations"].append(old)
         data["calibrations"].append(preview())
+        data["calibrations"].append(mixed_card())
         payload = dict(version=1, data=data)
         with patch("backend.scoring_policy.resolve", side_effect=AssertionError("fresh scorer")):
             self.assertEqual(Snapshot.model_validate_json(json.dumps(payload)).model_dump(), payload)
             self.assertEqual(Studio.model_validate(data).model_dump(), data)
+
+    def test_mixed_card_validates_with_saved_weights_and_native_v2(self):
+        card = mixed_card()
+        self.assertEqual(Scorecard.model_validate(card).model_dump(), card)
+        if os.environ.get("STUDIO_SCORING_V2") == "1":
+            from trialdesignbench.scoring import ScoringConfig
+            from backend.compile_task import compile_private
+            from backend.score_task import score_rubric
+            from scripts.preview_scoring import synthetic_payload
+
+            payload = synthetic_payload()
+            prompts = payload["intake"]["comparison"]["prompts"]
+            for prompt, link in zip(prompts, card["links"], strict=True):
+                prompt.update(question_type="derivation_required", rubrics=[])
+                for dimension in ("Inputs used", "Method", "Calculated value"):
+                    criteria = [dict(criterion=c["text"], scoring=c["scoring"], importance=c["importance"])
+                                for c in link["criteria"] if c["dimension"] == dimension]
+                    prompt["rubrics"].append(dict(dimension=dimension, artifact="output.json", criteria=criteria))
+            task, rubric = compile_private(payload)
+            votes = dict(zip((c["id"] for c in task["criteria"]), card["verdicts"].values(), strict=True))
+            actual = score_rubric(rubric, votes, config=ScoringConfig(weights=card["scores"]["weights"]))
+            self.assertEqual(actual, card["scores"])
+
+    def test_mixed_card_rejects_polarity_or_penalty_drift(self):
+        for mutate in (
+            lambda c: c["links"][0]["criteria"][0].pop("scoring"),
+            lambda c: c["links"][1]["criteria"][0].update(scoring=None),
+            lambda c: c["links"][0]["criteria"][0].update(scoring="Add"),
+            lambda c: c["links"][0]["criteria"][0].update(scoring="unknown"),
+            lambda c: c["scores"]["questions"][0].update(penalty=6.25),
+            lambda c: c["scores"]["questions"][1].update(penalty=0),
+            lambda c: c["scores"].update(rubricPenalty=.5),
+            lambda c: c["scores"]["dimensions"].update({"Inputs used": 1 / 7}),
+            lambda c: c["scores"]["weights"].update(Medium=2),
+        ):
+            card = mixed_card()
+            mutate(card)
+            with self.subTest(line=mutate.__code__.co_firstlineno), self.assertRaises(ValidationError):
+                Scorecard.model_validate(card)
+        for dimension in ("Inputs used", None):
+            card = mixed_card()
+            for criterion in card["links"][0]["criteria"]:
+                if dimension is None or criterion["dimension"] == dimension:
+                    criterion["scoring"] = "Deduct"
+            with self.subTest(dimension=dimension), self.assertRaisesRegex(ValidationError, "Add criterion"):
+                Scorecard.model_validate(card)
 
     def test_incomplete_or_relabeled_cards_fail_closed(self):
         for key in ("version", "schemaVersion", "packageVersion", "revision", "weights", "rubricPenalty"):

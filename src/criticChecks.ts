@@ -1,4 +1,5 @@
 import { designElementFields } from './domain'
+import { scoringVersion } from './scoringVersion'
 import { promptKey } from './placement'
 import type { Content, Decision, Question, Trial } from './types'
 
@@ -171,7 +172,7 @@ function scoringChecks(q: Question) {
   const seen = new Map<string, number>()
   for (const [i, c] of q.criteria.entries()) {
     const label = 'Criterion ' + (i + 1)
-    if (c.scoring === 'Deduct')
+    if (c.scoring === 'Deduct' && scoringVersion() === '1')
       out.push(
         finding(
           'scoring',

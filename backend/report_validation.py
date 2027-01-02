@@ -88,6 +88,22 @@ def issue_grade(instruction: bytes, rubric: bytes, produce, *, config=None) -> t
     if not instruction.strip():
         raise ValueError("Missing instruction.")
     private = RubricSet.model_validate_json(rubric, strict=True)
+    # The private compiler emits the full schema. Do not accept omitted fields
+    # silently populated from whichever package happens to be installed.
+    if (_object(rubric) != private.model_dump(mode="json") or not private.questions
+            or private.schema_version != policy["schemaVersion"]):
+        raise ValueError("A complete matching private rubric is required.")
+    expected, questions = [], []
+    for q in private.questions:
+        questions.append(q.question.id)
+        criteria = [c for _, c in q.criteria()]
+        if (not any(c.scoring == "Add" for c in criteria)
+                or any(obj.schema_version != private.schema_version for obj in (q, q.question, *q.rubrics, *criteria))):
+            raise ValueError("Invalid question in the private rubric.")
+        expected.extend((q.question.id, block.dimension, c.criterion_id, c.importance, c.scoring)
+                        for block, c in q.criteria())
+    if len(set(questions)) != len(questions) or len({c[2] for c in expected}) != len(expected):
+        raise ValueError("Duplicate question or criterion in the private rubric.")
     digest = _digest(rubric)
     grade = produce(private, engine, digest)
     if (not isinstance(grade, TaskGrade) or grade.task_id != private.task_id
@@ -95,6 +111,12 @@ def issue_grade(instruction: bytes, rubric: bytes, produce, *, config=None) -> t
             or grade.scoring_version != policy["scoringVersion"] or grade.package_version != policy["packageVersion"]
             or engine.weights != policy["weights"]):
         raise ValueError("The producer returned a grade for another task or policy.")
+    actual = [(c.question_id, c.dimension, c.criterion_id, c.importance, c.scoring)
+              for q in grade.questions for c in q.criteria]
+    if (expected != actual
+            or any(c.question_id != q.question_id for q in grade.questions for c in q.criteria)
+            or questions != [q.question_id for q in grade.questions]):
+        raise ValueError("The grade does not match the ordered private rubric.")
     raw = (grade.model_dump_json(indent=2) + "\n").encode()
     return raw, Receipt(adapter="studio.report.v2", **policy, task=private.task_id, trialId=private.trial_id,
                         instructionHash=_digest(instruction), rubricHash=digest, gradeHash=_digest(raw))
@@ -228,6 +250,7 @@ def _collect(source, batch, policy, snapshot):
             return None, None
         if not expected or _digest(raw) != expected:
             fail(field, "unbound or changed file")
+            return data, raw
         dest = snapshot / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(raw)
@@ -259,6 +282,8 @@ def _collect(source, batch, policy, snapshot):
             continue
         folder = Path(name)
         if harbor:
+            if (source / name / "grade.json").exists():
+                fail("grade.json", "ambiguous layout")
             result, _ = capture(folder / "result.json", trial.resultHash)
             if (not result or result.get("trial_name") != name or not isinstance(result.get("task_name"), str)
                     or _task_id(result["task_name"]) != task):
@@ -270,7 +295,8 @@ def _collect(source, batch, policy, snapshot):
                         or not probe or not _canary(probe)):
                     fail("canary.json", "missing or failed network canary")
                 continue
-        elif trial.name != task or trial.resultHash or (source / name / "result.json").exists():
+        elif (trial.name != task or trial.resultHash or (source / name / "result.json").exists()
+              or (source / name / "verifier" / "grade.json").exists()):
             fail("trials", "unexpected standalone task identity or result")
         rec = trial.receipt
         if task == _CANARY or trial.canaryHash or not rec or rec.task != task:

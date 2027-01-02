@@ -1,4 +1,5 @@
 import { categoryElements } from './domain'
+import { scoringVersion } from './scoringVersion'
 import type { Content, Criterion, Importance, Question } from './types'
 
 export type QuickParseResult = Omit<Content, 'evidence' | 'questions'> & {
@@ -186,7 +187,8 @@ export function parseRubric(input: string): RubricResult {
     if (scoring && !/^(add|deduct)$/i.test(scoring))
       warnings.add('Unrecognized scoring defaulted to Add.')
     const deduct = /^deduct$/i.test(scoring)
-    if (deduct) warnings.add('Deduct is unsupported in scoring v1. Review before submitting.')
+    if (deduct && scoringVersion() === '1')
+      warnings.add('Deduct is unsupported in scoring v1. Review before submitting.')
     const dim = dimensions.find(
       (d) => d.toLowerCase() === dimension.toLowerCase().replace(/_/g, ' '),
     )

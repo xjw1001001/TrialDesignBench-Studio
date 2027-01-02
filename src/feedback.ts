@@ -100,7 +100,7 @@ export function canRevise(d: Decision | undefined, f: Finding) {
     d.history.some((h) => h.revision === d.revision) &&
     q?.prompt.trim() === f.q.prompt &&
     c &&
-    c.scoring === 'Add' &&
+    c.scoring === (f.c.scoring ?? 'Add') &&
     c.text.trim() === f.c.text &&
     c.importance === f.c.importance &&
     c.dimension === f.c.dimension
@@ -117,6 +117,7 @@ export function revisionRequest(f: Finding, note: string) {
       JSON.stringify({
         question: f.q.prompt,
         criterion: f.c.text,
+        ...(f.c.scoring && { scoring: f.c.scoring }),
         dimension: f.c.dimension,
         importance: f.c.importance,
         reviewerFeedback: note.trim(),
@@ -162,6 +163,7 @@ export function retests(data: Studio, f: Finding) {
         !q ||
         !c ||
         c.importance !== f.c.importance ||
+        (c.scoring ?? 'Add') !== (f.c.scoring ?? 'Add') ||
         r.scores.questions.find((row) => row.id === q.question)?.possible !== possible ||
         q.revision < f.q.revision ||
         (revision && (q.revision <= f.q.revision || c.text.trim() === f.c.text.trim()))

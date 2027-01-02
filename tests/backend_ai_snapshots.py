@@ -81,10 +81,20 @@ class AISnapshotTest(unittest.TestCase):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "STUDIO_AI_API_KEY": ""}):
             from backend.app import create_app
             app = create_app(root, root / "state")
-        client = TestClient(app, base_url="http://127.0.0.1:8765")
+        client = TestClient(app, base_url="http://localhost")
         self.addCleanup(client.close)
         saved = client.get("/api/state").json()
         history = sample()
+        # This is a new Add-only card, so use the active engine's output. Keep
+        # the frozen v1 sample unchanged for archive and restore tests.
+        card = history["calibrations"][0]
+        criteria = [dict(id=c["id"], question=c["question"], dimension=c["dimension"],
+                         importance=c["importance"], verdict=card["verdicts"][c["id"]])
+                    for link in card["links"] for c in link["criteria"]]
+        result = client.post("/api/score", json={"criteria": criteria})
+        self.assertEqual(result.status_code, 200, result.text)
+        card["scores"] = result.json()
+        self.assertEqual(card["scores"]["mean"], 1)
 
         # Save each record before adding any dependent rows. A rejected change
         # must be due to saved history, not broken references in the snapshot.

@@ -2,7 +2,7 @@ import type { Mapping } from './calibration'
 import { evaluationSets } from './evaluationMetrics'
 import type { Question, Studio } from './types'
 
-function currentRubric(q: Question, link: Mapping[number]) {
+export function currentRubric(q: Question, link: Mapping[number]) {
   // Compiling a derivation groups criteria by dimension, so the authoring
   // order can differ. Require a one-to-one match on the stable criterion IDs.
   const current = new Map(q.criteria.map((c) => [c.id, c]))
@@ -12,7 +12,7 @@ function currentRubric(q: Question, link: Mapping[number]) {
     const item = current.get(c.criterionId)
     current.delete(c.criterionId)
     return (
-      item?.scoring === 'Add' &&
+      item?.scoring === (c.scoring ?? 'Add') &&
       item.text.trim() === c.text &&
       item.dimension === c.dimension &&
       item.importance === c.importance

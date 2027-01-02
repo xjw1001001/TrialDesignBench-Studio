@@ -37,7 +37,7 @@ const assert = require('node:assert/strict')
       .waitFor()
   const check = async (i, v0, v1, total) => {
     await id('stress-case-' + i).click()
-    await p.getByText('Rate each Add criterion manually', { exact: true }).click()
+    await p.getByText(/^Rate each Add( and Deduct)? criterion manually$/).click()
     await id('stress-vote-0').selectOption(v0)
     await id('stress-vote-1').selectOption(v1)
     await btn('Score manual ratings').click()
@@ -54,6 +54,9 @@ const assert = require('node:assert/strict')
   }
   try {
     const fixture = await state()
+    const { scoringVersion } = await (await p.request.get(base + '/api/scoring-policy')).json()
+    assert.ok(['1', '2'].includes(scoringVersion))
+    const v2 = scoringVersion === '2'
     assert.ok(
       fixture.practice &&
         fixture.trials[0].doi === '10.1000/fictional' &&
@@ -105,9 +108,10 @@ const assert = require('node:assert/strict')
       .last()
       .fill('Explicitly explains why the day 30 boundary is inclusive.')
     await p.getByText(/Retest these fixed answers/).waitFor()
-    await check(0, 'pass', 'pass', '4/4')
-    await check(1, 'pass', 'fail', '3/4')
-    await check(3, 'pass', 'pass', '4/4')
+    if (v2) await p.getByLabel('Scoring 2').selectOption('Deduct')
+    await check(0, 'pass', 'pass', v2 ? '3/3' : '4/4')
+    await check(1, 'pass', 'fail', v2 ? '2/3' : '3/4')
+    await check(3, 'pass', 'pass', v2 ? '3/3' : '4/4')
     await overflow()
     await id('wf-ready').check()
     await next()
@@ -118,6 +122,13 @@ const assert = require('node:assert/strict')
     assert.equal(stress.rounds.length, 2)
     assert.equal(stress.rounds[0].results.length, 5)
     assert.equal(stress.rounds[1].results.length, 3)
+    if (v2) {
+      const saved = stress.rounds[1].results.find(row => row.index === 1)
+      assert.equal(saved.score.version, '2')
+      assert.equal(saved.score.earned, 3)
+      assert.equal(saved.score.penalty, 1)
+      assert.equal(saved.score.score, 2 / 3)
+    }
     assert.deepEqual(failures, [])
     console.log(
       'PASS locked synthetic answers, fixture Judge, manual rerating, explicit retirement, persisted feedback, retest and read-only peer handoff at 390/1440 px.',

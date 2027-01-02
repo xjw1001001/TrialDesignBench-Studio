@@ -6,6 +6,7 @@ import { type Compiled, type Mapping, scoreInput } from '../src/calibration'
 import {
   answerPayload,
   judgePayload,
+  canResumeGrade,
   gradeVotes,
   answerRecord,
   matches,
@@ -88,6 +89,37 @@ test('judge sees only relevant items, with no full source, model identity, histo
       { ...a.items[0], criteria: [{ id: criterion.id, text: criterion.text, dimension: '' }] },
     ],
   })
+})
+test('only the private v2 judge sees polarity and old marks cannot follow a polarity change', () => {
+  const mixed: Compiled = {
+    ...task,
+    criteria: [{ ...criterion, scoring: 'Add' },
+      { ...criterion, id: 'P-001/2', text: 'Private error', scoring: 'Deduct' }],
+  }
+  const mapping = structuredClone(links)
+  mapping[0].criteria = mixed.criteria.map((c, i) => ({ ...c, criterionId: 'local-' + i }))
+  const grade = { ...g, links: mapping, marks: [...g.marks, { ...g.marks[0], id: 'P-001/2' }] }
+  assert.deepEqual(answerPayload(mixed, mapping), answerPayload(task, links))
+  const judged = judgePayload(a, mixed, mapping)
+  assert.deepEqual(judged.questions[0].criteria, [
+    { id: criterion.id, text: criterion.text, dimension: '', scoring: 'Add' },
+    { id: 'P-001/2', text: 'Private error', dimension: '', scoring: 'Deduct' },
+  ])
+  assert.equal(canResumeGrade(grade, a, mixed, mapping), true)
+  assert.equal(canResumeGrade({ ...grade, marks: g.marks }, a, mixed, mapping), false)
+  assert.equal(canResumeGrade(g, a, mixed, mapping), false)
+  assert.equal(canResumeGrade(grade, a, { ...mixed, rubricHash: 'f'.repeat(64) }, mapping), false)
+  const changed = structuredClone(mapping)
+  changed[0].criteria[1].scoring = 'Add'
+  assert.throws(() => judgePayload(a, mixed, changed), /changed/)
+  assert.equal(canResumeGrade({ ...grade, links: changed }, a, mixed, mapping), false)
+  const allAdd = { ...mixed, criteria: changed[0].criteria }
+  assert.equal(matches(a, allAdd, changed), true)
+  assert.equal(canResumeGrade(grade, a, allAdd, changed), false)
+  assert.equal(canResumeGrade(g, a, task, links), true)
+  const explicit = structuredClone(links)
+  explicit[0].criteria[0].scoring = 'Add'
+  assert.equal(canResumeGrade(g, a, { ...task, criteria: explicit[0].criteria }, explicit), false)
 })
 test('private rubric edits allow regrading, public task or item changes require fresh answers', () => {
   const changed = structuredClone(links)

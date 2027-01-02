@@ -134,6 +134,9 @@ async function test() {
       'Use a fresh guided fixture',
     )
     const initial = await aiStatus()
+    const { scoringVersion } = await (await p.request.get(base + '/api/scoring-policy')).json()
+    assert.ok(['1', '2'].includes(scoringVersion))
+    const v2 = scoringVersion === '2'
     assert.equal(initial.models.answer, 'offline-fixture')
     assert.equal(initial.ceiling, 20)
     assert.equal(initial.count, 0)
@@ -174,14 +177,19 @@ async function test() {
     await model('Preview draft request')
     await btn('Apply draft and rubric').click()
     await model('Preview AI critique')
+    if (v2) {
+      await p.getByLabel('Scoring 3').selectOption('Deduct')
+      await id('wf-criterion').nth(2).fill('Invents an additional analysis population.')
+    }
     await model('Preview model answer')
-    // Retain the judge receipt if the scorer cannot honor the v1 contract.
+    // Retain the judge receipt if the scorer cannot honor the requested version.
     // A reload must wait for a manual retry and never contact the judge again.
     let scoringCalls = 0
-    await p.route('**/api/score', async (route) => {
-      assert.equal(route.request().headers()['x-studio-scoring-version'], '1')
+    const scoringPath = v2 ? '**/api/score-guided' : '**/api/score'
+    await p.route(scoringPath, async (route) => {
+      assert.equal(route.request().headers()['x-studio-scoring-version'], scoringVersion)
       if (++scoringCalls === 1)
-        return route.fulfill({ json: { version: '2', questions: [
+        return route.fulfill({ json: { version: v2 ? '1' : '2', questions: [
           { id: 'P-001', earned: 8, possible: 8, score: 1 },
         ] } })
       return route.continue()
@@ -202,7 +210,22 @@ async function test() {
     await reload(2)
     await id('draft-grade').first().waitFor()
     assert.equal(scoringCalls, 2)
-    await p.unroute('**/api/score')
+    await p.unroute(scoringPath)
+    if (v2) {
+      const grade = (await snapshot()).projects[0].guided[0].draftRuns[0].grades[0]
+      assert.equal(grade.scoringVersion, '2')
+      assert.equal(grade.score.version, '2')
+      assert.equal(grade.score.earned, 3)
+      assert.equal(grade.score.penalty, 0)
+      assert.equal(grade.score.score, 0.5)
+      assert.doesNotMatch(JSON.stringify(requests.find(r => r.operation === 'answer').payload),
+        /Invents an additional|Deduct|scoring|rubric|keyIds/)
+      const rows = requests.find(r => r.operation === 'judge').payload.questions[0].criteria
+      assert.deepEqual(rows.map(c => c.scoring), ['Add', 'Add', 'Deduct'])
+      await p.getByLabel('Scoring 3').selectOption('Add')
+      await p.getByText(/Rubric changed. Regrade/).waitFor()
+      await p.getByLabel('Scoring 3').selectOption('Deduct')
+    }
     const original = await id('wf-prompt').inputValue()
     await id('wf-prompt').fill(original + ' edited')
     assert.equal(await btn('Preview grading').count(), 0)

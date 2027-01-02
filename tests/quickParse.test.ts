@@ -2,6 +2,15 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { validateDecision } from '../src/domain'
 import { parseRubric, quickParse } from '../src/quickParse'
+import { setScoringVersion } from '../src/scoringVersion'
+
+test('v2 accepts explicit pasted deductions with their original polarity', (t) => {
+  t.after(() => setScoringVersion('1'))
+  setScoringVersion('2')
+  const result = parseRubric('- **Deduct:** Invents a date.\n- **High:** Correct day.')
+  assert.deepEqual(result.criteria.map((c) => c.scoring), ['Deduct', 'Add'])
+  assert.deepEqual(result.warnings, [])
+})
 
 test('one chat response with UI instructions, fenced values and a rubric table yields one editable question', () => {
   const result = quickParse(
