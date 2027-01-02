@@ -59,15 +59,13 @@ def _fetch(db, identity):
                       identity).fetchone()
 
 
-def _load(folder, identity, *, optional=False):
+def _load(folder, identity):
     path = _file(folder)
     record = None
     if path.is_file():
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             record = _fetch(db, identity)
     if not record:
-        if optional:
-            return None
         raise ValueError(_REBUILD)
     policy, binding, raw = record
     if (policy != _policy() or binding != _binding(identity, policy)
@@ -88,18 +86,15 @@ def score_compiled(folder, body):
 
 
 def verify_proposed_card(folder, card):
-    """Validate new linked cards only. Earlier Add-only previews had no compiler registry."""
+    """Require the private compiler record for every new v2 card, including all-Add tasks."""
     links = card["links"]
-    explicit = any("scoring" in c for link in links for c in link["criteria"])
-    rubric = _load(folder, _identity(card), optional=not explicit)
-    if rubric is None:
-        return
+    rubric = _load(folder, _identity(card))
     for q, link in zip(rubric.questions, links, strict=True):
         if (link["question"], link["prompt"]) != (q.question.id, q.question.question):
             raise ValueError(_REBUILD)
         expected = [(c.criterion_id, c.criterion, c.importance, r.dimension, c.scoring)
                     for r in q.rubrics for c in r.criteria]
-        actual = [(c["id"], c["text"], c["importance"], c["dimension"], c.get("scoring", "Add"))
+        actual = [(c["id"], c["text"], c["importance"], c["dimension"], c.get("scoring"))
                   for c in link["criteria"]]
         if expected != actual:
             raise ValueError(_REBUILD)

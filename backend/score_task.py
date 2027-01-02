@@ -64,7 +64,9 @@ def verify_new_v1(card, config):
     rows = []
     for link in card["links"]:
         for c in link["criteria"]:
-            if c.get("scoring", "Add") != "Add" or c["question"] != link["question"]:
+            # V1 builds have implicit Add criteria. An explicit all-Add v2
+            # judgment still belongs to v2, even after a process rollback.
+            if "scoring" in c or c["question"] != link["question"]:
                 raise ValueError("Invalid Add mapping.")
             rows.append(dict(id=c["id"], question=c["question"], dimension=c["dimension"],
                              importance=c["importance"], verdict=card["verdicts"][c["id"]]))

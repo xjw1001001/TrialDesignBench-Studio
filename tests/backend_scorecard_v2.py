@@ -14,9 +14,9 @@ from backend.models import Scorecard, Snapshot, Studio
 from backend.scoring_policy import V2_REVISION, V2_VERSION, channel
 
 if __package__:
-    from .backend_ai_snapshots import sample
+    from .backend_ai_snapshots import compiled_sample, sample
 else:
-    from backend_ai_snapshots import sample
+    from backend_ai_snapshots import compiled_sample, sample
 
 
 def preview():
@@ -210,32 +210,65 @@ class ScorecardVersionsTest(unittest.TestCase):
     def test_new_ai_card_cannot_shadow_the_original_grade(self):
         for previous in (0, 1, 2):
             with self.subTest(previous=previous), tempfile.TemporaryDirectory() as folder:
-                history = sample()
-                original = history["calibrations"][0]
-                history["calibrations"] = [dict(original, id=f"saved-{i}") for i in range(previous)]
                 with patch.dict(os.environ, {"STUDIO_DATA_DIR": folder, "STUDIO_PAPERS": "0"}):
                     from backend.app import create_app
                     app = create_app(storage=Path(folder))
                 with TestClient(app, base_url="http://localhost") as client:
+                    history = compiled_sample(client)
+                    original = history["calibrations"][0]
+                    history["calibrations"] = [dict(original, id=f"saved-{i}") for i in range(previous)]
                     with patch("backend.app.load_seed", return_value=history):
                         state = client.get("/api/state").json()
                     state["data"]["projects"][0]["name"] = "Unrelated edit"
                     saved = client.put("/api/state", json=state)
                     self.assertEqual(saved.status_code, 200, saved.text)
                     proposed = saved.json()
-                    rows = [dict(id=c["id"], question=c["question"], dimension=c["dimension"],
-                                 importance=c["importance"], verdict=original["verdicts"][c["id"]])
-                            for link in original["links"] for c in link["criteria"]]
-                    score = client.post("/api/score", json={"criteria": rows})
-                    self.assertEqual(score.status_code, 200, score.text)
                     cards = proposed["data"]["calibrations"]
-                    cards.insert(0, dict(original, scores=score.json(), id="shadow"))
+                    cards.insert(0, dict(original, id="shadow"))
                     if not previous:
                         cards.append(dict(cards[0], id="second"))
                     result = client.put("/api/state", json=proposed)
                     self.assertEqual(result.status_code, 422)
                     self.assertIn("AI grade", result.json()["detail"])
                     self.assertEqual(client.get("/api/state").json(), saved.json())
+
+    def test_new_ai_card_requires_matching_polarity_contract_and_v2_registry(self):
+        for missing in ("polarity", "registry"):
+            with self.subTest(missing=missing), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                with patch.dict(os.environ, {"STUDIO_DATA_DIR": folder, "STUDIO_PAPERS": "0"}):
+                    from backend.app import create_app
+                    source = create_app(storage=root / "source")
+                    target = create_app(storage=root / "other") if missing == "registry" else source
+                with TestClient(source, base_url="http://localhost") as compiler:
+                    history = compiled_sample(compiler)
+                card = history["calibrations"].pop()
+                grade = history["aiGrades"][0]
+                if missing == "polarity":
+                    # The grade agrees with the card, but uses the opposite
+                    # contract. An all-Add rubric must not bridge versions.
+                    for record in (grade, card):
+                        for link in record["links"]:
+                            for c in link["criteria"]:
+                                if channel() == "2":
+                                    c.pop("scoring")
+                                else:
+                                    c["scoring"] = "Add"
+                with TestClient(target, base_url="http://localhost") as client:
+                    with patch("backend.app.load_seed", return_value=history):
+                        before = client.get("/api/state").json()
+                    proposed = deepcopy(before)
+                    proposed["data"]["calibrations"].append(card)
+                    Snapshot.model_validate(proposed)
+                    response = client.put("/api/state", json=proposed)
+                    if channel() == "2" or missing == "polarity":
+                        self.assertEqual(response.status_code, 422, response.text)
+                        self.assertIn("private rubric" if channel() == "2" else "Add criteria",
+                                      response.json()["detail"])
+                        self.assertEqual(client.get("/api/state").json(), before)
+                    else:
+                        self.assertEqual(response.status_code, 200, response.text)
+                        self.assertEqual(response.json()["data"], proposed["data"])
 
     def test_only_active_version_can_append_while_history_survives_rollback(self):
         tmp = tempfile.TemporaryDirectory()
@@ -258,18 +291,18 @@ class ScorecardVersionsTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         saved = response.json()
 
-        current = preview()
-        current["id"] = "new"
+        # The public Add-only diagnostic can still run without a registry.
+        diagnostic = preview()
         criteria = [
             dict(id=c["id"], question=c["question"], importance=c["importance"], dimension=c["dimension"],
-                 verdict=current["verdicts"][c["id"]])
-            for q in current["links"] for c in q["criteria"]
+                 verdict=diagnostic["verdicts"][c["id"]])
+            for q in diagnostic["links"] for c in q["criteria"]
         ]
         result = client.post("/api/score", json={"criteria": criteria})
         self.assertEqual(result.status_code, 200, result.text)
-        current["scores"] = result.json()
+        scores = result.json()
         active = channel()
-        self.assertEqual(current["scores"]["version"], active)
+        self.assertEqual(scores["version"], active)
         with patch("backend.score_task.score_task", side_effect=AssertionError("unexpected scoring")):
             for version in ("1" if active == "2" else "2", "unknown", ""):
                 denied = client.post("/api/score", json={"criteria": criteria},
@@ -277,11 +310,15 @@ class ScorecardVersionsTest(unittest.TestCase):
                 self.assertEqual(denied.status_code, 409, denied.text)
         confirmed = client.post("/api/score", json={"criteria": criteria},
                                 headers={"X-Studio-Scoring-Version": active})
-        self.assertEqual(confirmed.json(), current["scores"])
+        self.assertEqual(confirmed.json(), scores)
         if active == "2":
-            self.assertEqual(current["scores"], preview()["scores"])
+            self.assertEqual(scores, preview()["scores"])
         else:
-            self.assertEqual(set(current["scores"]), {"version", "mean", "questions", "dimensions"})
+            self.assertEqual(set(scores), {"version", "mean", "questions", "dimensions"})
+
+        current = compiled_sample(client)["calibrations"][0]
+        current.update(id="new", mode="manual")
+        del current["gradeId"]
 
         for old in history["calibrations"]:
             changed = deepcopy(saved)
