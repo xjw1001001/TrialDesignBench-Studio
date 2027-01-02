@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import { ArrowRight, Check, History, Pause, ChevronLeft } from 'lucide-react'
 import { useApp, same, stamp, Modal, ErrorBox } from '../core'
 import { DesignElementFields } from '../DesignElementFields'
+import { CalibrationLink } from '../judgeCalibration/Launch'
 import { DifficultySelect } from '../DifficultySelect'
 import { difficultyLabel } from '../authoring'
 import { designElementFields } from '../domain'
@@ -765,6 +766,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
             <a className="btn soft" href={hub(trial.id)}>
               Return to workflows
             </a>
+            {!stale && <CalibrationLink decision={d} question={s.questionId} />}
             {!stale && d?.status === 'approved' && (
               <a
                 className="btn"
@@ -835,6 +837,7 @@ function Run({ s, trial }: { s: Session; trial: Trial }) {
               </a>
             </section>
           )}
+          {s.step === 4 && <CalibrationLink decision={d} question={s.questionId} />}
           {s.step === 4 && d && (
             <Contribute
               trial={trial}

@@ -50,6 +50,7 @@ jobs:
           node tests/feedback_smoke.cjs
           node tests/lab_smoke.cjs
           node tests/study_set_smoke.cjs
+          node tests/judge_calibration_smoke.cjs
       - name: Exercise the bilingual Pages gallery and guides offline
         env:
           STUDIO_BROWSER_CHANNEL: chrome

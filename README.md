@@ -170,6 +170,7 @@ A changed prompt needs a new answer. With identical public instructions, a saved
 | Review queue | Inspect a versioned submission against its evidence, request changes or approve. |
 | Exports | Build an approved task with the upstream Python compiler. Inspect public instructions separately from private scoring material. |
 | Evaluation lab | Compare compatible saved responses and human and model ratings. [Run a Harbor pair](INSTALL.md#compare-a-solving-skill-in-harbor) on one approved question with and without a solving skill. |
+| Judge calibration | [Prepare variants and collect two blind reviews](planning/calibration-review.md). Export the agreed set to TDB 1.8.0 and check its report locally. |
 | API-only solver | [Answer from a protocol and question](packages/tdb-solver/README.md) in six fixed API calls. [Compare a third submission](INSTALL.md#run-the-api-only-solver) against a saved pair in Feedback loop. |
 | Feedback loop | Trace a disagreement, keep private notes, revise one criterion and link a follow-up result. |
 | Coverage | See which decisions have evidence, questions, approvals and saved evaluations. Counts describe the local collection. |

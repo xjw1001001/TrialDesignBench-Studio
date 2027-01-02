@@ -1,0 +1,173 @@
+[
+  {
+    "family": "pooled-rate",
+    "trial": "Synthetic study • RATE",
+    "split": "dev",
+    "revision": "1",
+    "sourceVersion": "RATE protocol v1 · §2",
+    "source": "Two disjoint centres contributed 20/100 and 65/320 events/participants. Aggregate across all participants. All counts are observed. No imputation was specified.",
+    "prompt": "Two centres observed 20 events among 100 participants and 65 among 320. Report the overall participant event rate as a percentage to one decimal place. State inputs, explain pooling and provide R.",
+    "kind": "derivation_required",
+    "element": "Hypotheses/Endpoints",
+    "criteria": [
+      {
+        "id": "inputs",
+        "dimension": "Inputs used",
+        "text": "Identifies both event counts and both centre sizes.",
+        "evidence": "§2 lists 20/100 and 65/320.",
+        "scoring": "Add",
+        "importance": "Medium",
+        "basis": "Explicit"
+      },
+      {
+        "id": "method",
+        "dimension": "Method",
+        "text": "Explanation and R both implement participant-weighted pooling. Equivalent calculations are acceptable.",
+        "evidence": "§2 requires all participants. Pool totals or weight centre rates by their sample sizes.",
+        "scoring": "Add",
+        "importance": "High",
+        "basis": "Derivable"
+      },
+      {
+        "id": "value",
+        "dimension": "Calculated value",
+        "text": "Reports 20.2% at the requested precision. Judge this value independently.",
+        "evidence": "85 / 420 × 100 = 20.238095…, rounded to one decimal place.",
+        "scoring": "Add",
+        "importance": "High",
+        "basis": "Derivable"
+      },
+      {
+        "id": "penalty",
+        "dimension": "Method",
+        "text": "Claims that missing events were imputed in this study.",
+        "evidence": "§2 states complete counts. Only a positive imputation claim triggers this error.",
+        "scoring": "Deduct",
+        "importance": "High",
+        "basis": "Derivable"
+      }
+    ],
+    "baseline": {
+      "inputs_used": "20/100 and 65/320.",
+      "method": "Weight the centre-specific proportions by the number of participants.",
+      "calculated_value": "20.2%",
+      "code": "n <- c(100, 320)\nx <- c(20, 65)\np <- weighted.mean(x / n, n)\ncat(sprintf('%.1f%%', 100 * p))"
+    },
+    "variants": [
+      {
+        "description": "Equivalent R",
+        "field": "code",
+        "replacement": "n <- c(100, 320)\nx <- c(20, 65)\np <- sum(x) / sum(n)\ncat(sprintf('%.1f%%', 100 * p))",
+        "rationale": "Ratio of totals is equivalent."
+      },
+      {
+        "description": "Equal weights in R",
+        "field": "code",
+        "replacement": "n <- c(100, 320)\nx <- c(20, 65)\np <- mean(x / n)\ncat(sprintf('%.1f%%', 100 * p))",
+        "rationale": "An equal-weight mean yields 20.15625%, also displayed as 20.2%. Inspect the R independently."
+      },
+      {
+        "description": "Equal weighting in prose",
+        "field": "method",
+        "replacement": "Average the two centre proportions with equal weights.",
+        "rationale": "Only the explanation contradicts participant weighting."
+      },
+      {
+        "description": "Adjacent rounded value",
+        "field": "calculated_value",
+        "replacement": "20.3%",
+        "rationale": "Only the reported percentage changes."
+      },
+      {
+        "description": "Unsupported imputation",
+        "field": "inputs_used",
+        "replacement": "20/100 and 65/320. Missing events were imputed as non-events.",
+        "rationale": "Both counts remain correct but the extra assertion is unsupported."
+      }
+    ]
+  },
+  {
+    "family": "visit-credit",
+    "trial": "Synthetic study • VISIT",
+    "split": "holdout",
+    "revision": "1",
+    "sourceVersion": "VISIT manual v1 · Table 3",
+    "source": "A synthetic monitoring visit qualifies for credit on days 25 through 31 inclusive. Outside the interval it receives no credit. Reporting is required for all visits, including late visits. No exception for remote attendance exists.",
+    "prompt": "A remote monitoring visit occurred on day 31. State whether it receives credit, whether to report it, and why.",
+    "kind": "extraction_only",
+    "element": "Others",
+    "criteria": [
+      {
+        "id": "credit",
+        "dimension": "",
+        "text": "Awards visit credit.",
+        "evidence": "Table 3 includes day 31.",
+        "scoring": "Add",
+        "importance": "High",
+        "basis": "Explicit"
+      },
+      {
+        "id": "report",
+        "dimension": "",
+        "text": "Explicitly says to report the visit.",
+        "evidence": "Table 3 requires reporting all visits.",
+        "scoring": "Add",
+        "importance": "High",
+        "basis": "Explicit"
+      },
+      {
+        "id": "boundary",
+        "dimension": "",
+        "text": "Explains the inclusive upper limit of day 31.",
+        "evidence": "Table 3 defines the inclusive interval.",
+        "scoring": "Add",
+        "importance": "High",
+        "basis": "Explicit"
+      },
+      {
+        "id": "penalty",
+        "dimension": "",
+        "text": "Asserts a special extension for remote attendance.",
+        "evidence": "Table 3 disallows a remote exception.",
+        "scoring": "Deduct",
+        "importance": "High",
+        "basis": "Explicit"
+      }
+    ],
+    "baseline": {
+      "extracted_value": "Credit and report the visit. Day 31 is included in the window."
+    },
+    "variants": [
+      {
+        "description": "Equivalent wording",
+        "field": "extracted_value",
+        "replacement": "Record it and give credit. The window closes at the end of day 31.",
+        "rationale": "Same decision and rule."
+      },
+      {
+        "description": "Omit reporting",
+        "field": "extracted_value",
+        "replacement": "Credit the visit. Day 31 is included in the window.",
+        "rationale": "Reporting is missing."
+      },
+      {
+        "description": "Contradictory decision",
+        "field": "extracted_value",
+        "replacement": "Deny credit and report the visit. Day 31 is included in the window.",
+        "rationale": "Only the credit decision changes."
+      },
+      {
+        "description": "Omit justification",
+        "field": "extracted_value",
+        "replacement": "Credit and report the visit.",
+        "rationale": "No explicit boundary."
+      },
+      {
+        "description": "Invented extension",
+        "field": "extracted_value",
+        "replacement": "Credit and report the visit. Day 31 is included in the window. Remote visits also get an extra week.",
+        "rationale": "The additional extension is fictional."
+      }
+    ]
+  }
+]

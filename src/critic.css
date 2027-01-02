@@ -104,6 +104,14 @@ dialog.wide:has(> .modalbody > .ca) {
 .ca .ca-picker > div {
   margin-top: 12px;
 }
+.ca .ca-variants select,
+.ca .ca-variants textarea {
+  width: 100%;
+  margin-top: 6px;
+}
+.ca .ca-variants .ca-body {
+  margin-top: 10px;
+}
 .ca .ca-quote {
   padding: 10px;
   border: 1px solid var(--border);

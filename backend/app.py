@@ -21,6 +21,7 @@ from .harbor_single import install_single, validate_single_history
 from .persistence import StaleWrite, WorkspaceStore
 from .scoring_policy import channel
 from .paper.api import install_papers
+from .judge_calibration.api import install_calibration
 
 ROOT = Path(__file__).resolve().parent.parent
 HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?", re.IGNORECASE)
@@ -69,6 +70,7 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
     app = FastAPI(title="TrialDesignBench Studio", docs_url=None, redoc_url=None, openapi_url=None)
 
     install_ai(app, read_payload, storage or data_dir())
+    install_calibration(app, read_payload, storage or data_dir(), store, root)
     papers_enabled = os.environ.get("STUDIO_PAPERS", "1") != "0"
     if papers_enabled:
         install_papers(app, read_payload, store, storage or data_dir())
