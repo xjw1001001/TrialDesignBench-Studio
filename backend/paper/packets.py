@@ -6,7 +6,10 @@ import re
 import unicodedata
 
 from ..score_task import score_task
+from ..scoring_policy import resolve
 from .store import check, digest
+
+MIXED_ADAPTER = "paper.mixed.v2"
 
 ELEMENTS = ("Hypotheses/Endpoints", "Multiplicity control", "Interim analyses",
             "Sample size and power", "Others")
@@ -36,7 +39,40 @@ def require_add_only(v):
         _require_item_adds(item)
 
 
-def import_items(snapshot, project, trial, baseline, selected):
+def explicit(item):
+    return any("scoring" in c for c in item["criteria"])
+
+
+def _check_kinds(criteria):
+    check(all(c.get("scoring") in ("Add", "Deduct") for c in criteria)
+          and any(c["scoring"] == "Add" for c in criteria)
+          and not any(c["scoring"] == "Deduct" and c.get("checks") for c in criteria),
+          "Use explicit scoring kinds, at least one Add and no split Deduct checks.", 409)
+
+
+def require_rubric(v):
+    # Never infer a mixed contract from an old, possibly lossy Add projection.
+    if "scoreAdapter" not in v:
+        require_add_only(v)
+        check(not any(explicit(item) for item in v["items"]),
+              "Explicit criteria require a versioned paper contract.", 409)
+        return
+    check(v["scoreAdapter"] == MIXED_ADAPTER and v.get("scoreChannel") == "2"
+          and any(explicit(item) for item in v["items"]),
+          "Unsupported paper scoring contract.", 409)
+    for item in v["items"]:
+        origin = v.get("origins", {}).get(item["id"])
+        if explicit(item):
+            _check_kinds(item["criteria"])
+            if origin:
+                ids = [c["id"] for c in origin["original"]["criteria"]]
+                check(ids == origin["criterionIds"] and len(set(ids)) == len(ids),
+                      "The original paper criterion mapping is incomplete.", 409)
+        elif origin:
+            _require_source_adds(item["id"], origin["original"])
+
+
+def import_items(snapshot, project, trial, baseline, selected, *, mixed=False):
     """Intake versions must never be mixed just because they have the same prompt number."""
     items, origins = [], {}
     sections = {s["id"]: (i, s["text"]) for i, s in enumerate(trial["workflowProtocol"]["sections"], 1)}
@@ -52,9 +88,17 @@ def import_items(snapshot, project, trial, baseline, selected):
                 continue
             qid = origin.get("promptId") or f"L-{len(items)+1:03d}"
             check(qid not in origins and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", qid)), "Duplicate or invalid question ID.")
-            _require_source_adds(qid, q)
+            signed = mixed and any(c.get("scoring") == "Deduct" for c in q["criteria"])
+            if signed:
+                check(resolve()[1]["scoringVersion"] == "2", "Mixed paper intake requires scoring v2.", 409)
+                _check_kinds(q["criteria"])
+                check(len({c["id"] for c in q["criteria"]}) == len(q["criteria"]),
+                      "Use unique original criterion IDs.", 409)
+            else:
+                _require_source_adds(qid, q)
             criteria = [{"id": f"C{i+1:03d}", "text": c["text"], "dimension": c["dimension"],
-                         "importance": c["importance"], "checks": []}
+                         "importance": c["importance"], "checks": [],
+                         **({"scoring": c["scoring"]} if signed else {})}
                         for i, c in enumerate(q["criteria"])]
             evidence = []
             for e in decision["evidence"]:
@@ -117,8 +161,12 @@ def public_key(item, docs, visible):
     return digest([item["prompt"], docs["Protocol"], docs.get("SAP") if visible else None, "paper.single.v1"])
 
 
-def mark_key(item, answer):
-    return digest([answer["receipt"]["id"], judge_packet(item, answer["value"]["answers"][0])])
+def mark_key(item, answer, origin=None):
+    key = [answer["receipt"]["id"], judge_packet(item, answer["value"]["answers"][0])]
+    if explicit(item):
+        # A position in a judge packet is not a stable criterion identity.
+        key.extend([MIXED_ADAPTER, item["kind"], item["criteria"], (origin or {}).get("criterionIds")])
+    return digest(key)
 
 
 def answer_packet(document, item):
@@ -128,15 +176,22 @@ def answer_packet(document, item):
 
 def check_rows(item):
     rows = []
+    signed = explicit(item)
+    if signed:
+        _check_kinds(item["criteria"])
     for i, c in enumerate(item["criteria"], 1):
         for j, text in enumerate(c["checks"] or [c["text"]], 1):
-            rows.append((c["id"], dict(id=f"P-001/C{i:03d}/S{j:02d}", text=text, dimension=c["dimension"])))
+            row = dict(id=f"P-001/C{i:03d}/S{j:02d}", text=text, dimension=c["dimension"])
+            if signed:
+                row["scoring"] = c["scoring"]
+            rows.append((c["id"], row))
     check(0 < len(rows) <= 80, "A single question must have between 1 and 80 checks.")
     return rows
 
 
 def judge_packet(item, answer):
-    _require_item_adds(item)
+    if explicit(item):
+        check(resolve()[1]["scoringVersion"] == "2", "Explicit paper judging requires scoring v2.", 409)
     return {"questions": [{"id": "P-001", "prompt": item["prompt"], "answer": answer["answer"],
                            "code": answer["code"], "criteria": [row for _, row in check_rows(item)]}]}
 
@@ -144,7 +199,12 @@ def judge_packet(item, answer):
 def reduced_marks(item, value):
     verdicts = {entry["id"]: entry for entry in value["verdicts"]}
     grouped = {}
-    for cid, row in check_rows(item):
+    checks = check_rows(item)
+    check(len(verdicts) == len(value["verdicts"])
+          and set(verdicts) == {row["id"] for _, row in checks}
+          and all(v["verdict"] in ("pass", "fail", "unclear") for v in verdicts.values()),
+          "The grading reply does not match the paper checks.", 409)
+    for cid, row in checks:
         grouped.setdefault(cid, []).append(verdicts[row["id"]])
     return {cid: {"verdict": next(name for name in ("fail", "unclear", "pass")
                                    if any(m["verdict"] == name for m in marks)), "checks": marks}
@@ -153,25 +213,35 @@ def reduced_marks(item, value):
 
 def grade_summary(items, reviews, *, config=None, details=None):
     rows, keys = [], []
+    mixed = any(explicit(q) for q in items)
     for item in items:
         info = reviews[item["id"]]
         if "marks" not in info:
             continue
         keys.append(item["id"])
         qid = f"P-{len(keys):03d}"
+        if explicit(item):
+            _check_kinds(item["criteria"])
         for i, c in enumerate(item["criteria"], 1):
             rows.append(dict(id=f"{qid}/C{i:03d}", question=qid, dimension=c["dimension"],
-                             importance=c["importance"], verdict=info["marks"][c["id"]]["verdict"]))
+                             importance=c["importance"], verdict=info["marks"][c["id"]]["verdict"],
+                             **({"scoring": c.get("scoring", "Add")} if mixed else {})))
     if not rows:
         return None
     try:
-        score = score_task({"criteria": rows}, config=config)
+        if mixed:
+            from ..scoring_contract import score_rows
+            score = score_rows(rows, config=config)
+        else:
+            score = score_task({"criteria": rows}, config=config)
     except RuntimeError:
         return {"unavailable": True}
     if details is not None:
         details.update(score)
     for k, result in zip(keys, score["questions"], strict=True):
         reviews[k]["score"] = result["score"]
+        if mixed:
+            reviews[k].update({field: result[field] for field in ("earned", "possible", "penalty", "counts")})
     return dict(version=score["version"], graded=len(keys),
                 mean=score["mean"] if len(keys) == len(items) else None)
 

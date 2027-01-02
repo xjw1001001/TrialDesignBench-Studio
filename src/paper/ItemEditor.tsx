@@ -4,42 +4,52 @@ import { AutoText } from '../AutoText'
 import { DesignElementFields } from '../DesignElementFields'
 import { ErrorBox, Modal, uid } from '../core'
 import type { PaperItem, Page } from './types'
+import { dimensions, editedCriteria, explicit, isAdd, rubricIssue } from './scoring'
 import './itemEditor.css'
 
 type Criterion = PaperItem['criteria'][number]
 type Citation = PaperItem['evidence'][number]
 type Props = {
   item: PaperItem
+  mixed: boolean
   save: (item: PaperItem) => Promise<void>
   close: () => void
   pages: Page[]
 }
-const dimensions = ['Inputs used', 'Method', 'Calculated value'] as const
 const emptyCriterion = (dimension: Criterion['dimension']): Criterion => ({
   id: uid(), dimension, importance: 'Medium', text: '', checks: [],
 })
 
 function Rubric({
-  criteria, derivation, update,
+  criteria, derivation, mixed, update,
 }: {
   criteria: Criterion[]
   derivation: boolean
+  mixed: boolean
   update: (criteria: Criterion[]) => void
 }) {
-  const missing = dimensions.filter(d => !criteria.some(c => c.dimension === d))
+  const missing = dimensions.filter(d => !criteria.some(c => isAdd(c) && c.dimension === d))
   function change(i: number, values: Partial<Criterion>) {
     update(criteria.map((c, k) => i === k ? { ...c, ...values } : c))
   }
   return (
     <div className="stack">
       <p className="hint">
-        Add criteria are weighted High (3), Medium (2) or Low (1).
-        {derivation && missing.length > 0 && <strong> Still needed: {missing.join(', ')}.</strong>}
+        {mixed ? 'Scoring v2 ·' : 'Add criteria are weighted'} High (3), Medium (2) or Low (1).
+        {mixed && ' An Add pass earns points. A Deduct fail removes points once. The minimum score is zero.'}
+        {derivation && missing.length > 0 && <strong> Add credit needed for {missing.join(', ')}.</strong>}
       </p>
       {criteria.map((c, i) => (
         <div className="pie-block" key={c.id}>
           <div className="actions">
             <b>Criterion {i + 1}</b>
+            {mixed && (
+              <select aria-label={'Scoring ' + (i + 1)} value={c.scoring ?? 'Add'}
+                onChange={e => change(i, { scoring: e.target.value as Criterion['scoring'] })}>
+                <option value="Add">Add</option>
+                <option value="Deduct" disabled={!!c.checks.length}>Deduct</option>
+              </select>
+            )}
             {derivation && (
               <select aria-label={'Dimension ' + (i + 1)} value={c.dimension}
                 onChange={e => change(i, { dimension: e.target.value as Criterion['dimension'] })}>
@@ -55,10 +65,16 @@ function Rubric({
           </div>
           <AutoText aria-label={'Criterion ' + (i + 1)} maxLength={16000}
             value={c.text} onChange={e => change(i, { text: e.target.value })}
-            placeholder="State the expected result and any allowed tolerance." />
+            placeholder={c.scoring === 'Deduct'
+              ? 'Describe the error that triggers a deduction.'
+              : 'State the expected result and any allowed tolerance.'} />
+          {c.scoring === 'Deduct' && (
+            <small>Fail if the error occurs. Pass if absent. Unclear does not deduct points.</small>
+          )}
           {c.checks.length > 0 && (
             <div className="pie-checks">
               <p className="hint">All checks must pass to earn the original weight.</p>
+              {mixed && <small>Remove this split before changing to Deduct.</small>}
               {c.checks.map((check, j) => (
                 <div className="between" key={j}>
                   <AutoText aria-label={'Check ' + (i + 1) + '.' + (j + 1)} rows={2} maxLength={16000}
@@ -72,10 +88,10 @@ function Rubric({
             </div>
           )}
           <div className="actions">
-            <button className="link" disabled={c.checks.length >= 16}
+            {isAdd(c) && <button className="link" disabled={c.checks.length >= 16}
               onClick={() => change(i, { checks: c.checks.length ? [...c.checks, ''] : ['', ''] })}>
               <Plus />{c.checks.length ? 'Add check' : 'Split into diagnostic checks'}
-            </button>
+            </button>}
             {c.checks.length > 0 &&
               <button className="link" onClick={() => change(i, { checks: [] })}>Remove split</button>}
           </div>
@@ -148,7 +164,7 @@ function Evidence({
 }
 
 // Keep edits local until the parent saves this item into a new paper version.
-export function ItemEditor({ item, close, save, pages }: Props) {
+export function ItemEditor({ item, mixed, close, save, pages }: Props) {
   const [draft, setDraft] = useState<PaperItem>(() => item.criteria.length ? item : {
     ...item, criteria: [emptyCriterion(item.kind === 'derivation_required' ? dimensions[0] : '')],
   })
@@ -162,12 +178,14 @@ export function ItemEditor({ item, close, save, pages }: Props) {
     setDraft(prev => ({ ...prev, ...fields }))
   }
   function switchKind(kind: PaperItem['kind']) {
+    const adds = draft.criteria.filter(isAdd)
     change({
       kind,
-      criteria: draft.criteria.map((c, i) => ({
+      criteria: draft.criteria.map(c => ({
         ...c,
         dimension: kind === 'extraction_only' ? '' :
-          item.criteria.find(old => old.id === c.id)?.dimension || dimensions[Math.min(2, i)],
+          item.criteria.find(old => old.id === c.id)?.dimension ||
+            dimensions[isAdd(c) ? Math.min(2, adds.indexOf(c)) : 0],
       })),
     })
   }
@@ -183,13 +201,19 @@ export function ItemEditor({ item, close, save, pages }: Props) {
       setError('Include at least one criterion and fill in every check.')
       return
     }
+    const issue = rubricIssue(draft.criteria)
+    if (issue) {
+      setTab(1)
+      setError(issue)
+      return
+    }
     // Imported derivations may still be missing a dimension. Allow incremental repair
     // without making any new gaps or inventing criteria to complete the form.
-    const required = item.prompt && item.kind === 'derivation_required'
-      ? dimensions.filter(d => item.criteria.some(c => c.dimension === d)) : dimensions
-    if (derivation && required.some(d => !draft.criteria.some(c => c.dimension === d))) {
+    const required = !explicit(draft.criteria) && item.prompt && item.kind === 'derivation_required'
+      ? dimensions.filter(d => item.criteria.some(c => isAdd(c) && c.dimension === d)) : dimensions
+    if (derivation && required.some(d => !draft.criteria.some(c => isAdd(c) && c.dimension === d))) {
       setTab(1)
-      setError('Cover inputs, method and calculated value in separate scoring criteria.')
+      setError('Cover inputs, method and calculated value in separate Add criteria.')
       return
     }
     setBusy(true)
@@ -245,8 +269,10 @@ export function ItemEditor({ item, close, save, pages }: Props) {
               </div>
             </>
           )}
-          {tab === 1 && <Rubric criteria={draft.criteria} derivation={derivation}
-            update={criteria => change({ criteria })} />}
+          {tab === 1 && <Rubric criteria={draft.criteria} derivation={derivation} mixed={mixed}
+            update={criteria => change({
+              criteria: editedCriteria(explicit(item.criteria) ? item.criteria : draft.criteria, criteria),
+            })} />}
           {tab === 2 && <Evidence pages={pages} citations={draft.evidence}
             update={evidence => change({ evidence })} />}
         </fieldset>

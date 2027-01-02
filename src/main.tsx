@@ -1,5 +1,6 @@
 import { useRef, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { setScoringVersion } from './scoringVersion'
 import '@fontsource-variable/inter'
 import './style.css'
 import {
@@ -103,6 +104,7 @@ function Start() {
       .then(async (r) => {
         if (!r.ok) throw Error('Could not open the local workspace.')
         enablePapers(r.headers.get('X-Studio-Papers') === '1')
+        setScoringVersion(r.headers.get('X-Studio-Scoring-Version') === '2' ? '2' : '1')
         set(await r.json())
       })
       .catch((e) => bad(e.message))

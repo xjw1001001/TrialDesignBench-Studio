@@ -4,7 +4,7 @@ import { refinementRequest, observations, matchesResults } from '../src/paper/re
 import type { Paper } from '../src/paper/types'
 
 function fixture(count = 2) {
-  const items = Array.from({ length: count }, (_, i) => ({ id: 'F' + i }))
+  const items = Array.from({ length: count }, (_, i) => ({ id: 'F' + i, criteria: [{ id: 'C01' }] }))
   const reviews = Object.fromEntries(
     items.map(({ id }) => [
       id,
@@ -28,6 +28,7 @@ test('only selected results enter a test adjustment request', () => {
   assert.match(request.feedback, /sample response F0/)
   assert.match(request.feedback, /Explain the boundary/)
   assert.match(request.feedback, /SAP/)
+  assert.doesNotMatch(request.feedback, /"scoring":/)
   assert.doesNotMatch(request.feedback, /private-user|private note|NEVER_EXECUTE|F1/)
   const rows = observations(request)!
   assert.deepEqual(
@@ -37,6 +38,17 @@ test('only selected results enter a test adjustment request', () => {
   assert(matchesResults(rows, data.reviews))
   assert.equal(observations({ feedback: 'Please adjust the rubric' }), undefined)
   assert.equal(observations({ feedback: 'Post-test adjustments v1\nTest results\nnot JSON' }), undefined)
+})
+
+test('private adjustment feedback retains the polarity of a failed deduction', () => {
+  const paper = fixture(1)
+  paper.edition.items[0].criteria = [
+    { id: 'C01', text: 'Invents a visit', dimension: '', importance: 'Low', scoring: 'Deduct', checks: [] },
+    { id: 'C02', text: 'States the date', dimension: '', importance: 'High', scoring: 'Add', checks: [] },
+  ]
+  const feedback = refinementRequest(paper, ['F0']).feedback
+  assert.ok(feedback)
+  assert.match(feedback, /"criterion":"C01","scoring":"Deduct","verdict":"fail"/)
 })
 
 test('a changed grade or finding invalidates older choices, while unrelated grades do not', () => {

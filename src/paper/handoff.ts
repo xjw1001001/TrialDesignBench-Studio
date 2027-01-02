@@ -2,6 +2,7 @@ import { verifiedProtocol } from '../guided/protocol'
 import { begin, changeDraft, current, type Session } from '../guided/state'
 import type { Decision, Project, Question, Trial } from '../types'
 import type { Edition, PaperItem } from './types'
+import { explicit, rubricIssue } from './scoring'
 
 type Origin = Edition['origins'][string] & { original?: Question }
 type PaperSession = Session & {
@@ -25,9 +26,10 @@ function revision(
   // Historical imports numbered Add rows by their position in the full rubric,
   // but stored criterionIds as a compact list. A preceding Deduct leaves a gap.
   const originalIds = new Map<string, string>()
+  const complete = explicit(item.criteria)
   if (origin) {
     source.criteria.forEach((criterion, index) => {
-      if (criterion.scoring === 'Add')
+      if (complete || criterion.scoring === 'Add')
         originalIds.set('C' + String(index + 1).padStart(3, '0'), criterion.id)
     })
     if (!sameRecord([...originalIds.values()], origin.criterionIds) ||
@@ -36,8 +38,10 @@ function revision(
         new Set(item.criteria.map(c => c.id)).size !== item.criteria.length)
       throw Error('The original criterion IDs cannot be verified. Reopen the source question for review.')
   }
-  const penalties = source.criteria.filter(c => c.scoring === 'Deduct')
-  if (penalties.length && item.criteria.some(c => source.criteria.some(original =>
+  // A complete v2 revision already contains its deductions, including deliberate
+  // edits and removals. Only older Add projections need their omitted rows restored.
+  const penalties = complete ? [] : source.criteria.filter(c => c.scoring === 'Deduct')
+  if (origin && (complete || penalties.length) && item.criteria.some(c => source.criteria.some(original =>
     original.text === c.text && original.id !== originalIds.get(c.id))))
     throw Error('The original criterion IDs cannot be verified. Reopen the source question for review.')
   if (penalties.length && item.kind !== source.kind)
@@ -50,14 +54,14 @@ function revision(
     element: item.element,
     kind: item.kind,
     referenceAnswer: item.referenceAnswer,
-    // Diagnostic children live in the paper. Keep a single weighted Add in Guided.
+    // Diagnostic children stay in the paper. Transfer each weighted parent once.
     criteria: [
       ...item.criteria.map(c => ({
         id: originalIds.get(c.id) ?? crypto.randomUUID(),
         dimension: c.dimension,
         text: c.text,
         importance: c.importance,
-        scoring: 'Add' as const,
+        scoring: c.scoring ?? 'Add',
       })),
       ...penalties,
     ],
@@ -75,8 +79,13 @@ export function handoff(
     throw Error('Restore the exact protocol used by this paper before opening Guided.')
   if (!sameRecord(edition.items.find(q => q.id === item.id), item))
     throw Error('Choose an unchanged item from this paper version.')
-  if (item.criteria.some(c => 'scoring' in c && c.scoring !== 'Add'))
-    throw Error('A mixed rubric cannot be transferred as an Add-only question.')
+  if (explicit(item.criteria) &&
+      (edition.scoreChannel !== '2' || edition.scoreAdapter !== 'paper.mixed.v2'))
+    throw Error('A mixed rubric requires a verified scoring v2 edition.')
+  const problem = rubricIssue(item.criteria)
+  if (problem) throw Error(problem)
+  if (new Set(item.criteria.map(c => c.id)).size !== item.criteria.length)
+    throw Error('The original criterion IDs cannot be verified.')
   if (edition.sapIds.includes(item.id) || item.evidence.some(ref => ref.doc !== 'Protocol'))
     throw Error('Guided accepts protocol-only items. Review the SAP dependency in a separate revision first.')
   const quotes = item.evidence.map(ref => ({
@@ -105,6 +114,9 @@ export function handoff(
         (decision.intake?.hash ?? '') !== edition.baseline ||
         (decision.intake && decision.intake.promptId !== item.id))
       throw Error('The imported question has changed. Open its current submission before continuing.')
+    if (edition.scoreChannel === '2' && original.criteria.some(c => c.scoring === 'Deduct') &&
+        !explicit(item.criteria))
+      throw Error('A mixed rubric requires an explicit scoring kind on every criterion.')
     if (decision.status === 'review' || flows.some(s => s.decisionId === decision.id &&
         !s.outcome && s.step < 4 && current(s, decision)))
       throw Error('An existing review is in progress for this decision. Finish it in Guided first.')

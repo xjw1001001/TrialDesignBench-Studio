@@ -37,6 +37,10 @@ class _Criterion(Record):
     checks: list[Text] = Field(max_length=16)
 
 
+class _ExplicitCriterion(_Criterion):
+    scoring: Literal["Add", "Deduct"]
+
+
 class _Item(Record):
     id: _Id
     label: _Label
@@ -44,7 +48,7 @@ class _Item(Record):
     prompt: Text
     kind: Literal["extraction_only", "derivation_required"]
     referenceAnswer: _Note
-    criteria: list[_Criterion] = Field(min_length=1, max_length=80)
+    criteria: list[_ExplicitCriterion | _Criterion] = Field(min_length=1, max_length=80)
     evidence: list[_Quote] = Field(max_length=80)
     rule: _Note
 
@@ -52,6 +56,7 @@ class _Item(Record):
 class _Proposal(_Item):
     # Only additions can use a blank ID. Studio allocates it before storing the proposal.
     id: str = Field(pattern=r"^[a-zA-Z0-9_-]{0,64}$")
+    criteria: list[_Criterion] = Field(min_length=1, max_length=80)
 
 
 class _Paper(Record):
@@ -92,6 +97,18 @@ class _Change(Record):
 
 class _Plan(Record):
     changes: list[_Change] = Field(max_length=12)
+
+
+class _ExplicitProposal(_Proposal):
+    criteria: list[_ExplicitCriterion] = Field(min_length=1, max_length=80)
+
+
+class _ExplicitChange(_Change):
+    item: _ExplicitProposal
+
+
+class _ExplicitPlan(_Plan):
+    changes: list[_ExplicitChange] = Field(max_length=12)
 
 
 class _Finding(Record):
@@ -183,7 +200,7 @@ def _validate(items, index, prior=()):
     if len(prompts) != len(items):
         raise ValueError("Remove duplicate public questions.")
     if sum(len(q.criteria) for q in items) > 500:
-        raise ValueError("A paper supports at most 500 formal Add criteria.")
+        raise ValueError("A paper supports at most 500 formal criteria.")
     for q in items:
         _citations(q.evidence, index)
         dimensions = {""} if q.kind == "extraction_only" else {"Inputs used", "Method", "Calculated value"}
@@ -191,6 +208,13 @@ def _validate(items, index, prior=()):
         # marks reviewable. A new item must be complete and revisions cannot lose dimensions.
         actual = {c.dimension for c in q.criteria}
         previous = next((p for p in prior if (p.id, p.kind) == (q.id, q.kind)), None)
+        if _explicit([q]) or _explicit(p for p in prior if p.id == q.id):
+            if not all(isinstance(c, _ExplicitCriterion) for c in q.criteria):
+                raise ValueError("Keep an explicit scoring kind for every criterion in this question.")
+            if {c.dimension for c in q.criteria if c.scoring == "Add"} != dimensions:
+                raise ValueError("Every required dimension needs at least one Add criterion.")
+            if any(c.scoring == "Deduct" and c.checks for c in q.criteria):
+                raise ValueError("A Deduct criterion must be judged as a single check.")
         retained = previous and {c.dimension for c in previous.criteria} <= actual < dimensions
         if actual != dimensions and not retained:
             raise ValueError("The rubric dimensions must match the question type.")
@@ -224,6 +248,16 @@ def validate_items(items: list[dict], pages: list[dict], prior: list[dict] | Non
     _validate(paper.items, _index(paper.pages), prior=old)
 
 
+def _explicit(items):
+    return any(isinstance(c, _ExplicitCriterion) for q in items for c in q.criteria)
+
+
+def _response(operation, request):
+    if operation == "plan_revision" and _explicit(request.items):
+        return _ExplicitPlan
+    return _CONTRACTS[operation][1]
+
+
 def _request(operation, payload):
     if not isinstance(operation, str) or operation not in OPERATIONS:
         raise ValueError("Choose a paper authoring operation.")
@@ -240,16 +274,26 @@ def _request(operation, payload):
         raise ValueError("Review exactly one disputed item at a time.")
     if operation == "plan_revision" and not request.feedback.strip():
         raise ValueError("Specify the direction for this revision.")
+    if _explicit(request.items):
+        from ..scoring_policy import resolve
+        if resolve()[1]["scoringVersion"] != "2":
+            raise ValueError("Explicit criterion kinds require scoring v2.")
     _validate(request.items, index, prior=request.items)
     return request
 
 
 def prepare(operation: str, payload: dict) -> tuple[str, str, dict]:
     request = _request(operation, payload)
+    explicit = _explicit(request.items)
+    scoring = (
+        " Preserve scoring polarity. Add describes a required fact. Deduct describes a specific error "
+        "in the answer and fails only if that error is present. Do not split a Deduct criterion. "
+        "Implicit criteria are Add. Include at least one Add in each required dimension."
+    ) if explicit else ""
     return (
-        COMMON + AUTHORING_CONTEXT + _CONTEXT + _PROMPTS[operation],
+        COMMON + AUTHORING_CONTEXT + _CONTEXT + _PROMPTS[operation] + scoring,
         json.dumps(request.model_dump(exclude_unset=True), ensure_ascii=False, separators=(",", ":")),
-        schema(_CONTRACTS[operation][1]),
+        schema(_response(operation, request)),
     )
 
 
@@ -287,6 +331,12 @@ def _plan(items, changes, index, retired):
             raise ValueError("Change each existing item at most once using its original ID.")
         touched.add(proposed.id)
         previous = current.get(proposed.id)
+        if previous and isinstance(proposed, _ExplicitProposal) and not _explicit([previous]):
+            # In a paper containing both item formats, the explicit plan schema
+            # must spell out the implicit Adds even when setting an item aside.
+            previous = previous.model_copy(update={"criteria": [
+                _ExplicitCriterion(**c.model_dump(), scoring="Add") for c in previous.criteria
+            ]})
         if op == "set_aside":
             if proposed.model_dump() != previous.model_dump():
                 raise ValueError("Setting aside an item cannot also edit it.")
@@ -317,7 +367,7 @@ def _plan(items, changes, index, retired):
 def validate_result(operation: str, payload: dict, value: dict) -> dict:
     request = _request(operation, payload)
     try:
-        result = _CONTRACTS[operation][1].model_validate(value)
+        result = _response(operation, request).model_validate(value)
     except ValidationError:
         raise ValueError("The model returned invalid paper authoring fields.") from None
     index = _index(request.pages)

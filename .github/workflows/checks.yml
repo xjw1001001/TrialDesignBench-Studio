@@ -102,4 +102,17 @@ jobs:
           STUDIO_SCORING_V2=1 STUDIO_DATA_DIR="$RUNNER_TEMP/candidate" PYTHONPATH=tests \
             "$RUNNER_TEMP/v2/bin/python" -B -m unittest backend_scoring_policy backend_scorecard_v2 \
             backend_paper_intake backend_feedback_version backend_feedback \
-            backend_rubric_compiler backend_report_validation
+            backend_rubric_compiler backend_report_validation backend_paper_mixed
+      - name: Verify mixed paper grading and frozen results in Chrome
+        env:
+          STUDIO_SCORING_V2: '1'
+          STUDIO_BROWSER_CHANNEL: chrome
+          STUDIO_TEST_PORT: '8941'
+          STUDIO_DATA_DIR: ${{ runner.temp }}/studio-mixed-browser-tests
+        run: |
+          npm run build
+          "$RUNNER_TEMP/v2/bin/python" -B tests/serve_paper_fixture.py --mixed --port "$STUDIO_TEST_PORT" &
+          fixture=$!
+          trap 'kill "$fixture" 2>/dev/null || true' EXIT
+          curl --retry 20 --retry-delay 1 --retry-connrefused -fsS "http://127.0.0.1:$STUDIO_TEST_PORT/api/paper-fixture"
+          node tests/paper_mixed_smoke.cjs

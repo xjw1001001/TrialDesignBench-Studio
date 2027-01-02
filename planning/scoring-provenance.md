@@ -16,13 +16,15 @@ Older freezes without a snapshot show the original answers and judgments with th
 
 New derivations use Inputs used, Method, Calculated value in the compiler, contribution exports and Harbor adapter. Preserve the order of existing raw rubrics and private reviews. Verify pending replay packets against their recorded hashes and map judgments back to the original criterion IDs.
 
-## PR4 bounds
+## Scoring contracts
 
 The installed distribution, import path, Git source and commit, package, schema, scoring version and config must agree. Only the pinned 1.8.0 interpreter with `STUDIO_SCORING_V2=1` can issue a v2 score. A client may require a matching version via `X-Studio-Scoring-Version`. It cannot switch engines. Existing PR3 editions omit the channel and stay on v1. A new v2 edition carries `scoreChannel: "2"`. An incompatible draft, freeze, revision or separate calculation is refused. Reopen it in the original environment.
 
 The public manual preview remains Add-only. Private `score_rubric` accepts an upstream v2 RubricSet plus verdicts by exact ID. The server owns polarity, importance and dimensions. Each question needs Add credit. A failed Deduct removes weight, the result floors at zero, and the raw penalty and actual mean loss are recorded separately. Unclear and error verdicts provide no Add credit and trigger no deduction. A missing verdict is invalid. The adapter does not turn an unanswered submission into a scored question.
 
-Paper intake, compilation, contribution and judging reject unsupported mixed inputs. Guided stress diagnostics and new Harbor judgments require v1. Completed outputs retain their saved scores. Comparisons and new retest links require compatible scorecards. V1 historical cards lack explicit weights, so comparison checks their saved possible points and criterion mappings. Never infer an exact historical weight table from those totals.
+New v2 papers with explicit criterion kinds use `paper.mixed.v2`. The private judgment identity binds the ordered criteria, polarity, checks and import mapping. A change invalidates the judgment even when the public answer can be retained. A deduction must remain a single check. A model comparison selects High Add conclusions and uses the net score. Existing implicit Add editions keep their old packets, scorer identity and snapshots. A legacy edition that lost private criteria is read-only.
+
+Completed outputs retain their saved scores. Comparisons and new retest links require compatible scorecards. V1 historical cards lack explicit weights, so comparison checks their saved possible points and criterion mappings. Never infer an exact historical weight table from those totals.
 
 ## Acceptance and rollback
 

@@ -46,7 +46,7 @@ export function refinementRequest(paper: Paper, selected: string[], direction = 
     return { error: 'Choose questions with completed grades.' }
   // Never drop a selected question or criterion to fit the author feedback limit.
   for (const size of [3000, 1000, 400, 160, 0]) {
-    const results = graded.map(({ id }) => {
+    const results = graded.map(({ id, criteria }) => {
       const r = reviews[id]
       const answer = r.answer!.value.answers[0]
       return {
@@ -58,6 +58,7 @@ export function refinementRequest(paper: Paper, selected: string[], direction = 
         answer: size ? excerpt(answer.answer, size) : undefined,
         marks: Object.entries(r.marks ?? {}).map(([criterion, m]) => ({
           criterion,
+          scoring: criteria.find(c => c.id === criterion)?.scoring,
           verdict: m.verdict,
           checks: m.checks.map((c) =>
             size && c.verdict !== 'pass' ? [c.verdict, excerpt(c.rationale, Math.min(size, 350))] : c.verdict,

@@ -19,6 +19,7 @@ from .contribute import install_contribute
 from .harbor_service import install_harbor, validate_harbor_history
 from .harbor_single import install_single, validate_single_history
 from .persistence import StaleWrite, WorkspaceStore
+from .scoring_policy import channel
 from .paper.api import install_papers
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -107,7 +108,21 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
 
     @app.get("/api/state")
     def state():
-        return JSONResponse(store.read(), headers={"X-Studio-Papers": "1" if papers_enabled else "0"})
+        # Reading history must also work with no scorer or a misconfigured process.
+        headers = {"X-Studio-Papers": "1" if papers_enabled else "0"}
+        try:
+            headers["X-Studio-Scoring-Version"] = channel()
+        except ValueError:
+            pass
+        return JSONResponse(store.read(), headers=headers)
+
+    @app.get("/api/scoring-policy")
+    def scoring_policy():
+        from .scoring_policy import resolve
+        try:
+            return resolve()[1]
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, "Check the installed scoring environment.") from exc
 
     @app.get("/api/pages/{trial_id}")
     def reference_pages(trial_id: str):

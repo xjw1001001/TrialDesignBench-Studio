@@ -16,7 +16,8 @@ from .author import validate_items
 from .jobs import PaperJobs
 from .execution import PaperExecution, solver_payload
 from .packets import (answer_packet, document_for, draft_changes, grade_summary, import_items,
-                      judge_packet, mark_key, pages_for, public_key, reduced_marks, require_add_only, study_payload)
+                      judge_packet, mark_key, pages_for, public_key, reduced_marks, require_rubric, study_payload,
+                      explicit, MIXED_ADAPTER)
 from .store import Papers, check, digest, encode
 
 Key = Annotated[str, Field(min_length=1, max_length=512, pattern=r"\S")]
@@ -144,13 +145,16 @@ class Workbench:
             self.db.source(body.sap, body.project, body.trial, "SAP")
             sources["SAP"] = body.sap
         check(not body.shareSap or body.sap, "Upload an SAP before sharing it.")
-        items, origins = import_items(data, body.project, trial, body.baseline, body.selected)
+        candidate = provenance.channel() == "2"
+        items, origins = import_items(data, body.project, trial, body.baseline, body.selected, mixed=candidate)
         contents = dict(sources=sources, protocolHash=doc["hash"], items=items, origins=origins, baseline=body.baseline,
                         sapIds=[q["id"] for q in items] if body.shareSap else [],
                         defaultSap=body.shareSap, carried=[], topics=[], retired=[])
-        if provenance.channel() == "2":
+        if candidate:
             provenance.policy()
             contents["scoreChannel"] = "2"
+            if any(explicit(item) for item in items):
+                contents["scoreAdapter"] = MIXED_ADAPTER
         validate_items(items, pages_for(self.documents(dict(contents, project=body.project, trial=body.trial))),
                        prior=items)
         v = self.db.append(body.project, body.trial, body.owner,
@@ -173,7 +177,8 @@ class Workbench:
                     row.clear()
                     row["answer"] = r
                 elif r["stage"] == "judge" and "answer" in row:
-                    if r["key"].startswith(f"{k}:" + mark_key(item, row["answer"]) + ":"):
+                    origin = v.get("origins", {}).get(k)
+                    if r["key"].startswith(f"{k}:" + mark_key(item, row["answer"], origin) + ":"):
                         row["grade"] = r
                         row.pop("finding", None)
                         row.pop("findingId", None)
@@ -197,7 +202,7 @@ class Workbench:
             history, current = self.jobs.archived(v["id"])
             reviews, score, screens, archive = provenance.restore(v, events, current, records)
         else:
-            require_add_only(v)
+            require_rubric(v)
             provenance.require_channel(v)
             archive = None
             history = self.jobs.history(v["id"])
@@ -205,7 +210,7 @@ class Workbench:
                 current = self.jobs.results(v["id"])
             reviews = self.evaluate(v, v["carried"] + current)
             score = grade_summary(v["items"], reviews, config=config, details=details)
-            screens = screen.screens(v, events, current)
+            screens = screen.screens(v, events, current, config=config)
         requests = {e["runId"]: e for e in events if e["type"] == "request"}
         topics = v["topics"]
         proposals = []
@@ -240,7 +245,7 @@ class Workbench:
                     **({"scoreHistory": archive} if archive else {}))
 
     def revise(self, v, body):
-        require_add_only(v)
+        require_rubric(v)
         provenance.require_channel(v)
         self.idle(v)
         current = self.jobs.results(v["id"])
@@ -253,6 +258,10 @@ class Workbench:
                 sources.pop("SAP", None)
         docs = self.documents(dict(v, sources=sources))
         validate_items(body.items, pages_for(docs), prior=v["items"])
+        mixed = any(explicit(item) for item in body.items)
+        if mixed:
+            check(v.get("scoreChannel") == "2", "Explicit paper criteria require a v2 edition.", 409)
+            provenance.policy()
         ids = {q["id"] for q in body.items}
         check(len(body.sapIds) == len(set(body.sapIds)) and set(body.sapIds) <= ids
               and (not body.sapIds or "SAP" in sources), "Check the SAP access list.")
@@ -288,7 +297,8 @@ class Workbench:
                 continue
             eligible.append(answer)
             grade = row.get("grade")
-            if not grade or not grade["key"].startswith(f"{k}:{mark_key(item, answer)}:"):
+            origin = v["origins"].get(k)
+            if not grade or not grade["key"].startswith(f"{k}:{mark_key(item, answer, origin)}:"):
                 continue
             rubric = judge_packet(item, answer["value"]["answers"][0])
             if grade["receipt"]["requestHash"] != self.request_signature("judge", rubric):
@@ -311,6 +321,9 @@ class Workbench:
                         proposal=body.proposal, retired=v["retired"] + [q["id"] for q in v["items"] if q["id"] not in ids])
         if "scoreChannel" in v:
             contents["scoreChannel"] = v["scoreChannel"]
+        if mixed:
+            contents["scoreAdapter"] = MIXED_ADAPTER
+        require_rubric(contents)
         child = self.db.append(v["project"], v["trial"], body.owner, body.note, contents, v)
         return {"id": child["id"]}
 
@@ -319,7 +332,7 @@ class Workbench:
               "Wait for the current paper run or cancel it.", 409)
 
     def open(self, v):
-        require_add_only(v)
+        require_rubric(v)
         provenance.require_channel(v)
         events, records = self.db.archive(v["id"])
         check(not records and not any(e["type"] == "freeze" for e in events),
@@ -388,7 +401,8 @@ class Workbench:
                 document_for(v, docs, q)
                 answer = row["answer"]
                 payload = judge_packet(q, answer["value"]["answers"][0])
-                key = f"{k}:{mark_key(q, answer)}:" + self.request_signature(op, payload)
+                origin = v.get("origins", {}).get(k)
+                key = f"{k}:{mark_key(q, answer, origin)}:" + self.request_signature(op, payload)
                 if row.get("grade", {}).get("key", "").partition(":repeat-")[0] == key and not body.fresh:
                     continue
             else:
@@ -422,11 +436,11 @@ class Workbench:
             return self._seal(db, self.db.get(v["id"]), body)
 
     def _seal(self, db, v, body):
-        require_add_only(v)
+        require_rubric(v)
         provenance.require_channel(v)
         self.idle(v)
         current = self.jobs.results(v["id"])
-        config, policy = provenance.policy()
+        config, policy = provenance.policy(v)
         details = {}
         snapshot = self.view(v, current, config=config, details=details)
         manifest = []

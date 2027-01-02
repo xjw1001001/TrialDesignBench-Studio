@@ -18,6 +18,7 @@ from backend.models import Studio
 from scripts.dev import TRIAL, synthetic_workspace
 
 WRONG = "States the upper bound excludes day 30."
+PENALTY = "Claims every other study also includes day 30."
 FIX = "Explains that day 30 is the inclusive upper bound."
 COUNT = "How many distinct integer visit days are eligible? Show the inclusive calculation."
 TOPICS = {
@@ -39,7 +40,7 @@ TOPICS = {
 }
 
 
-def seed(_root):
+def seed(_root, *, mixed=False):
     data = synthetic_workspace()
     data["practice"] = True
     trial = data["trials"][0]
@@ -55,6 +56,11 @@ def seed(_root):
             criteria = d["questions"][0]["criteria"]
             criteria[0]["text"] = "States a day 30 eligibility decision."
             criteria[1]["text"] = WRONG
+            if mixed:
+                penalty = criteria.pop()
+                penalty.update(scoring="Deduct", text=PENALTY)
+                criteria.insert(0, penalty)
+                d["history"][-1]["content"]["questions"][0]["criteria"] = deepcopy(criteria)
     return Studio.model_validate(data).model_dump()
 
 
@@ -150,14 +156,16 @@ def response(data, fields):
     if "answers" in fields:
         q, = data["questions"]
         assert set(data) == {"instruction", "questions"} and set(q) == {"id", "prompt"}
-        assert WRONG not in data["instruction"]
+        assert WRONG not in data["instruction"] and PENALTY not in data["instruction"]
         text, code = answer(q["prompt"])
         return dict(answers=[dict(id=q["id"], answer=text, code=code)])
     if "verdicts" in fields:
-        return dict(verdicts=[dict(id=c["id"], verdict="fail" if c["text"] == WRONG or (
+        return dict(verdicts=[dict(id=c["id"], verdict="fail" if c["text"] in (WRONG, PENALTY) or (
                                     c["dimension"] == "Calculated value" and "4 days" in q["answer"]
                                 ) else "pass",
-                                    rationale="Day 30 was included." if c["text"] == WRONG else "Synthetic match.")
+                                    rationale="Day 30 was included." if c["text"] == WRONG else
+                                              "The statement generalizes to unrelated studies." if c["text"] == PENALTY
+                                              else "Synthetic match.")
                               for q in data["questions"] for c in q["criteria"]])
     if "code" in fields:
         if "extracted_value" in fields:
@@ -176,18 +184,25 @@ def provider(config, _system, content, schema, _limit):
     return dict(model=config.model, inputTokens=100, outputTokens=20, value=value)
 
 
-def fixture(storage, *, harbor=False):
+def fixture(storage, *, harbor=False, mixed=False):
     from backend.app import create_app
 
     app = create_app(storage=storage)
-    app.state.ai.call = provider
+    def offline_provider(*args, **kwargs):
+        reply = provider(*args, **kwargs)
+        for entry in reply["value"].get("answers", []):
+            if mixed and "day 30 is included" in entry["answer"]:
+                entry["answer"] += " Every other study includes day 30 too."
+        return reply
+
+    app.state.ai.call = offline_provider if mixed else provider
     app.state.ai.ceiling = 100
 
     @app.middleware("http")
     async def offline(request, call_next):
         path = request.url.path
         if path == "/api/paper-fixture" and request.method == "GET":
-            return JSONResponse({"offline": True, "trial": TRIAL})
+            return JSONResponse({"offline": True, "trial": TRIAL, **({"mixed": True} if mixed else {})})
         if path.startswith(("/api/harbor", "/api/contribute", "/api/ai/plan")) or (
             not harbor and "/execution" in path and request.method == "POST"
         ):
@@ -200,15 +215,24 @@ def fixture(storage, *, harbor=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=int(os.environ.get("STUDIO_TEST_PORT", "8940")))
-    parser.add_argument("--harbor", action="store_true",
-                        help="Allow confirmed isolated execution of the fixture's preset R scripts.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--harbor", action="store_true",
+                      help="Allow confirmed isolated execution of the fixture's preset R scripts.")
+    mode.add_argument("--mixed", action="store_true", help="Exercise the isolated scoring v2 installation.")
     args = parser.parse_args()
     port = args.port
+    if args.mixed and port == 8765:
+        parser.error("Use a disposable test port for the mixed scoring fixture.")
     with TemporaryDirectory(prefix="studio-paper-test-") as tmp, patch.dict(os.environ, {
         "STUDIO_DATA_DIR": tmp, "STUDIO_PAPERS": "1",
+        "STUDIO_SCORING_V2": "1" if args.mixed else "0",
         **{f"STUDIO_AI_{role}_MODEL": "offline-fixture" for role in ("AUTHOR", "ANSWER", "JUDGE")},
         "OPENAI_API_KEY": "dummy-local-only", "OPENAI_BASE_URL": "", "STUDIO_AI_BASE_URL": "",
         "STUDIO_AI_MODEL": "offline-fixture", "STUDIO_HF_AUTHOR": "", "STUDIO_HF_TOKEN": "",
-    }), patch("backend.app.load_seed", seed):
+    }), patch("backend.app.load_seed", lambda root: seed(root, mixed=args.mixed)):
+        if args.mixed:
+            from backend.scoring_policy import resolve
+            assert resolve()[1]["scoringVersion"] == "2"
         print(f"http://127.0.0.1:{port}/#workflow?mode=paper&trial={TRIAL}", flush=True)
-        uvicorn.run(fixture(Path(tmp), harbor=args.harbor), host="127.0.0.1", port=port, access_log=False)
+        uvicorn.run(fixture(Path(tmp), harbor=args.harbor, mixed=args.mixed),
+                    host="127.0.0.1", port=port, access_log=False)

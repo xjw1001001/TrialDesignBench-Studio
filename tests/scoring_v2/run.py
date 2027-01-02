@@ -119,6 +119,11 @@ def worker(action, work, tree):
         assert mixed["scores"]["questions"][0]["score"] == 2 / 3
         result["privatePreview"] = dict(add=.75, mixed=2 / 3, polarityBound=True)
         result["reportGuard"] = report_guard.run()
+        from backend_paper_mixed import matrix_probe
+        paper = matrix_probe(work / "mixed-paper")
+        assert paper["net"] == paper["original"] == 2 / 3 and paper["penalty"] == 1
+        assert all(paper[k] for k in ("reopened", "rollbackGuard", "rejudgeOnFlip"))
+        result["mixedPaper"] = paper
         result["history"] = history.candidate(work)
         result["report"] = reporting.run(major, legacy_grade=grade)
     return result

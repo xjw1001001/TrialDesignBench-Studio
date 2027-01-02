@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from backend.paper.store import digest
+from backend.scoring_policy import channel
 
 if __package__:
     from . import backend_papers as fixture
@@ -60,8 +61,9 @@ class FrozenScores(unittest.TestCase):
         history = frozen["scoreHistory"]
         self.assertEqual(history["status"], "saved")
         self.assertEqual(history["original"]["mean"], .875)
-        self.assertEqual(history["original"]["policy"]["scoringVersion"], "1")
-        self.assertEqual(history["original"]["policy"]["schemaVersion"], "1")
+        self.assertEqual(history["original"]["policy"]["scoringVersion"], channel())
+        self.assertEqual(history["original"]["policy"]["schemaVersion"], channel())
+        self.assertEqual(history["original"]["policy"]["adapter"], "paper.add.v" + channel())
         self.assertEqual(history["original"]["items"][0]["weights"], {"C001": 3, "C002": 1})
         self.assertEqual(history["original"]["items"][0]["earned"], 3)
         self.assertEqual(history["original"]["items"][0]["possible"], 4)
@@ -124,6 +126,11 @@ class FrozenScores(unittest.TestCase):
             self.assertNotIn("score", row)
             for role in ("answer", "grade"):
                 self.assertEqual(row[role], self.rows[k][role])
+        if channel() == "2":
+            self.save(legacy["scoreHistory"], 409)
+            self.assertEqual(self.api.view(self.version), legacy)
+            self.assertEqual(self.db.read_bytes(), before)
+            return
         calculation = self.save(legacy["scoreHistory"])
         later = self.api.view(self.version)
         self.assertIsNone(later["score"])
@@ -242,9 +249,10 @@ class FrozenScores(unittest.TestCase):
     def test_recomputation_rejects_draft_and_incompatible_scoring_version(self):
         self.save({"sourceHash": "0" * 64}, 409)
         history = self.freeze()["scoreHistory"]
-        with patch("trialdesignbench.schema.SCHEMA_VERSION", "2"):
+        incompatible = "2" if channel() == "1" else "1"
+        with patch("trialdesignbench.schema.SCHEMA_VERSION", incompatible):
             self.save(history, 409)
-        with patch("trialdesignbench.scoring.SCORING_VERSION", "2"):
+        with patch("trialdesignbench.scoring.SCORING_VERSION", incompatible):
             self.save(history, 409)
         self.assertEqual(self.api.view(self.version)["scoreHistory"], history)
 

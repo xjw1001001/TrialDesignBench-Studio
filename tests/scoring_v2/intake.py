@@ -135,7 +135,7 @@ def _mixed():
     assert invalid.exception.errors()[0]["loc"] == ("rubrics", 0, "criteria", 0, "scoring")
     return dict(sourcePolarities=[c["scoring"] for c in q["criteria"]],
                 addOnlyIds=active, originIds=origin["criterionIds"], addOnlyCheckMapping=mapping,
-                handoff=handoff, mixedImportStatus=409, legacyRegradeStatus=409,
+                handoff=handoff, legacyImportStatus=409, legacyRegradeStatus=409,
                 mixedCompileRejected=True, mixedHarborRejected=True,
                 mixedContributionStatus=rejected.exception.status_code, mixedOriginalRejected=True)
 
@@ -143,5 +143,5 @@ def _mixed():
 def run(major: int) -> dict:
     """Characterize current v1 behavior under each pin. Known gaps block promotion."""
     return dict(**_derivation(major), mixed=_mixed(), blockers=[
-        "paper_and_judge_require_add", "compiler_harbor_and_contribution_require_add",
+        "compiler_harbor_and_contribution_require_add",
     ])

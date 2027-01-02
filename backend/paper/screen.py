@@ -10,7 +10,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from packages.tdb_assist.screen import screen_models
-from .packets import answer_packet, document_for, judge_packet, reduced_marks
+from .packets import answer_packet, document_for, explicit, grade_summary, judge_packet, reduced_marks
 from .store import check
 
 _Id = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
@@ -44,7 +44,7 @@ def _key(plan, slot, answer=None):
     return key if answer is None else key + ":" + answer["receipt"]["id"]
 
 
-def _comparison(item, plan, jobs, *, legacy):
+def _comparison(item, plan, jobs, *, legacy, config=None):
     entries, attempts = [], []
     unclear = False
     for slot, model in enumerate(plan["models"]):
@@ -66,7 +66,10 @@ def _comparison(item, plan, jobs, *, legacy):
             continue
         marks = reduced_marks(item, grade["value"])
         entry["marks"] = marks
-        rows = [dict(c, verdict=marks[c["id"]]["verdict"]) for c in item["criteria"]]
+        # The conclusion tests only positive outcomes. Deductions affect net
+        # scores and the 90% decision, never which conclusions were solved.
+        rows = [dict(c, verdict=marks[c["id"]]["verdict"]) for c in item["criteria"]
+                if c.get("scoring", "Add") == "Add"]
         attempts.append(dict(model=model, requestedModel=receipt["requestedModel"], criteria=rows))
         # A split criterion can have both a failing and an unresolved check.
         unclear |= any(row["verdict"] == "unclear" for row in grade["value"]["verdicts"])
@@ -81,11 +84,16 @@ def _comparison(item, plan, jobs, *, legacy):
         result = diagnostic["models"].get(entry["model"])
         if result:
             entry.update(score=result["score"], conclusion=result["conclusion"])
+            if explicit(item):
+                summary = grade_summary([item], {item["id"]: entry}, config=config)
+                check(summary.get("version") == "2", "Scoring v2 is required for this screen.", 409)
     status = "check_judging" if unclear and len(attempts) == 2 else diagnostic["status"]
+    if explicit(item) and status in ("revise", "check_partial"):
+        status = "revise" if all(e["score"] >= 0.9 for e in entries) else "check_partial"
     return dict(view, status=status)
 
 
-def screens(v, events, current, *, legacy=False):
+def screens(v, events, current, *, legacy=False, config=None):
     """Project only this edition's screen jobs. Never use carried or ordinary results."""
     plans = {e["itemId"]: e for e in events if e["type"] == "screen"}
     if not plans:
@@ -100,7 +108,7 @@ def screens(v, events, current, *, legacy=False):
         plan = plans.get(item["id"])
         if not plan:
             continue
-        view = _comparison(item, plan, jobs, legacy=legacy)
+        view = _comparison(item, plan, jobs, legacy=legacy, config=config)
         note = notes.get(plan["id"])
         if note:
             view["decision"] = {k: note[k] for k in ("owner", "note", "at")}
@@ -122,9 +130,10 @@ def lock(wb, v, body):
     item = _item(v, body.itemId)
     prior = _active(wb, v, body)
     document_for(v, wb.documents(v), item)
-    high = {c["id"] for c in item["criteria"] if c["importance"] == "High"}
+    high = {c["id"] for c in item["criteria"]
+            if c["importance"] == "High" and c.get("scoring", "Add") == "Add"}
     check(len(set(body.keys)) == len(body.keys) and set(body.keys) <= high,
-          "Choose one or two distinct High criteria for this question.")
+          "Choose one or two distinct High Add criteria for this question.")
     check(all(wb.service._valid_model(m) for m in body.models)
           and body.models[0].casefold() != body.models[1].casefold(),
           "Choose two distinct model IDs.")
