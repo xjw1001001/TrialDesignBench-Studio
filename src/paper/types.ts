@@ -44,7 +44,7 @@ type Artifact<T> = { runId: string; value: T; receipt: Receipt }
 export type Verdict = 'pass' | 'fail' | 'unclear'
 export type Review = {
   answer?: Artifact<{ answers: { answer: string; code: string }[] }>
-  grade?: Artifact<unknown>
+  grade?: Artifact<{ verdicts: { id: string; verdict: Verdict; rationale: string }[] }>
   solver?: Artifact<unknown>
   marks?: Record<string, { verdict: Verdict; checks: { verdict: Verdict; rationale: string }[] }>
   score?: number
@@ -59,7 +59,7 @@ export type ModelScreen = {
   at: string
   models: string[]
   keys: string[]
-  status: 'pending' | 'check_judging' | 'revise' | 'check_partial' | 'verify_misses' | 'compare'
+  status: 'pending' | 'check_judging' | 'revise' | 'check_partial' | 'verify_misses' | 'compare' | 'legacy'
   entries: (Pick<Review, 'answer' | 'grade' | 'marks' | 'score'> & {
     model: string
     conclusion?: { passed: number; total: number; status: Verdict }
@@ -105,6 +105,30 @@ export type Edition = Version & {
     { decisionId: string; questionId: string; revision: number; criterionIds: string[] }
   >
 }
+export type SavedScore = {
+  id: string
+  at: string
+  owner: string
+  mean: number
+  policy: {
+    scoringVersion: string
+    schemaVersion: string
+    packageVersion: string | null
+    revision: string | null
+    weights: Record<string, number>
+    adapter: string
+  }
+  items: { itemId: string; score: number; earned: number; possible: number }[]
+  dimensions: Record<string, number>
+}
+export type ScoreHistory = {
+  status: 'saved' | 'legacy'
+  sourceHash: string
+  manifestHash?: string
+  rubricHash?: string
+  original?: SavedScore
+  recomputations: SavedScore[]
+}
 export type Paper = {
   screens?: Record<string, ModelScreen>
   sourceInfo: { doc: 'Protocol' | 'SAP'; pages: number; pdf?: string | null; omitted: number[] }[]
@@ -113,7 +137,8 @@ export type Paper = {
   proposals: Proposal[]
   history: Run[]
   topics: Topic[]
-  score?: { graded: number; mean: number | null; unavailable?: boolean }
+  score?: { graded: number; mean: number | null; unavailable?: boolean } | null
+  scoreHistory?: ScoreHistory
   frozen: boolean
 }
 export type Stage = {

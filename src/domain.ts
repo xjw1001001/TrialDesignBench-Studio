@@ -7,7 +7,8 @@ export const seedRules = {
     'After two or more consecutive missed disease assessments, count documented progression or death as an event in the primary PFS analysis and sensitivity analysis 2. Sensitivity analysis 1 censors at the last assessment before the missed visits.',
 } as const
 
-const dimensions = ['Inputs used', 'Method', 'Calculated value']
+export const derivationDimensions = ['Inputs used', 'Method', 'Calculated value']
+const dimensions = derivationDimensions
 const elements = [
   'Hypotheses/Endpoints',
   'Multiplicity control',

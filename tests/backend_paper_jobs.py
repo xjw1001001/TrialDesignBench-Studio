@@ -108,6 +108,7 @@ class PaperJobTests(unittest.TestCase):
 
     def test_request_metadata_is_confirmed_and_commits_before_dispatch(self):
         papers = Papers(self.path)
+        papers.db().close()  # Archive reads no longer create the test database.
         self.assertFalse(papers.events("v1"))
         metadata = dict(feedback="Focus on visit timing.", pageOrder=[1, 0], counts=[1, 1, 1, 1, 1])
         args = ("v1", "answer", [answer(1)])

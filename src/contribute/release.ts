@@ -1,4 +1,4 @@
-import { makeIntake, normalizeTrialId, validateDecision } from '../domain'
+import { derivationDimensions as dimensions, makeIntake, normalizeTrialId, validateDecision } from '../domain'
 import { parseProgress } from '../intakeProgress'
 import { verifiedProtocol } from '../guided/protocol'
 import type { Decision, Project, Review, Trial } from '../types'
@@ -57,7 +57,6 @@ function clean(p: Prompt): Prompt {
     })),
   }
 }
-const dimensions = ['Inputs used', 'Calculated value', 'Method']
 const elements = [
   'Hypotheses/Endpoints',
   'Multiplicity control',

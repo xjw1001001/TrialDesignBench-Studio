@@ -14,8 +14,8 @@ from starlette.concurrency import run_in_threadpool
 
 from ..harbor_service import digest
 from .execution import _intake, _submission, solver_payload
-from .packets import document_for, grade_summary, judge_packet, reduced_marks
-from .store import check
+from .packets import check_rows, document_for, grade_summary, judge_packet, reduced_marks
+from .store import check, digest as record_digest
 
 
 def _revision_payload(prompt, document, value, stdout):
@@ -53,19 +53,50 @@ def _grade_input(item, fields, code):
     return judge_packet(item, {"answer": text, "code": code})
 
 
-def _comparison(item, grades):
-    pair = []
-    for result in grades:
-        marks = reduced_marks(item, result["value"])
-        summary = grade_summary([item], {item["id"]: {"marks": marks}})
-        check(summary and not summary.get("unavailable"), "Install the local TDB scorer to compare both grades.")
-        pair.append(dict(mean=summary["mean"], marks=marks))
+def _rating(item, result, config=None):
+    marks = reduced_marks(item, result["value"])
+    summary = grade_summary([item], {item["id"]: {"marks": marks}}, config=config)
+    check(summary and not summary.get("unavailable"), "Install the local TDB scorer to compare both grades.")
+    return dict(mean=summary["mean"], marks=marks)
+
+
+def freeze_ratings(v, results, config):
+    items = {q["id"]: q for q in v["items"]}
+    return {record_digest(r): _rating(items[r["key"].split(":")[0]], r, config)
+            for r in results if r["stage"] == "r_compare"}
+
+
+def _recorded_checks(item, grades):
+    """Pre-snapshot grades contain raw checks, with no stored criterion totals."""
+    rows = [row for _, row in check_rows(item)]
+    expected = [row["id"] for row in rows]
+    for grade in grades:
+        value = grade["value"]
+        verdicts = value.get("verdicts") if isinstance(value, dict) else None
+        check(isinstance(verdicts, list)
+              and all(isinstance(m, dict) and m.get("verdict") in ("pass", "fail", "unclear")
+                      and isinstance(m.get("rationale"), str) for m in verdicts)
+              and [m.get("id") for m in verdicts] == expected,
+              "The recorded R judgments do not match this question.", 409)
+    return dict(model=grades[0]["receipt"]["model"], scores=None, checks=[
+        dict(text=row["text"], marks=[grade["value"]["verdicts"][i] for grade in grades])
+        for i, row in enumerate(rows)
+    ])
+
+
+def _comparison(item, grades, ratings=None):
+    if ratings is None:
+        pair = [_rating(item, result) for result in grades]
+    else:
+        check(all(record_digest(r) in ratings for r in grades),
+              "The original R comparison scores were not saved with this edition.", 409)
+        pair = [ratings[record_digest(r)] for r in grades]
     return dict(model=grades[0]["receipt"]["model"], scores=[g["mean"] for g in pair], criteria=[
         dict(text=c["text"], marks=[g["marks"][c["id"]] for g in pair]) for c in item["criteria"]
     ])
 
 
-def _experiment(wb, v, execution_id):
+def _experiment(wb, v, execution_id, archive=None):
     """Reconstruct the experiment from the bound replay and private job records."""
     version = v["id"]
     row = wb.harbor.status(version, execution_id)
@@ -76,12 +107,16 @@ def _experiment(wb, v, execution_id):
     item = next((x for x in v["items"] if x["id"] == row["itemId"]), None)
     check(item and item["kind"] == "derivation_required" and item["id"] not in v["sapIds"],
           "Select a Protocol-only derivation.")
-    results = wb.jobs.results(version)
+    results = wb.jobs.results(version) if archive is None else archive[1]
     original = next((r for r in results if r["runId"] == row["runId"] and r["stage"] == "solver"
                      and r["key"].split(":")[0] == item["id"]), None)
     check(original, "No matching solver receipt for this replay.")
     document = document_for(v, wb.documents(v), item)
     prompt, _ = _intake(item, "P-001")
+    if digest(prompt["rubrics"]) != row["rubricHash"]:
+        # Reconstruct the pre-PR3 order only when checking an existing replay.
+        first, method, value = prompt["rubrics"]
+        prompt["rubrics"] = [first, value, method]
     payload = solver_payload(item, document)
     answer = _submission(prompt, payload, original)
     check(digest(json.loads(payload["content"])["instruction"]) == row["taskHash"]
@@ -117,7 +152,10 @@ def _experiment(wb, v, execution_id):
     if len(grades) == 2:
         check(_identity(grades[0]["receipt"]) == _identity(grades[1]["receipt"]),
               "The two grades used different judge models or providers. Comparison is disabled.")
-        view["comparison"] = _comparison(item, grades)
+        if archive is not None and archive[2] is None:
+            view["comparison"] = _recorded_checks(item, grades)
+        else:
+            view["comparison"] = _comparison(item, grades, None if archive is None else archive[2])
         return view, None, [], None
     # A partial or interrupted pair may resume only the missing call.
     judge = grades[0]["receipt"] if grades else None
@@ -144,10 +182,21 @@ def install_feedback(app, wb, invoke, parsed):
             if body:
                 wb.open(v)
                 wb.idle(v)
-            view, stage, requests, previous = _experiment(wb, v, execution_id)
+            archive = None
+            events, records = wb.db.archive(version) if body is None else ([], [])
+            if records or any(e["type"] == "freeze" for e in events):
+                from .provenance import restore
+                history, results = wb.jobs.archived(version)
+                _, _, _, scores = restore(v, events, results, records)
+                ratings = None
+                if scores["status"] == "saved":
+                    ratings = records[0].get("rFeedback")
+                    check(isinstance(ratings, dict), "The frozen R scores could not be verified.", 409)
+                archive = (history, results, ratings)
+            view, stage, requests, previous = _experiment(wb, v, execution_id, archive)
             if body is None:
                 keys = {r[0] for r in requests}
-                latest = next((r for r in wb.jobs.history(version)
+                latest = next((r for r in (wb.jobs.history(version) if archive is None else archive[0])
                                if r["stage"] == stage and any(j["key"] in keys for j in r["items"])), {})
                 return dict(**view, stage=stage, count=len(requests), running=latest.get("status") == "running",
                             error=latest.get("error", ""))

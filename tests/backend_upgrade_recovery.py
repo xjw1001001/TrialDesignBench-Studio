@@ -12,7 +12,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from backend.paper.execution import PaperExecution
 
@@ -30,7 +30,7 @@ def open_paper(root):
     return api
 
 
-def write_baseline(root):
+def write_baseline(root, *, legacy_replay=False):
     import trialdesignbench as tdb
 
     if previous := os.environ.get("STUDIO_TDB_BASELINE"):
@@ -60,7 +60,13 @@ def write_baseline(root):
     try:
         run.setUp()
         run.runner = PaperExecution(root, run.launch)
-        run.launch_once()
+        if legacy_replay:
+            # The package-upgrade test also covers the historical Studio order.
+            with patch("backend.paper.execution.DIMENSIONS", ("Inputs used", "Calculated value", "Method")):
+                run.launch_once()
+        else:
+            # Cross-build rollback must exercise each writer's actual order.
+            run.launch_once()
         replay.write(run.path / "result.json", run.report)
         saved = run.status()
         reply = replay.judge_reply(saved["packet"])
@@ -86,7 +92,7 @@ class UpgradeRecovery(unittest.TestCase):
         subprocess.run(
             [sys.executable, "-B", "-c",
              "import sys, pathlib, backend_upgrade_recovery as test\n"
-             "test.write_baseline(pathlib.Path(sys.argv[1]))", str(self.root)],
+             "test.write_baseline(pathlib.Path(sys.argv[1]), legacy_replay=True)", str(self.root)],
             cwd=Path(__file__).resolve().parents[1], env=env, check=True, timeout=60,
         )
         self.saved = json.loads((self.root / "baseline.json").read_text(encoding="utf-8"))

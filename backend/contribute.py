@@ -14,14 +14,13 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from .compile_task import _Prompt
+from .compile_task import DIMENSIONS, _Prompt
 from .paper.store import Papers, digest as paper_digest
 from .persistence import WorkspaceStore
 
 REPO = "trialdesignbench/intake_form_data"
 API = "/api/datasets/" + REPO
 ELEMENTS = ("Hypotheses/Endpoints", "Multiplicity control", "Sample size and power", "Interim analyses", "Others")
-DIMS = ("Inputs used", "Calculated value", "Method")
 
 
 class Upload(BaseModel):
@@ -64,7 +63,7 @@ def _render(q: dict, category: str, pid: str) -> dict:
     extra = (category.strip() if category.strip().lower() not in ("other", "others") else "") \
         if standard == "Others" else "" if standard else label
     _guard((standard and standard != "Others") or extra, f"{pid} needs a specific design element.")
-    dims = ("",) if q["kind"] == "extraction_only" else DIMS
+    dims = ("",) if q["kind"] == "extraction_only" else DIMENSIONS
     _guard(all(c["scoring"] == "Add" and (c["dimension"] in dims or dims == ("",)) for c in q["criteria"]),
            f"Check scoring and dimensions for {pid}.")
     blocks = [{"artifact": "output.json", "dimension": dim, "criteria": [
@@ -87,7 +86,7 @@ def _original(raw: dict) -> dict:
         for b in raw["rubrics"]
     ]
     parsed = _Prompt.model_validate(prompt)
-    required = ("",) if parsed.question_type == "extraction_only" else DIMS
+    required = ("",) if parsed.question_type == "extraction_only" else DIMENSIONS
     _guard(parsed.design_element in ELEMENTS and
            (parsed.design_element != "Others" or parsed.design_element_other.strip()) and
            sorted(r.dimension for r in parsed.rubrics) == sorted(required),
@@ -103,7 +102,7 @@ def _already_present(saved: dict, prompt: dict) -> bool:
     except (ValidationError, HTTPException):
         return False
     if original["question_type"] == "derivation_required":
-        original["rubrics"].sort(key=lambda b: DIMS.index(b["dimension"]))
+        original["rubrics"].sort(key=lambda b: DIMENSIONS.index(b["dimension"]))
     return {**original, "id": prompt["id"]} == prompt
 
 

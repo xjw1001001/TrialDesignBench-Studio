@@ -41,7 +41,7 @@ def _validate(payload: dict) -> list[dict]:
     return rows
 
 
-def score_task(payload: dict) -> dict:
+def score_task(payload: dict, *, config=None) -> dict:
     """Return an equally weighted question mean and pooled dimension scores."""
     diagnostic = None
     if isinstance(payload, dict) and set(payload) == {"criteria", "keyIds"}:
@@ -74,7 +74,7 @@ def score_task(payload: dict) -> dict:
 
     grades = []
     for qid, items in groups.items():
-        native = score_question(items)
+        native = score_question(items, config)
         grades.append(QuestionGrade(
             question_id=qid,
             question_type="derivation_required" if items[0].dimension else "extraction_only",
@@ -90,5 +90,5 @@ def score_task(payload: dict) -> dict:
             {"id": q.question_id, "score": q.score, "earned": q.earned_weight,
              "possible": q.possible_weight} for q in grades
         ],
-        "dimensions": dimension_means(grades),
+        "dimensions": dimension_means(grades, config),
     }

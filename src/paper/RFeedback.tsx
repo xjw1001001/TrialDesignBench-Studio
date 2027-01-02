@@ -10,6 +10,9 @@ const fields = [
 ] as const
 
 type Answer = Record<(typeof fields)[number][0], string>
+type Comparison =
+  | { scores: number[]; criteria: { text: string; marks: NonNullable<Review['marks']>[string][] }[] }
+  | { scores: null; checks: { text: string; marks: NonNullable<Review['grade']>['value']['verdicts'] }[] }
 type Feedback = {
   model: string
   before: Answer
@@ -19,11 +22,7 @@ type Feedback = {
   count: number
   running: boolean
   error: string
-  comparison?: {
-    model: string
-    scores: number[]
-    criteria: { text: string; marks: NonNullable<Review['marks']>[string][] }[]
-  }
+  comparison?: Comparison & { model: string }
 }
 
 const percent = (score: number) =>
@@ -61,7 +60,21 @@ function Compare({ data }: { data: Feedback }) {
           The model returned a different script. Studio ignored it and kept the executed script.
         </p>
       )}
-      {comparison && (
+      {comparison?.scores === null && (
+        <div className="stack">
+          <b>Original R comparison scores unavailable</b>
+          <small>This older edition saved the individual judgments from {comparison.model}.</small>
+          {comparison.checks.map(({ text, marks }) => (
+            <details key={marks[0].id}>
+              <summary>{marks.map((m) => m.verdict).join(' → ')} · {text}</summary>
+              {marks.map((mark, i) => (
+                <p key={i}><b>{i ? 'After' : 'Before'}</b> · {mark.id} · {mark.rationale}</p>
+              ))}
+            </details>
+          ))}
+        </div>
+      )}
+      {comparison?.scores && (
         <div className="stack">
           <b>Rubric score · {comparison.scores.map(percent).join(' → ')}</b>
           <small>Two independent calls to {comparison.model} with the same rubric and script.</small>
@@ -146,7 +159,7 @@ export function RFeedback({ url, onRefresh, readOnly }: Props) {
       <summary>
         R feedback ·{' '}
         {data?.comparison
-          ? data.comparison.scores.map(percent).join(' → ')
+          ? data.comparison.scores?.map(percent).join(' → ') ?? 'Recorded judgments'
           : readOnly
             ? 'View history'
             : 'Revise from output'}

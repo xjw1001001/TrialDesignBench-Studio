@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 from fastapi.testclient import TestClient
 
 from backend.harbor_service import VERSION, digest, read, write
+from backend.paper.store import digest as record_digest
 
 if __package__:
     from . import serve_paper_fixture as fixture
@@ -183,6 +184,72 @@ class PaperFeedback(unittest.TestCase):
         self.get(self.url.replace(self.paper, "/api/papers/absent"), 404)
         self.assertEqual(len(self.log), 1)
 
+    def freeze_paper(self, *, legacy=False):
+        self.app.state.ai.call = fixture.provider
+        for stage in ("answer", "judge"):
+            request = dict(stage=stage, ids=[q["id"] for q in self.get(self.paper)["edition"]["items"]])
+            self.send(self.paper, self.post(self.paper + "/preview", request), **request)
+        ordinary = self.get(self.paper)
+        for item, row in ordinary["reviews"].items():
+            self.post(self.paper + "/decision", dict(owner="Reviewer", itemId=item, note="Checked",
+                      gradeId=row["grade"]["receipt"]["id"]))
+        if legacy:
+            manifest = []
+            for item in ordinary["edition"]["items"]:
+                row = ordinary["reviews"][item["id"]]
+                manifest.append(dict(itemId=item["id"], revision=record_digest(item),
+                                     answer=row["answer"]["receipt"]["id"], grade=row["grade"]["receipt"]["id"]))
+            self.app.state.papers.db.record(ordinary["edition"]["id"], dict(
+                type="freeze", owner="Author", manifest=manifest))
+        else:
+            self.post(self.paper + "/freeze", dict(confirm=True, owner="Author"))
+        return ordinary
+
+    def test_frozen_paired_ratings_stay_distinct_and_never_use_the_current_scorer(self):
+        with patch("backend.paper.execution.DIMENSIONS", ("Inputs used", "Calculated value", "Method")):
+            self.replayed()
+        self.send(self.url, self.preview(), stage="r_feedback")
+        self.send(self.url, self.preview("r_compare"), stage="r_compare")
+        measured = self.get(self.url)
+        ordinary = self.freeze_paper()
+        with (patch("backend.paper.r_feedback.grade_summary", side_effect=AssertionError),
+              patch("backend.paper.api.grade_summary", side_effect=AssertionError)):
+            self.assertEqual(self.get(self.url), measured)
+            self.assertEqual(self.get(self.paper)["score"], ordinary["score"])
+            db = self.app.state.papers.db
+            events = db.events(ordinary["edition"]["id"])
+            with patch.object(db, "archive", return_value=(events, [])):
+                self.get(self.url, 409)
+        self.launch.assert_called_once()
+
+    def test_legacy_feedback_shows_raw_judgments_without_scoring_or_reducing(self):
+        with patch("backend.paper.execution.DIMENSIONS", ("Inputs used", "Calculated value", "Method")):
+            replay = self.replayed()
+        self.send(self.url, self.preview(), stage="r_feedback")
+        self.send(self.url, self.preview("r_compare"), stage="r_compare")
+        measured = self.get(self.url)
+        self.freeze_paper(legacy=True)
+        wb = self.app.state.papers
+        history, results = wb.jobs.archived(replay["versionId"])
+        verdicts = [r["value"]["verdicts"] for r in results if r["stage"] == "r_compare"]
+        with (patch("backend.paper.r_feedback.grade_summary", side_effect=AssertionError),
+              patch("backend.paper.r_feedback.reduced_marks", side_effect=AssertionError)):
+            saved = self.get(self.url)
+            self.assertEqual(saved["before"], measured["before"])
+            self.assertEqual(saved["after"], measured["after"])
+            self.assertIsNone(saved["comparison"]["scores"])
+            self.assertEqual([c["marks"] for c in saved["comparison"]["checks"]],
+                             [list(pair) for pair in zip(*verdicts, strict=True)])
+            with (patch.object(wb.jobs, "archived", return_value=(history, results)),
+                  patch.dict(verdicts[0][0], id="unknown")):
+                self.get(self.url, 409)
+            # A later paper calculation does not supply the missing R history.
+            source = self.get(self.paper)["scoreHistory"]["sourceHash"]
+            self.post(self.paper + "/recompute", dict(owner="Reviewer", confirm=True, sourceHash=source))
+            self.assertEqual(self.get(self.url), saved)
+        self.assertEqual(len(self.log), 4)
+        self.launch.assert_called_once()
+
     def test_mismatched_revision_cannot_be_graded(self):
         self.replayed()
         self.drift_call = 2
@@ -199,11 +266,11 @@ class PaperFeedback(unittest.TestCase):
         self.assertIsNone(self.get(self.paper)["score"])
 
     def test_frozen_replay_preserves_history_and_invalidates_open_preview(self):
-        original = self.replayed()
+        self.replayed()
         self.send(self.url, self.preview(), stage="r_feedback")
         view = self.get(self.url)
         preview = self.preview("r_compare")
-        self.app.state.papers.db.record(original["versionId"], dict(type="freeze", owner="Tester", manifest=[]))
+        self.freeze_paper(legacy=True)
         self.assertEqual(self.get(self.url), view)
         self.preview("r_compare", 409)
         self.post(self.url + "/runs", dict(stage="r_compare", ticket=preview["ticket"], confirm=True), 409)

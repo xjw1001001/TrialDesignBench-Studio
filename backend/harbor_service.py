@@ -21,11 +21,11 @@ from starlette.concurrency import run_in_threadpool
 from scripts.harbor_pair.contract import HARBOR_VERSION as VERSION
 from scripts.harbor_pair.contract import read_json
 
+from .compile_task import DIMENSIONS
 from .harbor_scoring import ARMS, _convert, judge_packets, score_pair, validate_answers
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "solver-skills/trial-design-reproduction/SKILL.md"
-DIMENSIONS = ("Inputs used", "Calculated value", "Method")
 ELEMENTS = ("Hypotheses/Endpoints", "Multiplicity control", "Interim analyses", "Sample size and power")
 
 

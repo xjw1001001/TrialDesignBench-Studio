@@ -21,7 +21,7 @@ from fastapi import HTTPException
 from ..ai_prompts import validate_result
 from ..ai_provider import Provider, ProviderError
 from ..ai_service import AIService, ROLE_FOR, _fingerprint, _require, _utc, single_response_hash
-from .store import encode, now as event_time
+from .store import encode, now as event_time, reader
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS paper_job_runs (
@@ -292,13 +292,24 @@ class PaperJobs:
 
     def history(self, version_id):
         with self._db() as db:
-            rows = db.execute("SELECT * FROM paper_job_runs WHERE version_id=? ORDER BY rowid DESC", (version_id,))
-            return [self._status(db, run) for run in rows]
+            return self._history(db, version_id)
+
+    def _history(self, db, version_id):
+        rows = db.execute("SELECT * FROM paper_job_runs WHERE version_id=? ORDER BY rowid DESC", (version_id,))
+        return [self._status(db, run) for run in rows]
 
     def results(self, version_id):
         with self._db() as db:
-            rows = db.execute("""SELECT j.job_key,r.stage,j.run_id,j.result,j.receipt
-                FROM paper_jobs j JOIN paper_job_runs r USING(run_id)
-                WHERE r.version_id=? AND j.status='completed' ORDER BY j.rowid""", (version_id,))
-            return [dict(key=r["job_key"], stage=r["stage"], runId=r["run_id"],
-                         value=json.loads(r["result"]), receipt=json.loads(r["receipt"])) for r in rows]
+            return self._results(db, version_id)
+
+    @staticmethod
+    def _results(db, version_id):
+        rows = db.execute("""SELECT j.job_key,r.stage,j.run_id,j.result,j.receipt
+            FROM paper_jobs j JOIN paper_job_runs r USING(run_id)
+            WHERE r.version_id=? AND j.status='completed' ORDER BY j.rowid""", (version_id,))
+        return [dict(key=r["job_key"], stage=r["stage"], runId=r["run_id"],
+                     value=json.loads(r["result"]), receipt=json.loads(r["receipt"])) for r in rows]
+
+    def archived(self, version_id):
+        with reader(self.path) as db:
+            return self._history(db, version_id), self._results(db, version_id)
