@@ -9,9 +9,12 @@ import re
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+if TYPE_CHECKING:
+    from trialdesignbench.schema import RubricSet
 
 _MAX_CRITERIA = 500
 DIMENSIONS = ("Inputs used", "Method", "Calculated value")
@@ -61,7 +64,36 @@ class _Intake(_Model):
     comparison: _Comparison
 
 
-def _validate(payload: dict) -> tuple[_Intake, bytes, str]:
+# Keep _Prompt closed. Both the original compiler and contribution validation use it.
+class _CriterionV2(_Criterion):
+    scoring: Literal["Add", "Deduct"]
+
+
+class _RubricV2(_Rubric):
+    criteria: list[_CriterionV2] = Field(min_length=1, max_length=_MAX_CRITERIA)
+
+
+class _PromptV2(_Prompt):
+    rubrics: list[_RubricV2] = Field(min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def require_credit(self):
+        # TDB permits penalty-only dimensions. Studio requires a denominator
+        # in every displayed dimension, including the extraction block.
+        if any(not any(c.scoring == "Add" for c in r.criteria) for r in self.rubrics):
+            raise ValueError("Each rubric dimension needs at least one Add criterion.")
+        return self
+
+
+class _ComparisonV2(_Comparison):
+    prompts: list[_PromptV2] = Field(min_length=1, max_length=100)
+
+
+class _IntakeV2(_Intake):
+    comparison: _ComparisonV2
+
+
+def _validate(payload: dict, *, model: type[_Intake] = _Intake) -> tuple[_Intake, bytes, str]:
     if not isinstance(payload, dict) or set(payload) != {"intake", "document"}:
         raise ValueError("Supply just one intake object and the source document text.")
     document = payload["document"]
@@ -77,7 +109,7 @@ def _validate(payload: dict) -> tuple[_Intake, bytes, str]:
     if "\x00" in document or b"\\u0000" in raw:
         raise ValueError("Remove null characters from the source and intake.")
     try:
-        intake = _Intake.model_validate(payload["intake"])
+        intake = model.model_validate(payload["intake"])
     except ValidationError as exc:
         issue = exc.errors(include_input=False, include_url=False)[0]
         if issue["type"] == "extra_forbidden":
@@ -105,23 +137,25 @@ def _validate(payload: dict) -> tuple[_Intake, bytes, str]:
             raise ValueError(f"Check the rubric dimensions for {prompt.id} against its question type.")
         count += sum(len(r.criteria) for r in prompt.rubrics)
     if count > _MAX_CRITERIA:
-        raise ValueError(f"Include at most {_MAX_CRITERIA} Add criteria per task.")
+        kind = "" if model is _IntakeV2 else "Add "
+        raise ValueError(f"Include at most {_MAX_CRITERIA} {kind}criteria per task.")
     return intake, raw, document
 
 
-def _preview(task_id: str, prompts: list[_Prompt], public: bytes, private: bytes) -> dict:
+def _preview(task_id: str, prompts: list[_Prompt], public: bytes, private: bytes, *, mixed=False) -> dict:
     instruction = public.decode("utf-8")
     questions = json.loads(private)["questions"]
     if [q["question"]["id"] for q in questions] != [p.id for p in prompts]:
         raise ValueError("The build changed question IDs. Check the exported questions.")
     criteria = []
     seen = set()
+    allowed = ("Add", "Deduct") if mixed else ("Add",)
     for question in questions:
         qid = question["question"]["id"]
         for rubric in question["rubrics"]:
             for item in rubric["criteria"]:
                 cid, text = item["criterion_id"], item["criterion"]
-                if not cid or cid in seen or item["scoring"] != "Add":
+                if not cid or cid in seen or item["scoring"] not in allowed:
                     raise ValueError(f"Check {qid} for duplicate IDs or unsupported scoring.")
                 seen.add(cid)
                 # TDB renders question strings as JSON and document text as Markdown.
@@ -133,7 +167,8 @@ def _preview(task_id: str, prompts: list[_Prompt], public: bytes, private: bytes
                     raise ValueError(f"A complete private criterion for {qid} appears in the public "
                                      "instruction. Reword it or remove it from the source or question.")
                 criteria.append({"id": cid, "question": qid, "dimension": rubric["dimension"],
-                                 "text": text, "importance": item["importance"]})
+                                 "text": text, "importance": item["importance"],
+                                 **({"scoring": item["scoring"]} if mixed else {})})
     if len(criteria) != sum(len(r.criteria) for p in prompts for r in p.rubrics):
         raise ValueError("The built criterion count differs from the submitted rubric.")
     return {
@@ -142,9 +177,7 @@ def _preview(task_id: str, prompts: list[_Prompt], public: bytes, private: bytes
     }
 
 
-def compile_task(payload: dict) -> dict:
-    """Validate a Studio intake, build with local TDB and return the author preview."""
-    intake, raw, document = _validate(payload)
+def _build(intake: _Intake, raw: bytes, document: str) -> tuple[str, bytes, bytes]:
     try:
         from trialdesignbench import build, dataset
         task_id = dataset.task_id_from_trial_id(intake.trial_id)
@@ -170,9 +203,53 @@ def compile_task(payload: dict) -> dict:
             public = (tasks / task_id / "instruction.md").read_bytes()
             private = (tasks / task_id / "tests" / "rubrics.json").read_bytes()
     except ValueError:
+        kind = "" if isinstance(intake, _IntakeV2) else "Add "
         raise ValueError("TrialDesignBench rejected the dataset. Check the source, questions "
-                         "and Add rubrics, then export again.") from None
+                         f"and {kind}rubrics, then export again.") from None
     except (OSError, AttributeError, TypeError):
         raise RuntimeError("Unable to build locally. Check the pinned TrialDesignBench "
                            "installation and access to temporary storage.") from None
+    return task_id, public, private
+
+
+def compile_task(payload: dict) -> dict:
+    """Validate an Add-only Studio intake and return the original author preview."""
+    intake, raw, document = _validate(payload)
+    task_id, public, private = _build(intake, raw, document)
     return _preview(task_id, intake.comparison.prompts, public, private)
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate fields in the private rubric.")
+    return fields
+
+
+def compile_private_bytes(payload: dict) -> tuple[dict, "RubricSet", bytes]:
+    """Internal v2 compiler. Keep both the model and the exact hashed bytes private."""
+    from .scoring_policy import resolve
+
+    _, policy = resolve()
+    if policy["scoringVersion"] != "2":
+        raise ValueError("Private mixed compilation requires the isolated v2 engine.")
+    from trialdesignbench import dataset
+    from trialdesignbench.schema import RubricSet
+
+    intake, raw, document = _validate(payload, model=_IntakeV2)
+    task_id, public, private = _build(intake, raw, document)
+    # Reconstruct the ordered mapping from the validated intake. Compare raw
+    # JSON before model defaults could fill in a missing nested schema marker.
+    submission = dataset.IntakeSubmission(Path("intake.json"), sha256(raw).hexdigest(), intake.model_dump())
+    _, groups = dataset.convert_prompts(submission)
+    rubric = RubricSet(task_id=task_id, trial_id=intake.trial_id, questions=groups)
+    if json.loads(private, object_pairs_hook=_unique_fields) != rubric.model_dump(mode="json"):
+        raise ValueError("The built private rubric differs from the ordered v2 intake.")
+    preview = _preview(task_id, intake.comparison.prompts, public, private, mixed=True)
+    return preview, rubric, private
+
+
+def compile_private(payload: dict) -> tuple[dict, "RubricSet"]:
+    """Build the author preview and the trusted rubric used by score_rubric."""
+    preview, rubric, _ = compile_private_bytes(payload)
+    return preview, rubric

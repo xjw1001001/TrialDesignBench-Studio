@@ -26,9 +26,15 @@ The default run generates a manifest-only legacy example in its own scratch dire
 
 ## Read the result
 
-- Normal exit 0 with `adapterPassed: true` means the scoped PR4 assertions passed. Check `candidateRestartIdentical`, `rollback`, and both database hashes. A passing adapter can still have `ready: false`.
+- Normal exit 0 with `adapterPassed: true` means the tested adapter assertions passed. Check `candidateRestartIdentical`, `rollback`, and both database hashes. A passing adapter can still have `ready: false`.
 - With `--require-ready`, a completed matrix with known blockers exits 2 and still emits the JSON report. A traceback means the test did not finish. Do not treat an incomplete run as evidence of compatibility.
-- Treat any `blockers` as reasons to keep 1.7.3 as default. New Harbor judgments, mixed criteria in public workflows, and upstream report validation of weights, missing versions and schema markers remain outside this adapter. Review any change in observed upstream behavior. Never update expected hashes automatically.
+- Treat any `blockers` as reasons to keep 1.7.3 as default. `v2.report` records the native reporter's behavior, including unsafe aggregates. `v2.reportGuard` tests the supported Studio entry point against both valid and invalid batches. Never update expected hashes automatically.
+
+## Private preview and verified reports
+
+In the isolated 1.8.0 shell set `STUDIO_SCORING_V2=1`. Run `python -I -B scripts/preview_scoring.py` and repeat with `--all-add`. Changing polarity keeps the public task and IDs stable but changes the private rubric hash. Custom verdicts require the hash from `--list-ids` and one `--verdict ID=VALUE` for every listed ID.
+
+For new private reports record the grading policy, task, exact artifact hashes and expected trial roster at production time with `backend.report_validation`. Keep the manifest digest in a separate trusted record. Use `python -I -B scripts/check_scoring_report.py SOURCE --manifest PRIVATE_JSON --manifest-sha256 TRUSTED_SHA256`. Do not derive trust from a digest supplied alongside an untrusted upload. Old grades without verifiable policy metadata remain readable as historical artifacts. They cannot be enrolled by guessing weights. Direct upstream `tdb report` lacks these Studio checks.
 
 ## Coverage
 

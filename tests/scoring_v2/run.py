@@ -110,6 +110,15 @@ def worker(action, work, tree):
         reporting.write_v1_grade(grade)
         result["history"] = history.seed(work, install["sha"])
     else:
+        import report_guard
+        from scripts.preview_scoring import preview
+        add, mixed = preview(all_add=True), preview()
+        assert add["instructionHash"] == mixed["instructionHash"]
+        assert add["criterionIds"] == mixed["criterionIds"] and add["rubricHash"] != mixed["rubricHash"]
+        assert add["scores"]["questions"][0]["score"] == .75
+        assert mixed["scores"]["questions"][0]["score"] == 2 / 3
+        result["privatePreview"] = dict(add=.75, mixed=2 / 3, polarityBound=True)
+        result["reportGuard"] = report_guard.run()
         result["history"] = history.candidate(work)
         result["report"] = reporting.run(major, legacy_grade=grade)
     return result
@@ -161,12 +170,19 @@ def matrix(args, work):
                                               "tests/scoring_v2/studio_reports.ts"],
                                              env=env, cwd=ROOT, input=json.dumps(handoff).encode(), timeout=60))
     blockers = candidate["history"]["blockers"] + candidate["intake"]["blockers"] + web["blockers"]
-    if candidate["report"]["mixed_weights"] == "accepted":
-        blockers.append("reject_mixed_weights_before_reporting")
-    if candidate["report"]["missing_version"] == "error_counted_as_zero":
-        blockers.append("quarantine_missing_versions_before_reporting")
-    if candidate["report"]["schema_marker_only_mismatch"] == "accepted":
-        blockers.append("validate_schema_before_reporting")
+    # Only Studio's preflighted entry point is eligible. Keep native CLI
+    # observations visible even after the paired protection checks pass.
+    guard = candidate["reportGuard"]
+    for key, reason in (
+        ("mixedWeightsBlocked", "reject_mixed_weights_before_reporting"),
+        ("missingVersionBlocked", "quarantine_missing_versions_before_reporting"),
+        ("schemaMismatchBlocked", "validate_schema_before_reporting"),
+    ):
+        if guard.get(key) is not True:
+            blockers.append(reason)
+    assert guard["harborMean"] == guard["standaloneMean"] == 2 / 3
+    assert all(guard[key] is True for key in
+               ("mixedWeightsBlocked", "missingVersionBlocked", "schemaMismatchBlocked"))
     assert candidate["arithmetic"]["adapter"]["cases"] == 4096
     assert not web["blockers"], web["blockers"]
     return dict(adapterPassed=True, ready=not blockers, blockers=blockers, v1=base, v2=candidate, legacyWriter=legacy,
