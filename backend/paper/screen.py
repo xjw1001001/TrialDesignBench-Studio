@@ -44,7 +44,7 @@ def _key(plan, slot, answer=None):
     return key if answer is None else key + ":" + answer["receipt"]["id"]
 
 
-def _comparison(item, plan, jobs):
+def _comparison(item, plan, jobs, *, legacy):
     entries, attempts = [], []
     unclear = False
     for slot, model in enumerate(plan["models"]):
@@ -61,24 +61,31 @@ def _comparison(item, plan, jobs):
         grade = jobs.get(("screen_judge", kept.get("grade") or _key(plan, slot, answer)))
         if not grade:
             continue
+        entry["grade"] = grade
+        if legacy:
+            continue
         marks = reduced_marks(item, grade["value"])
-        entry.update(grade=grade, marks=marks)
+        entry["marks"] = marks
         rows = [dict(c, verdict=marks[c["id"]]["verdict"]) for c in item["criteria"]]
         attempts.append(dict(model=model, requestedModel=receipt["requestedModel"], criteria=rows))
         # A split criterion can have both a failing and an unresolved check.
         unclear |= any(row["verdict"] == "unclear" for row in grade["value"]["verdicts"])
 
+    view = dict(id=plan["id"], at=plan["at"], owner=plan["owner"], itemId=item["id"],
+                models=plan["models"], keys=plan["keys"], entries=entries)
+    if legacy:
+        # The original grades exist, but the historical score and conclusion were never stored.
+        return dict(view, status="legacy")
     diagnostic = screen_models(plan["models"], attempts, plan["keys"])
     for entry in entries:
         result = diagnostic["models"].get(entry["model"])
         if result:
             entry.update(score=result["score"], conclusion=result["conclusion"])
     status = "check_judging" if unclear and len(attempts) == 2 else diagnostic["status"]
-    return dict(id=plan["id"], at=plan["at"], owner=plan["owner"], itemId=item["id"],
-                models=plan["models"], keys=plan["keys"], entries=entries, status=status)
+    return dict(view, status=status)
 
 
-def screens(v, events, current):
+def screens(v, events, current, *, legacy=False):
     """Project only this edition's screen jobs. Never use carried or ordinary results."""
     plans = {e["itemId"]: e for e in events if e["type"] == "screen"}
     if not plans:
@@ -93,7 +100,7 @@ def screens(v, events, current):
         plan = plans.get(item["id"])
         if not plan:
             continue
-        view = _comparison(item, plan, jobs)
+        view = _comparison(item, plan, jobs, legacy=legacy)
         note = notes.get(plan["id"])
         if note:
             view["decision"] = {k: note[k] for k in ("owner", "note", "at")}

@@ -76,7 +76,7 @@ function context(s: Session) {
   const q = s.draft.questions.find((v) => v.id === s.questionId)!
   const id = promptKey(s)
   const prompt = { ...serializeQuestion(q, 0, s.draft.category), id }
-  // Use the same dimension order as the release, including empty groups under review.
+  // The private panel prompt and saved panel snapshots have their own fixed order.
   const order = ['Inputs used', 'Calculated value', 'Method']
   prompt.rubrics.sort((a, b) => order.indexOf(a.dimension) - order.indexOf(b.dimension))
   return { id, q, prompt }

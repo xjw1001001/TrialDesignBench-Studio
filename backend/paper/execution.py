@@ -18,7 +18,8 @@ from scripts.harbor_pair.contract import validate
 
 from ..ai_service import single_response_hash
 from ..harbor_scoring import _convert, judge_packet, score_single, validate_submission
-from ..harbor_service import DIMENSIONS, ELEMENTS, VERSION, check, digest, launch, now, read, write
+from ..compile_task import DIMENSIONS
+from ..harbor_service import ELEMENTS, VERSION, check, digest, launch, now, read, write
 from ..solver_api import prepare_solver, validate_solver
 
 

@@ -160,7 +160,7 @@ test('difficulty is private authoring state and changing it invalidates only sug
   assert.equal(sessionDifficulty(rewind(initial, 0)), 'hard')
 })
 
-test('panel targets the selected original ID and correct release order without private answers or comments', async () => {
+test('panel preserves the original ID and private panel order without private answers or comments', async () => {
   const { trial, review, q } = await fixture()
   const s = {
     ...review,

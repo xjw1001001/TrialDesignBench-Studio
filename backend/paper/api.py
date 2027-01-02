@@ -11,12 +11,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from ..extract import MAX_PDF_BYTES, extract_document
-from . import screen
+from . import provenance, screen
 from .author import validate_items
 from .jobs import PaperJobs
 from .execution import PaperExecution, solver_payload
 from .packets import (answer_packet, document_for, draft_changes, grade_summary, import_items,
-                      judge_packet, pages_for, reduced_marks, study_payload)
+                      judge_packet, mark_key, pages_for, public_key, reduced_marks, study_payload)
 from .store import Papers, check, digest, encode
 
 Key = Annotated[str, Field(min_length=1, max_length=512, pattern=r"\S")]
@@ -78,6 +78,10 @@ class Seal(Body):
     confirm: bool
 
 
+class Recompute(Seal):
+    sourceHash: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class Replay(Body):
     itemId: Key
     runId: Key
@@ -102,15 +106,6 @@ def pick(v, ids):
     by_id = {q["id"]: q for q in v["items"]}
     check(len(ids) == len(set(ids)) and set(ids) <= by_id.keys(), "Select valid, distinct questions.")
     return [by_id[k] for k in ids]
-
-
-def public_key(item, docs, visible):
-    # No private author data participates in the public identity.
-    return digest([item["prompt"], docs["Protocol"], docs.get("SAP") if visible else None, "paper.single.v1"])
-
-
-def mark_key(item, answer):
-    return digest([answer["receipt"]["id"], judge_packet(item, answer["value"]["answers"][0])])
 
 
 def brief(info):
@@ -186,20 +181,27 @@ class Workbench:
                         row["findingId"] = r["receipt"]["id"]
         return reviews
 
-    def view(self, v, current=None):
+    def view(self, v, current=None, *, config=None, details=None):
         documents = self.documents(v)
         source_info = [
             dict(doc=doc, pages=len(body["pages"]), pdf=body.get("pdf"),
                  omitted=[i for i, text in enumerate(body["pages"], 1) if not text.strip()])
             for doc, body in documents.items()
         ]
-        history = self.jobs.history(v["id"])
-        if current is None:
-            current = self.jobs.results(v["id"])
-        events = self.db.events(v["id"])
+        events, records = self.db.archive(v["id"])
+        frozen = any(e["type"] == "freeze" for e in events)
+        if frozen or records:
+            history, current = self.jobs.archived(v["id"])
+            reviews, score, screens, archive = provenance.restore(v, events, current, records)
+        else:
+            archive = None
+            history = self.jobs.history(v["id"])
+            if current is None:
+                current = self.jobs.results(v["id"])
+            reviews = self.evaluate(v, v["carried"] + current)
+            score = grade_summary(v["items"], reviews, config=config, details=details)
+            screens = screen.screens(v, events, current)
         requests = {e["runId"]: e for e in events if e["type"] == "request"}
-        reviews = self.evaluate(v, v["carried"] + current)
-        score = grade_summary(v["items"], reviews)
         topics = v["topics"]
         proposals = []
         for r in current:
@@ -229,8 +231,8 @@ class Workbench:
                     row["decision"] = event
         return dict(edition={k: value for k, value in v.items() if k not in {"carried", "carriedDecisions", "topics"}},
                     sourceInfo=source_info, topics=topics, reviews=reviews, score=score, proposals=proposals[::-1], history=history,
-                    screens=screen.screens(v, events, current),
-                    events=events, frozen=any(e["type"] == "freeze" for e in events))
+                    screens=screens, events=events, frozen=frozen,
+                    **({"scoreHistory": archive} if archive else {}))
 
     def revise(self, v, body):
         self.idle(v)
@@ -308,7 +310,8 @@ class Workbench:
               "Wait for the current paper run or cancel it.", 409)
 
     def open(self, v):
-        check(not any(e["type"] == "freeze" for e in self.db.events(v["id"])),
+        events, records = self.db.archive(v["id"])
+        check(not records and not any(e["type"] == "freeze" for e in events),
               "Frozen version. Start a revision first.", 409)
 
     def requests(self, v, body):
@@ -404,7 +407,15 @@ class Workbench:
     def freeze(self, v, body):
         self.idle(v)
         check(body.confirm and v["items"], "Confirm a non-empty candidate.")
-        snapshot = self.view(v)
+        with self.db.writing(v["id"]) as db:
+            return self._seal(db, self.db.get(v["id"]), body)
+
+    def _seal(self, db, v, body):
+        self.idle(v)
+        current = self.jobs.results(v["id"])
+        config, policy = provenance.policy()
+        details = {}
+        snapshot = self.view(v, current, config=config, details=details)
         manifest = []
         docs = self.documents(v)
         for q in v["items"]:
@@ -416,8 +427,16 @@ class Workbench:
                 check(row.get("decision"), f"Record a review decision for {k}.")
             manifest.append(dict(itemId=k, revision=digest(q), answer=row["answer"]["receipt"]["id"],
                                  grade=row["grade"]["receipt"]["id"]))
-        self.db.record(v["id"], dict(type="freeze", owner=body.owner, manifest=manifest))
+        provenance.seal(self.db, db, v, body.owner, manifest, snapshot, current, details, config, policy)
         return {"ok": True}
+
+    def recompute(self, v, body):
+        check(body.confirm, "Confirm a separate local calculation.")
+        with self.db.writing(v["id"], frozen=True) as db:
+            v = self.db.get(v["id"])
+            self.documents(v)
+            _, results = self.jobs.archived(v["id"])
+            return provenance.recompute(self.db, db, v, self.db.events(v["id"]), results, body)
 
 
 def install_papers(app, read_payload, workspace, directory):
@@ -500,6 +519,11 @@ def install_papers(app, read_payload, workspace, directory):
     async def freeze(version: str, request: Request):
         body = await parsed(request, Seal)
         return await run_in_threadpool(guarded, wb.freeze, version, body)
+
+    @app.post("/api/papers/{version}/recompute")
+    async def recompute(version: str, request: Request):
+        body = await parsed(request, Recompute)
+        return await run_in_threadpool(guarded, wb.recompute, version, body)
 
     def run(version, body):
         with wb.service.lock:

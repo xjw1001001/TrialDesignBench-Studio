@@ -26,6 +26,7 @@ import { StudyHome, SourceInput } from './StudyHome'
 import { CoverageTable, DesignCoverage } from './DesignCoverage'
 import { questionCoverage } from './coverage'
 import { RefinePanel } from './RefinePanel'
+import { FrozenScores } from './FrozenScores'
 import { actionLabel, matchesResults, observations } from './refinement'
 import { put } from '../guided/state'
 import { topics as groups } from '../guided/studySet'
@@ -39,6 +40,7 @@ import type { Page, Paper, PaperItem, Proposal, Quote, Review, Run, Stage, Versi
 import './paper.css'
 
 const pct = (n: number) => Number((100 * n).toFixed(1)) + '%'
+const recordedScore = (n?: number) => n == null ? 'Score unavailable' : pct(n)
 const typeName = (q: PaperItem) => (q.kind === 'derivation_required' ? 'Derivation' : 'Extraction')
 const nChecks = (q: PaperItem) => q.criteria.reduce((n, c) => n + (c.checks.length || 1), 0)
 const missingDimensions = (q: PaperItem) =>
@@ -261,7 +263,7 @@ function Item({
         <>
           <div className="pw-between">
             <b>Blind answer · {r.answer?.receipt.model}</b>
-            <b>{r.score != null ? pct(r.score) : 'Awaiting grade'}</b>
+            <b>{r.grade ? recordedScore(r.score) : 'Awaiting grade'}</b>
           </div>
           <p className="pw-long">{a.answer}</p>
           {a.code && (
@@ -273,6 +275,14 @@ function Item({
           {r.grade && (
             <>
               <h3>Independent grade · {r.grade.receipt.model}</h3>
+              {!r.marks && (
+                <details>
+                  <summary>Recorded judgments</summary>
+                  {r.grade.value.verdicts.map((mark) => (
+                    <p key={mark.id}>{mark.id} · {mark.verdict} · {mark.rationale}</p>
+                  ))}
+                </details>
+              )}
               {r.finding && (
                 <div className="pw-quote">
                   <b>Evidence review</b>
@@ -690,7 +700,7 @@ function Desk({ version, trial, versions, query }: Params) {
               {before?.score != null && before.grade?.receipt.id !== r.grade?.receipt.id
                 ? pct(before.score) + ' → '
                 : ''}
-              {r.score != null ? pct(r.score) : r.grade ? 'Unscored' : r.answer ? 'To grade' : 'Not run'}
+              {r.grade ? recordedScore(r.score) : r.answer ? 'To grade' : 'Not run'}
             </b>
           </>
         )}
@@ -759,7 +769,7 @@ function Desk({ version, trial, versions, query }: Params) {
       {screen === 1 && (
         <div className="pw-between">
           <div className="pw-meta">
-            {score?.mean != null && (
+            {!frozen && score?.mean != null && (
               <>
                 <strong>{pct(score.mean)} average</strong>
                 <i />
@@ -845,6 +855,18 @@ function Desk({ version, trial, versions, query }: Params) {
       ) : null}
       {score?.unavailable && (
         <p className="warning">Install the local TrialDesignBench scorer to calculate scores.</p>
+      )}
+      {screen > 0 && data.scoreHistory && (
+        <FrozenScores
+          key={version}
+          history={data.scoreHistory}
+          disabled={disabled}
+          recompute={(sourceHash) => act(async () => {
+            await api(root + '/recompute', { owner: user, sourceHash, confirm: true })
+            await refresh()
+            toast('Separate calculation available in score history.')
+          })}
+        />
       )}
       {screen === 0 && (
         <>
@@ -1233,7 +1255,7 @@ function Desk({ version, trial, versions, query }: Params) {
                 )}
                 {old?.reviews[selected.id]?.grade && (
                   <small>
-                    V{old.edition.number} · {pct(old.reviews[selected.id].score ?? 0)}{' '}
+                    V{old.edition.number} · {recordedScore(old.reviews[selected.id].score)}{' '}
                     {old.reviews[selected.id].answer?.receipt.id === current.answer?.receipt.id
                       ? '· Same answer'
                       : '· Answer changed or pending'}

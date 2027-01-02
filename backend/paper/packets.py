@@ -88,6 +88,15 @@ def document_for(version, documents, item):
     return text
 
 
+def public_key(item, docs, visible):
+    # No private author data participates in the public identity.
+    return digest([item["prompt"], docs["Protocol"], docs.get("SAP") if visible else None, "paper.single.v1"])
+
+
+def mark_key(item, answer):
+    return digest([answer["receipt"]["id"], judge_packet(item, answer["value"]["answers"][0])])
+
+
 def answer_packet(document, item):
     # Local ID is deliberately constant. No numbering from another item or revision enters a request.
     return {"instruction": document, "questions": [{"id": "P-001", "prompt": item["prompt"]}]}
@@ -117,7 +126,7 @@ def reduced_marks(item, value):
             for cid, marks in grouped.items()}
 
 
-def grade_summary(items, reviews):
+def grade_summary(items, reviews, *, config=None, details=None):
     rows, keys = [], []
     for item in items:
         info = reviews[item["id"]]
@@ -131,10 +140,12 @@ def grade_summary(items, reviews):
     if not rows:
         return None
     try:
-        score = score_task({"criteria": rows})
+        score = score_task({"criteria": rows}, config=config)
     except RuntimeError:
         return {"unavailable": True}
-    for k, result in zip(keys, score["questions"]):
+    if details is not None:
+        details.update(score)
+    for k, result in zip(keys, score["questions"], strict=True):
         reviews[k]["score"] = result["score"]
     return dict(version=score["version"], graded=len(keys),
                 mean=score["mean"] if len(keys) == len(items) else None)

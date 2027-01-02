@@ -103,6 +103,24 @@ async function fixture(raw = record()) {
   return { trial, project, decision, replacement, reviews }
 }
 
+test('new derivation exports match compiler order and preserve the original intake order', async () => {
+  const prior = ['Inputs used', 'Calculated value', 'Method']
+  const raw = record()
+  const original = raw.comparison.prompts[0]
+  original.question_type = 'derivation_required'
+  original.rubrics = prior.map((dimension) => ({ ...original.rubrics[0], dimension }))
+  const { trial, project, decision, reviews } = await fixture(raw)
+  const q = decision.questions[0]
+  q.kind = 'derivation_required'
+  q.criteria = prior.map((dimension) => ({
+    ...q.criteria[0], id: dimension, text: 'Check ' + dimension, dimension,
+  }))
+  const release = assemble(trial, project, decision, [decision], reviews, username)
+  assert.deepEqual(release.rows[0].after.rubrics.map((r) => r.dimension), prior)
+  assert.deepEqual(release.rows[2].after.rubrics.map((r) => r.dimension),
+    ['Inputs used', 'Method', 'Calculated value'])
+})
+
 test('full diff carries untouched originals, preserves IDs, and strips private fields', async () => {
   const { trial, project, decision, replacement, reviews } = await fixture()
   const original = structuredClone(project)
@@ -164,7 +182,7 @@ test('unresolved source items remain in a draft export and are flagged for revie
   const release = assemble(trial, project, decision, [decision], reviews, username)
   assert.equal(release.comparison.prompts.length, 9)
   assert.ok(release.warnings.some((w) => w.includes('2 question')))
-  assert.deepEqual(release.rows[3].issues, ['Missing Calculated value', 'Missing Method'])
+  assert.deepEqual(release.rows[3].issues, ['Missing Method', 'Missing Calculated value'])
   assert.deepEqual(release.rows[7].issues, ['Specify Others'])
 })
 

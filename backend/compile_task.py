@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 _MAX_CRITERIA = 500
-_DIMENSIONS = ["Inputs used", "Method", "Calculated value"]
+DIMENSIONS = ("Inputs used", "Method", "Calculated value")
 _RESERVED = re.compile(r"(?:aux|con|prn|nul|com[0-9]|lpt[0-9])(?:\.|$)", re.I)
 _TrialId = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$")]
 _Text = Annotated[str, Field(min_length=1, max_length=16_000, pattern=r"\S")]
@@ -100,8 +100,8 @@ def _validate(payload: dict) -> tuple[_Intake, bytes, str]:
         if key in seen:
             raise ValueError(f"Remove the duplicate question in {prompt.id}.")
         seen.add(key)
-        expected = [""] if prompt.question_type == "extraction_only" else _DIMENSIONS
-        if [r.dimension for r in prompt.rubrics] != expected:
+        expected = ("",) if prompt.question_type == "extraction_only" else DIMENSIONS
+        if tuple(r.dimension for r in prompt.rubrics) != expected:
             raise ValueError(f"Check the rubric dimensions for {prompt.id} against its question type.")
         count += sum(len(r.criteria) for r in prompt.rubrics)
     if count > _MAX_CRITERIA:

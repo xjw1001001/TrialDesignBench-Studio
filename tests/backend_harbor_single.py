@@ -296,7 +296,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(attempt["status"], "scored")
         self.assertEqual(attempt["score"]["mean"], 1)
         self.assertEqual(
-            [c["criterionId"] for c in attempt["score"]["criteria"]], ["inputs", "total", "how"]
+            [c["criterionId"] for c in attempt["score"]["criteria"]], ["inputs", "how", "total"]
         )
         self.assertEqual(self.status(), {"attempt": attempt})
         with self.assertRaises(ValueError):

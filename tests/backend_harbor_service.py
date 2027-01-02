@@ -399,7 +399,7 @@ class HarborWorkflow(unittest.TestCase):
         self.assertEqual(pair["replay"]["control"]["reward"], 1)
         self.assertEqual(
             [(row["criterionId"], row["verdict"]) for row in scores["control"]["criteria"]],
-            [("inputs", "pass"), ("total", "fail"), ("how", "pass")],
+            [("inputs", "pass"), ("how", "pass"), ("total", "fail")],
         )
         self.service = HarborService(self.root, self.store, launcher=self.launcher)
         self.assertEqual(self.status(), {"pair": pair})

@@ -141,7 +141,7 @@ class PaperReplay(unittest.TestCase):
         outcome = self.runner.grade("version", self.key, reply, confirm=True)
         self.assertEqual(outcome["status"], "scored")
         self.assertEqual(outcome["score"]["mean"], 1)
-        self.assertEqual([c["criterionId"] for c in outcome["score"]["criteria"]], ["inputs", "total", "how"])
+        self.assertEqual([c["criterionId"] for c in outcome["score"]["criteria"]], ["inputs", "how", "total"])
         self.assertEqual(self.status(), outcome)
         with self.assertRaises(ValueError):
             self.runner.grade("version", self.key, reply, confirm=True)

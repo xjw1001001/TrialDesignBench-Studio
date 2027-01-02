@@ -11,6 +11,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from backend.paper.store import digest
+
 if __package__:
     from . import serve_paper_fixture as fixture
 else:
@@ -143,13 +145,47 @@ class PaperComparisonAPI(unittest.TestCase):
         self.post("/screen/decision", note, 409)
         self.post("/screen", dict(PLAN, screenId=screen_id), 409)
         self.post("/preview", answer, 409)
-        self.assertEqual(self.view()["screens"][ITEM], screen)
+        with patch("backend.paper.screen.screen_models", side_effect=AssertionError):
+            self.assertEqual(self.view()["screens"][ITEM], screen)
         items = regular["edition"]["items"]
         items[0]["criteria"][1]["text"] = fixture.FIX
         child = self.post("/revise", dict(items=items, sapIds=[], owner="SME", note="Correct the boundary."))
         self.base = "/api/papers/" + child["id"]
         self.assertEqual(self.view()["screens"], {})
         self.post("/preview", answer, 409)
+
+    @unittest.skipUnless(find_spec("trialdesignbench"), "Install the pinned TDB scorer")
+    def test_legacy_comparison_preserves_answers_judgments_and_note_without_scoring(self):
+        for stage in ("answer", "judge"):
+            self.run_preview(dict(stage=stage, ids=[ITEM]))
+        screen_id = self.lock()
+        for stage in ("screen_answer", "screen_judge"):
+            self.run_preview(dict(stage=stage, ids=[ITEM], screenId=screen_id))
+        self.post("/screen/decision", dict(itemId=ITEM, screenId=screen_id, owner="SME",
+                                           note="Check both explanations."))
+        before = self.view()
+        ordinary = before["reviews"][ITEM]
+        self.post("/decision", dict(itemId=ITEM, owner="SME", note="Reviewed baseline.",
+                                    gradeId=ordinary["grade"]["receipt"]["id"]))
+        edition = before["edition"]
+        manifest = [dict(itemId=ITEM, revision=digest(edition["items"][0]),
+                         answer=ordinary["answer"]["receipt"]["id"], grade=ordinary["grade"]["receipt"]["id"])]
+        db = self.client.app.state.papers.db
+        db.record(edition["id"], dict(type="freeze", owner="SME", manifest=manifest))
+        original = db.path.read_bytes()
+        with (patch("backend.paper.screen.screen_models", side_effect=AssertionError),
+              patch("backend.paper.screen.reduced_marks", side_effect=AssertionError),
+              patch("backend.paper.api.grade_summary", side_effect=AssertionError)):
+            archived = self.view()
+        self.assertIsNone(archived["score"])
+        expected = before["screens"][ITEM]
+        expected["status"] = "legacy"
+        for entry in expected["entries"]:
+            for field in ("marks", "score", "conclusion"):
+                del entry[field]
+        self.assertEqual(archived["screens"][ITEM], expected)
+        self.assertEqual(db.path.read_bytes(), original)
+        self.assertEqual(len(self.calls), 6)
 
     def test_plan_batch_checks_the_whole_catalog_and_keeps_role_defaults(self):
         ai, plan = self.ai, self.ai.plan

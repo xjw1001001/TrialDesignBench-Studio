@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
 import { ErrorBox, stamp } from '../core'
 import { api, base, errText } from './api'
-import type { ModelScreen, Paper, PaperItem, Stage } from './types'
+import type { ModelScreen, Paper, PaperItem, Review, Stage } from './types'
 import './compareModels.css'
 
 const advice = {
+  legacy: 'This older comparison has no saved scores or conclusion.',
   pending: 'Waiting for both grades.',
   check_judging: 'Some marks are unclear. Review the grading before drawing a conclusion.',
   revise:
@@ -151,21 +152,45 @@ function Setup({
   )
 }
 
+function RecordedJudgments({ grade }: { grade: NonNullable<Review['grade']> }) {
+  const rows = grade.value?.verdicts
+  if (
+    !Array.isArray(rows) ||
+    !rows.length ||
+    !rows.every(
+      (row) => typeof row?.id === 'string' && typeof row.verdict === 'string' && typeof row.rationale === 'string',
+    )
+  ) return <small>Recorded judgments unavailable.</small>
+  return rows.map((row, index) => (
+    <div key={index} className="pw-criterion">
+      <b>{row.id} · {row.verdict}</b>
+      <small>{row.rationale}</small>
+    </div>
+  ))
+}
+
 function Result({
   entry,
   question,
   keys,
+  legacy,
 }: {
   entry: ModelScreen['entries'][number]
   question: PaperItem
   keys: string[]
+  legacy: boolean
 }) {
-  const answer = entry.answer?.value.answers[0]
+  const saved = entry.answer?.value?.answers?.[0]
+  const answer = typeof saved?.answer === 'string' ? saved : undefined
   const result = entry.conclusion
   return (
     <div className="pw-model">
       <b>{entry.model}</b>
-      {result && entry.score != null ? (
+      {legacy ? (
+        <small>
+          {!answer ? 'Answer unavailable' : entry.grade ? 'Original score unavailable' : 'No grade saved'}
+        </small>
+      ) : result && entry.score != null ? (
         <div className="pw-line">
           <strong>{percent(entry.score)}</strong>
           <span className={result.status === 'pass' ? 'pw-pill' : 'pw-alert'}>
@@ -177,9 +202,12 @@ function Result({
       )}
       {answer && (
         <details>
-          <summary>Answer{entry.marks ? ' and marks' : ''}</summary>
+          <summary>
+            Answer{entry.marks ? ' and marks' : legacy && entry.grade ? ' and recorded judgments' : ''}
+          </summary>
           <p>{answer.answer}</p>
-          {answer.code && <pre>{answer.code}</pre>}
+          {typeof answer.code === 'string' && answer.code && <pre>{answer.code}</pre>}
+          {legacy && entry.grade && <RecordedJudgments grade={entry.grade} />}
           {entry.marks &&
             question.criteria.map((c) => {
               const mark = entry.marks![c.id]
@@ -265,7 +293,9 @@ export function CompareModels({
             return (
               <option key={x.id} value={x.id}>
                 {x.id}
-                {existing ? (existing.status === 'pending' ? ' · In progress' : ' · Compared') : ''}
+                {existing && ' · '}
+                {existing && (existing.status === 'legacy' ? 'Archived' :
+                  existing.status === 'pending' ? 'In progress' : 'Compared')}
                 {' · '}
                 {(x.label || x.prompt).slice(0, 100)}
               </option>
@@ -303,7 +333,13 @@ export function CompareModels({
         <>
           <div className="pw-pair">
             {plan.entries.map((entry) => (
-              <Result key={entry.model} entry={entry} question={q} keys={plan.keys} />
+              <Result
+                key={entry.model}
+                entry={entry}
+                question={q}
+                keys={plan.keys}
+                legacy={plan.status === 'legacy'}
+              />
             ))}
           </div>
           <details>
@@ -325,7 +361,7 @@ export function CompareModels({
                   <b>{plan.decision.owner}</b> · {plan.decision.note}
                 </p>
               )}
-              {!readOnly && (
+              {!readOnly && plan.status !== 'legacy' && (
                 <>
                   <textarea
                     aria-label="Comparison decision"
