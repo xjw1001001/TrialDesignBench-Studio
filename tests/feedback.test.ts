@@ -364,6 +364,10 @@ test('retest needs a later revision and respects stable IDs, public input and sa
     (r) => (r.answers['P-001'] = 'different answer'),
     (r) => (r.instructionHash = 'd'.repeat(64)),
     (r) => (r.taskId = 'other'),
+    (r) => (r.scores.version = ''),
+    (r) => (r.scores.version = '2'),
+    (r) => (r.scores.questions[0].possible = 9),
+    (r) => (r.links[0].criteria[0].importance = 'Low'),
   ]
   for (const change of reject) {
     const invalid = structuredClone(retest)

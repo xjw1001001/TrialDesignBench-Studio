@@ -22,7 +22,7 @@ from scripts.harbor_pair.contract import HARBOR_VERSION as VERSION
 from scripts.harbor_pair.contract import read_json
 
 from .compile_task import DIMENSIONS
-from .harbor_scoring import ARMS, _convert, judge_packets, score_pair, validate_answers
+from .harbor_scoring import ARMS, _convert, judge_packets, require_replay_v1, score_pair, validate_answers
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "solver-skills/trial-design-reproduction/SKILL.md"
@@ -137,6 +137,7 @@ def matched_receipts(pair, packets, submissions, ids, recent):
 
 
 def prepare(data, fields):
+    require_replay_v1()
     from trialdesignbench.build import OUTPUT_NOTE, default_template
 
     project = selected(data["projects"], fields["projectId"])
@@ -341,6 +342,9 @@ class HarborService:
                 return self.start(key, path)
             check(action in ("status", "answer", "grade"), "Unknown Harbor action.")
             state = read(path / "state.json")
+            # An incompatible runtime must never mark a valid pending run failed.
+            if state["pair"]["status"] not in ("scored", "failed"):
+                require_replay_v1()
             try:
                 self.refresh(path, state)
                 if state["pair"]["status"] == "prepared":

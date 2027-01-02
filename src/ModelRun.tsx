@@ -4,6 +4,7 @@ import { AIAction, type Receipt } from './ai'
 import { useApp, uid, now, stamp, ErrorBox, download, Modal, ActionRow } from './core'
 import type { Compiled, Mapping, Report, Scores } from './calibration'
 import { requestLocal, scoreInput } from './calibration'
+import { priorRating } from './scoreCompatibility'
 import {
   answerPayload,
   judgePayload,
@@ -303,15 +304,7 @@ export function ModelRun({
 export function aiTrace(r: Report, data: ReturnType<typeof useApp>['data']) {
   const grade = data.aiGrades?.find((g) => g.id === r.gradeId)
   const attempt = data.aiAttempts?.find((a) => a.id === (grade?.attemptId || r.attemptId))
-  const prior =
-    grade &&
-    data.calibrations?.find(
-      (s) =>
-        s.mode === 'ai' &&
-        s.time < r.time &&
-        s.gradeId !== r.gradeId &&
-        data.aiGrades?.some((g) => g.id === s.gradeId && g.attemptId === grade.attemptId),
-    )
+  const prior = grade && attempt ? priorRating(r, data, attempt, grade) : undefined
   return { grade, attempt, prior }
 }
 export const reportKind = (r: Report) =>

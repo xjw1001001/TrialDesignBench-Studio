@@ -6,6 +6,7 @@ import { addCriteria, blindGrade, readGrade, type Challenge } from '../critic'
 import type { Question } from '../types'
 import {
   caseIssue,
+  guidedScore,
   letter,
   latest,
   lockStress,
@@ -41,7 +42,8 @@ const labels = {
 }
 const target = (c: Challenge) => (c.expected === 'accept' ? 'Full credit' : 'Lose points')
 type Result = ReturnType<typeof latest>
-const points = (r: Result) => (r?.score ? r.score.earned + '/' + r.score.possible : '—')
+const points = (r: Result, history = false) =>
+  r?.score && (history || guidedScore(r.score)) ? r.score.earned + '/' + r.score.possible : '—'
 const gradeSource = (r: NonNullable<Result>) => r.receipt?.model || 'Manual'
 const message = {
   mismatch: 'Unexpected score',
@@ -337,7 +339,7 @@ function Breakdown({
   return (
     <div className="wf-criterion">
       <b>
-        {title} · {points(result)} · {gradeSource(result)}
+        {title} · {points(result, true)} · {gradeSource(result)}
       </b>
       <div>
         <small>
@@ -384,11 +386,15 @@ export function Stress({
   const current = latest(round, index)
   const control = cases.findIndex((x, i) => x.kind === 'correct' && !state?.retired?.[i])
   const retired = state?.retired?.[index]
-  const compare = baseline
+  const candidate = baseline
     ? latest(baseline, index)
     : control !== index
       ? latest(round, control)
       : undefined
+  const compare =
+    (candidate?.score && !guidedScore(candidate.score)) || (current?.score && !guidedScore(current.score))
+      ? undefined
+      : candidate
   const canEdit = !readOnly && user.trim() && change
   const summary = stressSummary(state, q, protocol, revision)
   const missing =
@@ -409,8 +415,8 @@ export function Stress({
         )}
       </div>
       <small>
-        Synthetic answers only. TDB scores Add criteria and ignores Deduct. These checks stay out of
-        benchmark scores.
+        Synthetic answers only. This diagnostic uses scoring v1 and Add criteria only. Deduct rows
+        are excluded. These checks stay out of benchmark scores.
       </small>
       {missing && !!missing.length && (
         <p className="warning">
@@ -494,6 +500,9 @@ export function Stress({
             <p>
               Retired by {retired.by} · {stamp(retired.at)} · {retired.reason}
             </p>
+          )}
+          {current?.score && !guidedScore(current.score) && (
+            <p className="warning">Saved score excluded. Rate again with scoring v1 to compare results.</p>
           )}
           {!retired && outcome(c, current) === 'mismatch' && (
             <div className="warning">

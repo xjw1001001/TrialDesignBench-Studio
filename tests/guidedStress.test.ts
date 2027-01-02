@@ -214,6 +214,7 @@ test('local scoring sends only ordered Add verdicts and metadata, rejecting malf
   const [url, init] = request.mock.calls[0].arguments
   assert.equal(url, '/api/score')
   assert.equal(init.method, 'POST')
+  assert.equal(init.headers['X-Studio-Scoring-Version'], '1')
   assert.deepEqual(JSON.parse(init.body), {
     criteria: [
       {
@@ -230,4 +231,30 @@ test('local scoring sends only ordered Add verdicts and metadata, rejecting malf
     Response.json({ version: '1', questions: [{ id: 'P-002', earned: 1, possible: 1, score: 1 }] }),
   )
   await assert.rejects(scoreMarks(revised, marks(revised, 'pass', 'fail')), /Local scoring failed/)
+})
+
+test('Guided Add diagnostics reject other scoring versions and keep saved results read-only', async (t) => {
+  const questions = [{ id: 'P-001', earned: 2, possible: 2, score: 1 }]
+  const request = t.mock.method(globalThis, 'fetch')
+  request.mock.mockImplementationOnce(async () => Response.json({ detail: 'Incompatible' }, { status: 409 }))
+  await assert.rejects(scoreMarks(q, initial.marks), /1\.7\.3/)
+  for (const packet of [
+    { version: '2', questions }, { questions }, { version: 'unknown', questions },
+    { version: '1', schemaVersion: '2', questions },
+    { version: '1', questions: [{ ...questions[0], penalty: 0 }] },
+  ]) {
+    request.mock.mockImplementationOnce(async () => Response.json(packet))
+    await assert.rejects(scoreMarks(q, initial.marks), /scoring v1/)
+  }
+  const score = { ...initial.score, version: '2' }
+  assert.throws(() => recordStress(before, q, { ...initial, score }, 'doc', 1), /scoring v1/)
+  const historical = structuredClone(before)
+  historical.rounds[0].results[0].score = score
+  const original = structuredClone(historical)
+  const status = stressStatus(historical, q, 'doc', 1)
+  assert.equal(status.complete, false)
+  assert.equal(status.scored, 1)
+  assert.equal(status.mismatches, 0)
+  assert.doesNotMatch(stressSummary(historical, q, 'doc', 1), /B omission/)
+  assert.deepEqual(historical, original)
 })

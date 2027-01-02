@@ -151,6 +151,15 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
     @app.post("/api/score")
     async def score_endpoint(request: Request):
         from .score_task import score_task
+        from .scoring_policy import channel
+        # A caller can require a version but can never select the engine.
+        expected = request.headers.get("X-Studio-Scoring-Version")
+        if expected is not None:
+            try:
+                if expected != channel():
+                    raise HTTPException(409, "Use the scoring version required by this workflow.")
+            except ValueError as exc:
+                raise HTTPException(409, str(exc)) from exc
         return await run_offline(request, score_task, 1024 * 1024)
 
     @app.post("/api/extract")
@@ -221,9 +230,60 @@ def validate_and_write(store: WorkspaceStore, raw: bytes) -> JSONResponse:
             exists = {item["id"]: item for item in incoming.get(collection, [])}
             if any(exists.get(item["id"]) != item for item in before["data"].get(collection, [])):
                 raise HTTPException(422, "Saved attempts, reviews and scores are append-only.")
+        # Existing scorecards are immutable, even when the installed scorer changes.
+        # Never resolve an engine just to browse or save unrelated work.
+        saved_cards = before["data"].get("calibrations", [])
+        prior = {item["id"] for item in saved_cards}
+        added = [item for item in incoming.get("calibrations", []) if item["id"] not in prior]
+        if added:
+            from .score_task import verify_new_v1
+            from .scoring_policy import resolve
+            try:
+                config, policy = resolve()
+            except (ValueError, RuntimeError) as exc:
+                raise HTTPException(409, "Reconnect the pinned scoring environment before saving scores.") from exc
+            # The AI review opens the first card for a grade. Keep existing
+            # archives readable, but never prepend another score for that grade.
+            scored_grades = {card["gradeId"] for card in saved_cards if card["mode"] == "ai"}
+            for card in added:
+                score = card["scores"]
+                if score["version"] != policy["scoringVersion"] or (
+                        score["version"] == "2" and score["weights"] != policy["weights"]):
+                    raise HTTPException(409, "Save new scorecards with the active scoring version and weights.")
+                if card["mode"] == "ai":
+                    if card["gradeId"] in scored_grades:
+                        raise HTTPException(422, "This AI grade already has a saved scorecard.")
+                    scored_grades.add(card["gradeId"])
+                # v2 cards carry the weights needed for offline validation in Scorecard.
+                if score["version"] == "1":
+                    try:
+                        verify_new_v1(card, config)
+                    except ValueError as exc:
+                        raise HTTPException(422, "Check the scorecard against its Add criteria and verdicts.") from exc
         history = before["data"].get("feedback", [])
         if incoming.get("feedback", [])[:len(history)] != history:
             raise HTTPException(422, "Saved feedback events are append-only.")
+        # Check new links even when both scorecards were saved previously. Leave
+        # historical links intact and use only the frozen scores, never the active scorer.
+        retests = [e for e in incoming.get("feedback", [])[len(history):] if "retestId" in e]
+        if retests:
+            referenced = {e[key] for e in retests for key in ("reportId", "retestId")}
+            rules = {}
+            for card in incoming["calibrations"]:
+                if card["id"] not in referenced:
+                    continue
+                scores = card["scores"]
+                # Snapshot validates unique targets and aligns links with scored rows.
+                for q, row in zip(card["links"], scores["questions"], strict=True):
+                    for c in q["criteria"]:
+                        key = (card["id"], q["questionId"], c["criterionId"])
+                        rules[key] = (scores["version"], scores.get("weights"), row["possible"], c["importance"])
+            for event in retests:
+                target = (event["questionId"], event["criterionId"])
+                original = rules[event["reportId"], *target]
+                if original[0] not in {"1", "2"} or original != rules[event["retestId"], *target]:
+                    raise HTTPException(422, "Retest with the same known scoring version, weights, "
+                                             "question total and criterion importance.")
         return JSONResponse(store.write(snapshot.version, incoming))
     except StaleWrite as exc:
         return JSONResponse({"detail": str(exc), "version": exc.version}, status_code=409)

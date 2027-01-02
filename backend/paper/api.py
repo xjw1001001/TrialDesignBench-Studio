@@ -16,7 +16,7 @@ from .author import validate_items
 from .jobs import PaperJobs
 from .execution import PaperExecution, solver_payload
 from .packets import (answer_packet, document_for, draft_changes, grade_summary, import_items,
-                      judge_packet, mark_key, pages_for, public_key, reduced_marks, study_payload)
+                      judge_packet, mark_key, pages_for, public_key, reduced_marks, require_add_only, study_payload)
 from .store import Papers, check, digest, encode
 
 Key = Annotated[str, Field(min_length=1, max_length=512, pattern=r"\S")]
@@ -148,6 +148,9 @@ class Workbench:
         contents = dict(sources=sources, protocolHash=doc["hash"], items=items, origins=origins, baseline=body.baseline,
                         sapIds=[q["id"] for q in items] if body.shareSap else [],
                         defaultSap=body.shareSap, carried=[], topics=[], retired=[])
+        if provenance.channel() == "2":
+            provenance.policy()
+            contents["scoreChannel"] = "2"
         validate_items(items, pages_for(self.documents(dict(contents, project=body.project, trial=body.trial))),
                        prior=items)
         v = self.db.append(body.project, body.trial, body.owner,
@@ -194,6 +197,8 @@ class Workbench:
             history, current = self.jobs.archived(v["id"])
             reviews, score, screens, archive = provenance.restore(v, events, current, records)
         else:
+            require_add_only(v)
+            provenance.require_channel(v)
             archive = None
             history = self.jobs.history(v["id"])
             if current is None:
@@ -235,6 +240,8 @@ class Workbench:
                     **({"scoreHistory": archive} if archive else {}))
 
     def revise(self, v, body):
+        require_add_only(v)
+        provenance.require_channel(v)
         self.idle(v)
         current = self.jobs.results(v["id"])
         info = self.view(v, current)
@@ -302,6 +309,8 @@ class Workbench:
                         sapIds=body.sapIds, defaultSap=default_sap,
                         carried=eligible, carriedDecisions=decisions, topics=info["topics"] if sources == v["sources"] else [],
                         proposal=body.proposal, retired=v["retired"] + [q["id"] for q in v["items"] if q["id"] not in ids])
+        if "scoreChannel" in v:
+            contents["scoreChannel"] = v["scoreChannel"]
         child = self.db.append(v["project"], v["trial"], body.owner, body.note, contents, v)
         return {"id": child["id"]}
 
@@ -310,6 +319,8 @@ class Workbench:
               "Wait for the current paper run or cancel it.", 409)
 
     def open(self, v):
+        require_add_only(v)
+        provenance.require_channel(v)
         events, records = self.db.archive(v["id"])
         check(not records and not any(e["type"] == "freeze" for e in events),
               "Frozen version. Start a revision first.", 409)
@@ -411,6 +422,8 @@ class Workbench:
             return self._seal(db, self.db.get(v["id"]), body)
 
     def _seal(self, db, v, body):
+        require_add_only(v)
+        provenance.require_channel(v)
         self.idle(v)
         current = self.jobs.results(v["id"])
         config, policy = provenance.policy()

@@ -2,10 +2,17 @@ import { useMemo, useState } from 'react'
 import { ArrowUpRight, ChartColumn, Download, Play } from 'lucide-react'
 import { download, PageTitle, stamp, useApp } from './core'
 import { compareRuns, evaluationSets, type EvaluationSet } from './evaluationMetrics'
+import { isV2Scores, type Scores } from './calibration'
 import './evaluationLab.css'
 
 const pct = (score: number) => (score * 100).toFixed(1) + '%'
 const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's')
+function scoringLabel(scores: Scores) {
+  const version = 'Scoring v' + scores.version
+  if (!isV2Scores(scores)) return version
+  const { High, Medium, Low } = scores.weights
+  return version + ' · High ' + High + ', Medium ' + Medium + ', Low ' + Low
+}
 
 function Results({ group }: { group: EvaluationSet }) {
   const [section, choose] = useState<'Questions' | 'Decisions'>('Questions')
@@ -86,14 +93,14 @@ function Results({ group }: { group: EvaluationSet }) {
         <details>
           <summary>Comparison rules</summary>
           <p className="hint">
-            Each comparison uses the same public task, private rubric, scoring version, decision
-            mapping and judge. A changed rubric or a different judge creates a separate comparison.
+            Each comparison uses the same public task, private rubric, scoring version, weights,
+            decision mapping and judge.
             Shared model names may hide configuration or version changes. Treat small differences as
             descriptive.
           </p>
           <p className="hint">
             Task {result.taskId} · Instructions {result.instructionHash.slice(0, 12)} · Rubric{' '}
-            {result.rubricHash.slice(0, 12)} · Scoring v{result.scoringVersion}
+          {result.rubricHash.slice(0, 12)} · {scoringLabel(sample.scores)}
           </p>
         </details>
       </section>
@@ -282,7 +289,7 @@ export function EvaluationLab() {
                     return (
                       <option key={s.id} value={s.id}>
                         {i + 1} · {count(s.runs.length, 'response')} · {s.judge} · Task{' '}
-                        {r.instructionHash.slice(0, 7)} · Rubric {r.rubricHash.slice(0, 7)}
+                        {r.instructionHash.slice(0, 7)} · Rubric {r.rubricHash.slice(0, 7)} · {scoringLabel(r.scores)}
                       </option>
                     )
                   })}
@@ -333,7 +340,7 @@ export function EvaluationLab() {
         <p className="hint lab-note">
           {pending > 0 && count(pending, 'saved response') + ' awaiting a scorecard. '}
           {excluded > 0 && count(excluded, 'scorecard') + ' excluded. '}
-          Simulations, pasted answers and scorecards without a verified response link are excluded.
+          Simulations, pasted answers and scorecards without a verified response link or a supported scoring version are excluded.
           This page reads local results and sends no model requests.
         </p>
       </div>

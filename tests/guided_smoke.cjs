@@ -175,13 +175,34 @@ async function test() {
     await btn('Apply draft and rubric').click()
     await model('Preview AI critique')
     await model('Preview model answer')
+    // Retain the judge receipt if the scorer cannot honor the v1 contract.
+    // A reload must wait for a manual retry and never contact the judge again.
+    let scoringCalls = 0
+    await p.route('**/api/score', async (route) => {
+      assert.equal(route.request().headers()['x-studio-scoring-version'], '1')
+      if (++scoringCalls === 1)
+        return route.fulfill({ json: { version: '2', questions: [
+          { id: 'P-001', earned: 8, possible: 8, score: 1 },
+        ] } })
+      return route.continue()
+    })
     await model('Preview grading')
+    await btn('Retry TDB scoring').waitFor()
+    const judged = calls.length
+    await reload(2)
+    await btn('Retry TDB scoring').waitFor()
+    assert.equal(scoringCalls, 1)
+    await btn('Retry TDB scoring').click()
     await id('draft-grade')
       .getByText(/points/)
       .first()
       .waitFor()
+    assert.equal(scoringCalls, 2)
+    assert.equal(calls.length, judged)
     await reload(2)
     await id('draft-grade').first().waitFor()
+    assert.equal(scoringCalls, 2)
+    await p.unroute('**/api/score')
     const original = await id('wf-prompt').inputValue()
     await id('wf-prompt').fill(original + ' edited')
     assert.equal(await btn('Preview grading').count(), 0)

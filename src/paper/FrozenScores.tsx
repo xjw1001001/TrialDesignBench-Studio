@@ -15,10 +15,15 @@ function Details({ entry }: { entry: SavedScore }) {
         Weights · {['High', 'Medium', 'Low'].map((name) => name + ' ' + policy.weights[name]).join(' · ')}
       </p>
       <small>Source revision · {policy.revision || 'Unknown'}</small>
+      {policy.scoringVersion === '2' && entry.rubricPenalty != null && (
+        <p>Schema v{policy.schemaVersion} · Mean score lost to deductions · {percent(entry.rubricPenalty)}</p>
+      )}
       {items.map((q) => (
         <div className="pw-between" key={q.itemId}>
           <span>{q.itemId}</span>
-          <span>{q.earned} / {q.possible} · {percent(q.score)}</span>
+          <span>
+            {q.penalty == null ? q.earned : `(${q.earned} − ${q.penalty})`} / {q.possible} · {percent(q.score)}
+          </span>
         </div>
       ))}
     </>
@@ -62,7 +67,10 @@ export function FrozenScores({ history, disabled, recompute }: {
       {confirm && (
         <div className="pw-calculation">
           <p>
-            Use the installed scorer on the saved judgments and rubric. This saves a separate local result.
+            {original
+              ? 'Use the edition’s scoring version on the saved judgments and rubric.'
+              : 'Use scoring v1 on the saved judgments and rubric. The original scoring version is unknown.'}
+            {' '}This saves a separate local result.
             The frozen record stays unchanged. No model requests will be sent.
           </p>
           <div className="pw-line">

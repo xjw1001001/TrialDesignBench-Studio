@@ -785,7 +785,7 @@ test('strong screens use frozen outcomes, independent identities and first attem
           score,
           earned: score * 10,
           possible: 10,
-          version: 'fixture',
+          version: '1',
           conclusion: {
             status: verdict,
             passed: verdict === 'pass' ? 1 : 0,
@@ -814,6 +814,23 @@ test('strong screens use frozen outcomes, independent identities and first attem
       resolution: { by: owner, at: '2026-02-02', reason: 'Peer to verify', receipts, status },
     },
   ]
+  assert.equal(result().resolved, true)
+  const preserved = structuredClone(s.draftRuns)
+  for (const version of ['2', '', 'unknown']) {
+    b.grades[0].score.version = version
+    assert.equal(result().status, 'incompatible')
+    assert.equal(result().next, undefined)
+    assert.equal(result().resolved, false)
+    a.grades[0].score.version = version
+    assert.equal(result().status, 'incompatible')
+    a.grades[0].score.version = '1'
+  }
+  b.grades[0].score.version = '1'
+  Object.assign(b.grades[0].score, { possible: 8, earned: 8 })
+  assert.equal(result().status, 'incompatible')
+  assert.equal(result().resolved, false)
+  Object.assign(b.grades[0].score, { possible: 10, earned: 10 })
+  assert.deepEqual(s.draftRuns, preserved)
   assert.equal(result().resolved, true)
   s.draftRuns = [make(models[0], 'fail', 0.91), b, a]
   assert.equal(result().status, 'revise')

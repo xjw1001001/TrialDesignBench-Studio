@@ -145,8 +145,14 @@ export function conclusionFor(
   }
 }
 
-// Only Add IDs, weights, dimensions and verdicts go to the local TrialDesignBench scorer.
-// An invalid full release (e.g. a missing dimension) can still be probed diagnostically.
+// The Guided judge only sees Add rows. Never present that projection as a v2 score.
+const guidedVersion = '1'
+export function guidedScore(score?: StressScore) {
+  return score?.version === guidedVersion &&
+    !['schemaVersion', 'packageVersion', 'revision', 'weights', 'rubricPenalty', 'penalty', 'counts']
+      .some((key) => key in score)
+}
+
 export async function scoreMarks(
   q: Question,
   marks: Mark[],
@@ -162,14 +168,20 @@ export async function scoreMarks(
   }))
   const response = await fetch('/api/score', {
     method: 'POST',
-    headers: { 'X-Studio-Client': 'local', 'Content-Type': 'application/json' },
+    headers: {
+      'X-Studio-Client': 'local',
+      'Content-Type': 'application/json',
+      'X-Studio-Scoring-Version': guidedVersion,
+    },
     body: JSON.stringify({ criteria }),
   })
   const result = await response.json().catch(() => null)
   const row = result?.questions?.[0]
+  if (response.status === 409 ||
+      (response.ok && (!guidedScore(result) || row?.penalty !== undefined || row?.counts !== undefined)))
+    throw Error('Guided diagnostics require scoring v1. Retry with TrialDesignBench 1.7.3.')
   if (
     !response.ok ||
-    !result?.version ||
     result?.questions?.length !== 1 ||
     row?.id !== 'P-001' ||
     !Number.isFinite(row.earned) ||
@@ -202,6 +214,7 @@ export function recordStress(
 ): StressState {
   if (!state.locked || !state.cases[result.index]) throw Error('Lock test cases before grading.')
   if (state.retired?.[result.index]) throw Error('Retired tests keep their original ratings.')
+  if (result.score && !guidedScore(result.score)) throw Error('Guided diagnostics require scoring v1.')
   checkedMarks(q, result.marks)
   if (
     result.receipt &&
@@ -221,7 +234,7 @@ export function recordStress(
 }
 
 export function outcome(c: Challenge, r?: StressResult) {
-  if (!r?.score) return 'pending'
+  if (!r?.score || !guidedScore(r.score)) return 'pending'
   if (r.marks.some((m) => m.verdict === 'unclear')) return 'unclear'
   return (r.score.earned === r.score.possible) === (c.expected === 'accept') ? 'match' : 'mismatch'
 }
@@ -263,7 +276,7 @@ export function stressSummary(
     const retired = state.retired?.[i]
     if (retired) return [letter(i) + ' retired by ' + retired.by + ' · ' + retired.reason]
     const r = latest(round, i)
-    if (!r?.score) return []
+    if (!r?.score || !guidedScore(r.score)) return []
     const expected = c.expected === 'accept' ? 'full credit' : 'loss'
     const points = `${r.score.earned}/${r.score.possible}`
     const source = r.receipt?.model || 'manual'

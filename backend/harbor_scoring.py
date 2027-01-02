@@ -15,6 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from . import scoring_policy
 from .compile_task import _Prompt
 from .score_task import score_task
 
@@ -143,7 +144,17 @@ def validate_submission(prompt: dict, answer: dict) -> None:
     _artifacts(_convert(prompt).question, answer)
 
 
+def require_replay_v1(version="1"):
+    """Existing Harbor checkpoints bind v1 judge requests, including unversioned ones."""
+    _, policy = scoring_policy.resolve()
+    if version != "1" or policy["scoringVersion"] != "1":
+        raise ValueError(
+            "Harbor replay and judging require scoring v1. Reopen this run with the original 1.7.3 environment."
+        )
+
+
 def _prepare(prompt, answers, context):
+    require_replay_v1()
     graded = _convert(prompt)
     from trialdesignbench.judge import (
         JUDGE_SYSTEM_PROMPT,

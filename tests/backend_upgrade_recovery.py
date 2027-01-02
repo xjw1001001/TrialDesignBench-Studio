@@ -38,6 +38,15 @@ def write_baseline(root, *, legacy_replay=False):
             raise RuntimeError("The baseline package was not loaded from STUDIO_TDB_BASELINE.")
         if tdb.__version__ != "1.7.2":
             raise RuntimeError("Expected Studio's previous 1.7.2 build.")
+        # Only this synthetic writer may use the retired pin. Production never
+        # honors STUDIO_TDB_BASELINE as an alternative scoring environment.
+        with patch.multiple("backend.scoring_policy", V1_VERSION="1.7.2",
+                            V1_REVISION="8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634"):
+            return _write_records(root, legacy_replay)
+    return _write_records(root, legacy_replay)
+
+
+def _write_records(root, legacy_replay):
     protocol, _ = papers.seed(root)
     api = open_paper(root)
     try:

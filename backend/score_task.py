@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from .scoring_policy import resolve
+
 _FIELDS = {"id", "question", "importance", "dimension", "verdict"}
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*(?:/[A-Za-z0-9][A-Za-z0-9._:-]*)*")
 _DIMENSIONS = {"", "extraction", "Inputs used", "Method", "Calculated value"}
@@ -52,16 +54,69 @@ def score_task(payload: dict, *, config=None) -> dict:
         diagnostic = conclusion(rows, payload["keyIds"])
     else:
         rows = _validate(payload)
-    try:
-        from trialdesignbench.scoring import (
-            SCORING_VERSION, dimension_means, score_question, task_rubric_score,
-        )
-        from trialdesignbench.schema import CriterionResult, QuestionGrade
-    except ImportError as exc:
-        raise RuntimeError(
-            "Manual scoring needs TrialDesignBench. Install it from requirements-dev.txt "
-            "or add its src directory to PYTHONPATH, then restart Studio."
-        ) from exc
+    config, policy = resolve(config)
+    card = _score(rows, {}, config, policy)
+    return {**({"conclusion": diagnostic} if diagnostic else {}), **card}
+
+
+def verify_new_v1(card, config):
+    """Verify a proposed new card before append. Never apply to stored history."""
+    rows = []
+    for link in card["links"]:
+        for c in link["criteria"]:
+            if c.get("scoring", "Add") != "Add" or c["question"] != link["question"]:
+                raise ValueError("Invalid Add mapping.")
+            rows.append(dict(id=c["id"], question=c["question"], dimension=c["dimension"],
+                             importance=c["importance"], verdict=card["verdicts"][c["id"]]))
+    if score_task({"criteria": rows}, config=config) != card["scores"]:
+        raise ValueError("Proposed scores differ from the scoring contract.")
+
+
+def score_rubric(rubric, verdicts: dict[str, str], *, config=None) -> dict:
+    """Internal v2 arithmetic for a server-owned RubricSet. Never accept rubric data from /api/score."""
+    config, policy = resolve(config)
+    if policy["scoringVersion"] != "2":
+        raise ValueError("Scoring a mixed rubric requires the isolated v2 engine.")
+    from trialdesignbench.schema import RubricSet
+
+    if not isinstance(rubric, RubricSet) or not isinstance(verdicts, dict):
+        raise ValueError("A private RubricSet and verdicts keyed by criterion ID are required.")
+    rows, kinds, questions = [], {}, set()
+    for group in rubric.questions:
+        q = group.question
+        if q.id in questions or not group.rubrics:
+            raise ValueError("Each question needs a unique ID and a nonempty rubric.")
+        questions.add(q.id)
+        if any(r.schema_version != "2" for r in (rubric, group, q, *group.rubrics)):
+            raise ValueError("A v2 rubric cannot mix schema versions.")
+        has_credit = False
+        for block in group.rubrics:
+            if not block.criteria or (block.dimension == "") != (q.question_type == "extraction_only"):
+                raise ValueError("Check rubric dimensions and question type.")
+            if block.dimension == "extraction":
+                raise ValueError("Use an empty dimension for an extraction rubric.")
+            for criterion in block.criteria:
+                key = criterion.criterion_id
+                if criterion.schema_version != "2" or criterion.scoring not in ("Add", "Deduct"):
+                    raise ValueError("Each criterion requires schema v2 and an explicit scoring kind.")
+                if key in kinds or key not in verdicts:
+                    raise ValueError("Supply exactly one verdict for each distinct criterion ID.")
+                kinds[key] = criterion.scoring
+                has_credit |= criterion.scoring == "Add"
+                rows.append(dict(id=key, question=q.id, importance=criterion.importance,
+                                 dimension=block.dimension, verdict=verdicts[key]))
+        if not has_credit:
+            raise ValueError("Every scored question requires at least one Add criterion.")
+    if kinds.keys() != verdicts.keys():
+        raise ValueError("Unknown verdict ID for the supplied rubric.")
+    return _score(_validate({"criteria": rows}), kinds, config, policy)
+
+
+def _score(rows, kinds, config, policy):
+    from trialdesignbench.scoring import dimension_means, score_question, task_rubric_score
+    from trialdesignbench.schema import CriterionResult, QuestionGrade
+
+    v2 = policy["scoringVersion"] == "2"
 
     groups: dict[str, list[CriterionResult]] = {}
     for row in rows:
@@ -69,7 +124,7 @@ def score_task(payload: dict, *, config=None) -> dict:
         groups.setdefault(qid, []).append(CriterionResult(
             criterion_id=row["id"], question_id=qid, importance=row["importance"],
             dimension="" if row["dimension"] == "extraction" else row["dimension"],
-            scoring="Add", verdict=row["verdict"], rationale="Manual calibration",
+            scoring=kinds[row["id"]] if kinds else "Add", verdict=row["verdict"], rationale="Manual calibration",
         ))
 
     grades = []
@@ -81,14 +136,21 @@ def score_task(payload: dict, *, config=None) -> dict:
             design_element="Others", status="scored", score=native.score,
             earned_weight=native.earned, possible_weight=native.possible,
             counts=native.counts, criteria=tuple(items),
+            **({"penalty_weight": native.penalty} if v2 else {}),
         ))
-    return {
-        **({"conclusion": diagnostic} if diagnostic else {}),
-        "version": str(SCORING_VERSION),
+    result = {
+        "version": policy["scoringVersion"],
         "mean": task_rubric_score(grades),
         "questions": [
             {"id": q.question_id, "score": q.score, "earned": q.earned_weight,
-             "possible": q.possible_weight} for q in grades
+             "possible": q.possible_weight,
+             **({"penalty": q.penalty_weight, "counts": q.counts} if v2 else {})} for q in grades
         ],
         "dimensions": dimension_means(grades, config),
     }
+    if v2:
+        from trialdesignbench.scoring import task_rubric_penalty
+        result.update(schemaVersion=policy["schemaVersion"], packageVersion=policy["packageVersion"],
+                      revision=policy["revision"], weights=policy["weights"],
+                      rubricPenalty=task_rubric_penalty(grades))
+    return result
