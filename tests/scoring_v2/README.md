@@ -42,6 +42,7 @@ For new private reports record the grading policy, task, exact artifact hashes a
 | --- | --- |
 | `run.py` | Real paired installs, 64 Studio Add verdict combinations per release, candidate restart, report assembly and promotion check |
 | `history.py` | Frozen paper, original receipts and rubric, separate calculation, draft, legacy record, corrupted snapshot, model comparisons, R feedback, pending and completed replays, rollback |
+| `../backend_paper_mixed.py` | Real v2 mixed Paper flow with fictional replies, penalty, screen, a polarity change that invalidates the grade, a separate result and read-only recovery |
 | `arithmetic.py` | 4,096 native Add and Deduct combinations per release, verdicts, unanswered items, score floor, signed display weights, invalid configuration weights, dimensions, reward and schema |
 | `intake.py` | Public instruction and solver payload, private rubric bytes, criterion mapping, import, judge packet and local contribution checks |
 | `studio_reports.ts` | Actual Guided handoff from Python intake, grouping, direct comparison, agreement and feedback on synthetic scorecards |

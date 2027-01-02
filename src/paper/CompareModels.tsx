@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowRight, Check, LoaderCircle } from 'lucide-react'
 import { ErrorBox, stamp } from '../core'
 import { api, base, errText } from './api'
+import { isKey, verdictLabel } from './scoring'
 import type { ModelScreen, Paper, PaperItem, Review, Stage } from './types'
 import './compareModels.css'
 
@@ -53,7 +54,7 @@ function Setup({
   const [status, connect] = useState<Connection>()
   const [models, setModels] = useState(plan?.models || ['', ''])
   const [error, report] = useState('')
-  const criteria = question.criteria.filter((c) => c.importance === 'High')
+  const criteria = question.criteria.filter(isKey)
   const [keys, choose] = useState(plan?.keys || (criteria.length === 1 ? [criteria[0].id] : []))
   const practice = status?.models.answer === 'offline-fixture'
   const planAccount = status?.kind === 'chatgpt'
@@ -118,7 +119,7 @@ function Setup({
       </small>
       <ErrorBox error={error || (duplicate ? 'Choose two different models.' : '')} />
       <fieldset>
-        <legend>Key decisions · Choose 1–2 High criteria</legend>
+        <legend>Key decisions · Choose 1–2 High Add criteria</legend>
         {criteria.map((c) => (
           <label key={c.id} className="pw-check">
             <input
@@ -215,7 +216,7 @@ function Result({
                 <div key={c.id} className="pw-criterion">
                   <b>
                     {keys.includes(c.id) ? 'Key · ' : ''}
-                    {mark.verdict}
+                    {c.scoring ? c.scoring + ' · ' + verdictLabel(c, mark.verdict) : mark.verdict}
                   </b>{' '}
                   · {c.text}
                   {mark.checks.map((m, i) => (
@@ -259,7 +260,7 @@ export function CompareModels({
       r.stage.startsWith('screen_') && r.items.some((i) => i.key.startsWith(q.id + ':' + plan?.id + ':')),
   )
   const left = plan?.entries.filter((e) => !e.answer).length
-  const eligible = q.criteria.some((c) => c.importance === 'High')
+  const eligible = q.criteria.some(isKey)
   const complete = plan?.status !== 'pending'
   async function save(value: { models: string[]; keys: string[] } | { note: string }) {
     wait(true)
@@ -313,7 +314,7 @@ export function CompareModels({
         <p>No comparison for this version.</p>
       ) : !eligible ? (
         <div className="pw-callout">
-          This rubric has no High criteria. Choose another question or review the rubric before comparing
+          This rubric has no High Add criteria. Choose another question or review the rubric before comparing
           models.
           {!readOnly && (
             <button className="link" onClick={edit}>

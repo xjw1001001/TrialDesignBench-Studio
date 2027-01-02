@@ -33,6 +33,8 @@ import { topics as groups } from '../guided/studySet'
 import { Execution } from './Execution'
 import { CompareModels } from './CompareModels'
 import { ItemEditor } from './ItemEditor'
+import { scoringVersion } from '../scoringVersion'
+import { isKey, missingDimensions, scoreBreakdown, verdictLabel } from './scoring'
 import { experimentLabels, RunPreview, type Preview } from './RunPreview'
 import { handoff } from './handoff'
 import { needsDecision, paperUrl, studiesPath, studyTab, studyTabs, studyTabUrl } from './navigation'
@@ -43,8 +45,6 @@ const pct = (n: number) => Number((100 * n).toFixed(1)) + '%'
 const recordedScore = (n?: number) => n == null ? 'Score unavailable' : pct(n)
 const typeName = (q: PaperItem) => (q.kind === 'derivation_required' ? 'Derivation' : 'Extraction')
 const nChecks = (q: PaperItem) => q.criteria.reduce((n, c) => n + (c.checks.length || 1), 0)
-const missingDimensions = (q: PaperItem) =>
-  q.kind === 'derivation_required' && new Set(q.criteria.map((c) => c.dimension)).size < 3
 function stable(value: unknown) {
   return JSON.stringify(value, (_, item) =>
     item && typeof item === 'object' && !Array.isArray(item)
@@ -150,13 +150,13 @@ function Comparison({ before, item }: { before?: PaperItem; item: PaperItem }) {
       {before?.criteria
         .filter((c) => !item.criteria.some((n) => n.id === c.id))
         .map((c) => (
-          <del key={c.id}>{c.text}</del>
+          <del key={c.id}>{c.scoring ?? 'Add'} · {c.text}</del>
         ))}
       {item.criteria.map((c) => {
         const old = before?.criteria.find((x) => x.id === c.id)
         const render = (x: typeof c) => (
           <>
-            {x.importance} · {x.dimension} {x.text}
+            {x.scoring ?? 'Add'} · {x.importance} · {x.dimension} {x.text}
             {x.checks.map((s) => (
               <div key={s}>↳ {s}</div>
             ))}
@@ -265,6 +265,7 @@ function Item({
             <b>Blind answer · {r.answer?.receipt.model}</b>
             <b>{r.grade ? recordedScore(r.score) : 'Awaiting grade'}</b>
           </div>
+          {r.grade && r.penalty != null && <p>{scoreBreakdown(r)}</p>}
           <p className="pw-long">{a.answer}</p>
           {a.code && (
             <details>
@@ -311,9 +312,15 @@ function Item({
           <small>
             {q.criteria.length} weighted criteria · {nChecks(q)} checks
           </small>
+          {q.criteria.some(c => c.scoring === 'Deduct') && (
+            <small>
+              Only Add criteria contribute to possible points. A failed Deduct removes its weight
+              once. Pass and unclear have no penalty. The net score stops at zero.
+            </small>
+          )}
           {missingDimensions(q) && (
             <p className="warning">
-              The imported rubric has an empty derivation dimension. Complete it before formal release.
+              A derivation dimension needs an Add criterion. Complete it before formal release.
             </p>
           )}
           {q.criteria.map((c, i) => {
@@ -321,7 +328,7 @@ function Item({
             return (
               <div className="pw-criterion" key={c.id}>
                 <small>
-                  #{i + 1} · {c.importance} {c.dimension} {m && ' · ' + m.verdict.toUpperCase()}
+                  #{i + 1} · {c.scoring ?? 'Add'} · {c.importance} {c.dimension} {m && ' · ' + verdictLabel(c, m.verdict)}
                 </small>
                 <p>{c.text}</p>
                 {c.checks.length > 0 && <small>All checks share the original weight.</small>}
@@ -353,7 +360,7 @@ function Item({
                 <option value="">Whole question</option>
                 {q.criteria.map((c, i) => (
                   <option key={c.id} value={c.id}>
-                    {i + 1} · {c.text.slice(0, 95)}
+                    {i + 1} · {c.scoring ?? 'Add'} · {c.text.slice(0, 95)}
                   </option>
                 ))}
               </select>
@@ -556,6 +563,8 @@ function Desk({ version, trial, versions, query }: Params) {
       </div>
     )
   const { edition: v, proposals, reviews, topics, history, score, frozen } = data
+  const originalChannel = v.scoreChannel ?? '1'
+  const mismatch = originalChannel !== scoringVersion()
   const items = v.items
   const latest = history[0]
   const proposal = proposals.find((p) => p.id === proposalId)
@@ -589,6 +598,7 @@ function Desk({ version, trial, versions, query }: Params) {
   const screen = items.length ? studyTab(params) : 0
   const maxVersion = versions.find((x) => x.paper === v.paper)
   const historic = maxVersion && maxVersion.id !== v.id
+  const canRevise = !historic && !mismatch
   const ids = (a: PaperItem[]) => a.map((q) => q.id)
   function openItem(q: PaperItem, view = 'detail') {
     problem('')
@@ -697,7 +707,9 @@ function Desk({ version, trial, versions, query }: Params) {
             {needsDecision(r) && <span className="pw-alert">Review</span>}
             {r.decision && <span className="pw-pill">Reviewed</span>}
             <b>
-              {before?.score != null && before.grade?.receipt.id !== r.grade?.receipt.id
+              {before?.score != null && before.grade?.receipt.id !== r.grade?.receipt.id &&
+                (old?.edition.scoreChannel ?? '1') === originalChannel &&
+                same(prior.find(x => x.id === q.id)?.criteria, q.criteria)
                 ? pct(before.score) + ' → '
                 : ''}
               {r.grade ? recordedScore(r.score) : r.answer ? 'To grade' : 'Not run'}
@@ -717,7 +729,7 @@ function Desk({ version, trial, versions, query }: Params) {
   const comparisons = Object.values(data.screens ?? {})
   const lastScreen = comparisons.find((p) => p.status === 'pending') ?? comparisons.at(-1)
   const preferred = items.find((q) => q.id === lastScreen?.itemId) ??
-    items.find((q) => q.criteria.some((c) => c.importance === 'High')) ?? items[0]
+    items.find((q) => q.criteria.some(isKey)) ?? items[0]
   const canFreeze =
     !!items.length &&
     !pending.length &&
@@ -743,6 +755,7 @@ function Desk({ version, trial, versions, query }: Params) {
               ? items.length + (items.length === 1 ? ' question' : ' questions') + ' · V' + v.number
               : 'New question set'}
           </span>
+          {v.scoreChannel === '2' && <span className="pw-pill">Scoring v2</span>}
         </div>
         <div className="pw-line pw-actions">
           <button className="pw-link" onClick={openSources}>
@@ -826,6 +839,11 @@ function Desk({ version, trial, versions, query }: Params) {
         </div>
       )}
       <ErrorBox error={error} />
+      {mismatch && (
+        <p className="pw-callout">
+          Saved scores are shown as recorded. Reopen with scoring v{originalChannel} to revise or recompute.
+        </p>
+      )}
       {running ? (
         <div className="pw-callout pw-between">
           <span>
@@ -860,7 +878,7 @@ function Desk({ version, trial, versions, query }: Params) {
         <FrozenScores
           key={version}
           history={data.scoreHistory}
-          disabled={disabled}
+          disabled={disabled || mismatch}
           recompute={(sourceHash) => act(async () => {
             await api(root + '/recompute', { owner: user, sourceHash, confirm: true })
             await refresh()
@@ -1100,7 +1118,7 @@ function Desk({ version, trial, versions, query }: Params) {
           </div>
           {frozen ? (
             <p>
-              Saved locally. Open a question for peer review or to edit a new version. Freezing does not
+              Saved locally. Open a question for peer review. Freezing does not
               approve or publish any question.
             </p>
           ) : (
@@ -1161,6 +1179,7 @@ function Desk({ version, trial, versions, query }: Params) {
       {modal === 'editor' && selected && (
         <ItemEditor
           item={selected}
+          mixed={v.scoreChannel === '2' && !mismatch}
           pages={pages}
           close={close}
           save={async (q) => {
@@ -1286,7 +1305,7 @@ function Desk({ version, trial, versions, query }: Params) {
                     toast('Decision recorded.')
                   }}
                 />
-                {!historic && (
+                {canRevise && (
                   <div className="pw-between">
                     {frozen && (
                       <button className="link" onClick={() => show('editor')}>
@@ -1391,8 +1410,9 @@ function Desk({ version, trial, versions, query }: Params) {
                 ))}
                 <p>
                   Only the approved source text and one question are sent for each blind answer. The grader
-                  receives that answer, inert code and criterion text with dimensions. Scoring weights stay
-                  local.
+                  receives that answer, inert code and criterion text with dimensions.
+                  {v.scoreAdapter === 'paper.mixed.v2' && ' Explicit rubrics also include Add and Deduct labels.'}
+                  {' '}Scoring weights stay local.
                 </p>
               </>
             )}
@@ -1658,7 +1678,7 @@ function Desk({ version, trial, versions, query }: Params) {
                     </details>
                   ))}
                 </details>
-                {!historic && (
+                {canRevise && (
                   <SourceInput
                     query={query}
                     trial={trial}
@@ -1677,7 +1697,7 @@ function Desk({ version, trial, versions, query }: Params) {
                       Authors can use the SAP. Allow answering models to see the SAP for selected questions
                       only. Changed public materials require fresh answers.
                     </p>
-                    {!historic && (
+                    {canRevise && (
                       <div className="pw-line">
                         <button className="link" onClick={() => allow(ids(items))}>
                           All questions
@@ -1696,7 +1716,7 @@ function Desk({ version, trial, versions, query }: Params) {
                     <label className="pw-check">
                       <input
                         type="checkbox"
-                        disabled={!!historic}
+                        disabled={!canRevise}
                         checked={shareNew}
                         onChange={(e) => setShareNew(e.target.checked)}
                       />
@@ -1707,7 +1727,7 @@ function Desk({ version, trial, versions, query }: Params) {
                         <input
                           type="checkbox"
                           checked={sapIds.includes(q.id)}
-                          disabled={!!historic}
+                          disabled={!canRevise}
                           onChange={(e) =>
                             allow(e.target.checked ? [...sapIds, q.id] : sapIds.filter((id) => id !== q.id))
                           }
@@ -1717,7 +1737,7 @@ function Desk({ version, trial, versions, query }: Params) {
                     ))}
                   </>
                 )}
-                {!historic && (
+                {canRevise && (
                   <button
                     className="btn"
                     disabled={disabled || !source}

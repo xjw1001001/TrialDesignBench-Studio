@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { stamp } from '../core'
 import type { SavedScore, ScoreHistory } from './types'
+import { scoreBreakdown } from './scoring'
 
 const percent = (n: number) => Number((100 * n).toFixed(1)) + '%'
 
@@ -22,7 +23,7 @@ function Details({ entry }: { entry: SavedScore }) {
         <div className="pw-between" key={q.itemId}>
           <span>{q.itemId}</span>
           <span>
-            {q.penalty == null ? q.earned : `(${q.earned} − ${q.penalty})`} / {q.possible} · {percent(q.score)}
+            {scoreBreakdown(q) ?? `${q.earned} / ${q.possible} · ${percent(q.score)}`}
           </span>
         </div>
       ))}

@@ -104,6 +104,57 @@ test('historical sparse Add rows keep their source IDs across a leading deductio
   assert.throws(() => handoff(project, trial, [decision], 'Reviewer', edition, item), /criterion IDs/)
 })
 
+test('a v2 mixed paper preserves IDs, edits and removals without duplicating penalties', async () => {
+  const { trial, project, decision, original, edition, item } = await fixture()
+  edition.scoreChannel = '2'
+  edition.scoreAdapter = 'paper.mixed.v2'
+  const origin = edition.origins[item.id]
+  const [start, penalty] = original.criteria
+  original.criteria = [penalty, start]
+  origin.criterionIds = ['penalty', 'start']
+  const add = { ...item.criteria[0], id: 'C002', scoring: 'Add' as const }
+  const deduct = { ...penalty, id: 'C001', text: 'Invents a different visit.', checks: [] }
+  item.criteria = [add, deduct]
+  const before = structuredClone(original)
+  const send = () => handoff(project, trial, [decision], 'Reviewer', edition, item)
+  const held = () => send().heldDraft!.questions[0].criteria
+  assert.deepEqual(held().map(c => [c.id, c.scoring]), [['start', 'Add'], ['penalty', 'Deduct']])
+  assert.equal(held()[1].text, deduct.text)
+  item.criteria = [{ ...add, scoring: 'Deduct' }, { ...deduct, scoring: 'Add' }]
+  assert.deepEqual(held().map(c => [c.id, c.scoring]), [['start', 'Deduct'], ['penalty', 'Add']])
+  item.criteria = [add]
+  assert.deepEqual(held().map(c => c.id), ['start'])
+  item.criteria = [add, { ...deduct, checks: ['a', 'b'] }]
+  assert.throws(send, /single verdict/)
+  item.criteria = [add, { ...deduct, scoring: undefined }]
+  assert.throws(send, /every criterion/)
+  item.criteria = [deduct]
+  assert.throws(send, /one Add/)
+  item.criteria = [{ ...add, id: 'C001' }, { ...deduct, id: 'C002' }]
+  assert.throws(send, /criterion IDs/)
+  item.criteria = [add, deduct]
+  origin.criterionIds = ['start', 'penalty']
+  assert.throws(send, /criterion IDs/)
+  origin.criterionIds = ['penalty', 'start']
+  delete edition.scoreAdapter
+  assert.throws(send, /verified scoring v2/)
+  assert.deepEqual(original, before)
+})
+
+test('a new mixed question transfers exactly one weighted parent per criterion', async () => {
+  const { trial, project, edition, item } = await fixture()
+  edition.scoreChannel = '2'
+  edition.scoreAdapter = 'paper.mixed.v2'
+  edition.origins = {}
+  item.criteria[0].scoring = 'Deduct'
+  item.criteria[1].scoring = 'Add'
+  const work = handoff(project, trial, [], 'Reviewer', edition, item)
+  const criteria = question(work).criteria
+  assert.deepEqual(criteria.map(c => c.scoring), ['Deduct', 'Add'])
+  assert.equal(new Set(criteria.map(c => c.id)).size, 2)
+  assert.equal(criteria.some(c => 'checks' in c), false)
+})
+
 test('a fresh item enters authoring without carrying scores, completed checks or approvals', async () => {
   const { trial, project, edition, item, data } = await fixture()
   const added = { ...item, id: 'N-01' }

@@ -12,6 +12,7 @@ from backend.ai_service import AIService
 from backend.paper import screen
 from backend.paper.api import Stage, Workbench
 from backend.paper.store import Papers, encode
+from backend.scoring_policy import channel
 
 
 class ScreenTests(unittest.TestCase):
@@ -35,6 +36,8 @@ class ScreenTests(unittest.TestCase):
                              dict(id="extra", dimension="", text="Explains the range.", importance="Low", checks=[]),
                          ])
         self.contents = dict(items=[self.item], sources=sources, sapIds=[], carried=[], topics=[])
+        if channel() == "2":
+            self.contents["scoreChannel"] = "2"
         self.v = self.wb.db.append("project", "trial", "author", "draft", self.contents)
         self.plan = dict(itemId="N-05", owner="reviewer", models=["model-a", "model-b"], keys=["decisive"])
 

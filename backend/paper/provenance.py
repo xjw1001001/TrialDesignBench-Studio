@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from ..scoring_policy import channel, resolve
 from . import screen
-from .packets import check_rows, grade_summary, mark_key, public_key, reduced_marks, require_add_only
+from .packets import MIXED_ADAPTER, check_rows, grade_summary, mark_key, public_key, reduced_marks, require_rubric
 from .r_feedback import freeze_ratings
 from .store import check, digest, encode, now
 
@@ -18,12 +18,13 @@ def require_channel(v):
           "Reopen this edition in its original scoring environment to continue.", 409)
 
 
-def policy():
+def policy(v=None):
     try:
         config, info = resolve()
     except ValueError as exc:
         check(False, str(exc), 409)
-    return config, dict(info, adapter="paper.add.v" + info["scoringVersion"])
+    adapter = (v or {}).get("scoreAdapter", "paper.add.v" + info["scoringVersion"])
+    return config, dict(info, adapter=adapter)
 
 
 def _bound_reviews(v, event, results):
@@ -113,6 +114,10 @@ def seal(store, db, v, owner, manifest, view, results, details, config, provenan
         check(all(row[role] == view["reviews"][k][role] for role in ("answer", "grade")), _INVALID, 409)
     # Preserve the exact effective rubric, including order, split checks and Studio IDs.
     rubric = [{"itemId": q["id"], "kind": q["kind"], "criteria": q["criteria"]} for q in v["items"]]
+    if provenance["adapter"] == MIXED_ADAPTER:
+        for item, q in zip(rubric, v["items"], strict=True):
+            item["sourceCriterionIds"] = v["origins"].get(q["id"], {}).get("criterionIds", [])
+            item["checkMapping"] = [[cid, row["id"]] for cid, row in check_rows(q)]
     record = dict(id=key, edition=v["id"], kind="original", format=1, at=at, owner=owner,
                   binding=_binding(v, [*view["events"], frozen], results), rubric=rubric,
                   rubricHash=digest(rubric), manifestHash=digest(manifest),
@@ -154,6 +159,8 @@ def restore(v, events, results, records):
                 check(item["answerHash"] == digest(row["answer"]) and item["gradeHash"] == digest(row["grade"]),
                       _INVALID, 409)
                 row.update(marks=record["marks"][k], score=item["score"])
+                if record["policy"]["adapter"] == MIXED_ADAPTER:
+                    row.update({field: item[field] for field in ("earned", "possible", "penalty", "counts")})
             score = dict(version=record["policy"]["scoringVersion"], mean=record["mean"], graded=len(reviews))
             screens = record["screens"]
             archive.update(status="saved", sourceHash=event["snapshotHash"], rubricHash=record["rubricHash"],
@@ -174,9 +181,9 @@ def restore(v, events, results, records):
 def recompute(store, db, v, events, results, body):
     reviews, _, _, archive = restore(v, events, results, store.scores(v["id"]))
     check(body.sourceHash == archive["sourceHash"], "Reopen this edition before recomputing.", 409)
-    require_add_only(v)
+    require_rubric(v)
     require_channel(v)
-    config, provenance = policy()
+    config, provenance = policy(v)
     if archive["status"] == "saved":
         original = archive["original"]["policy"]
         check(all(original[k] == provenance[k] for k in ("scoringVersion", "schemaVersion", "adapter")),

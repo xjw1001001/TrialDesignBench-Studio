@@ -36,6 +36,16 @@ _PROMPTS = {
     ),
 }
 
+_POLARITY_JUDGE = (
+    "Evaluate every criterion from the answer's perspective. Return exactly one verdict per ID. "
+    "For Add, pass means the answer supplies the required content (including equivalent units or "
+    "wording). Fail if that requirement is missing or contradicted. For Deduct, fail ONLY if the "
+    "answer commits the specific error described. Pass if the error is absent. Merely omitting an "
+    "answer is not evidence of a penalty. Use unclear for genuine ambiguity, including claims that "
+    "would require running the inert code. A claim of successful execution is not evidence. "
+    "Give one brief rationale for each verdict. Never compute scores or change the criteria."
+)
+
 _QuestionID = Annotated[str, Field(pattern=r"^P-[0-9]{3}$")]
 _CriterionID = Annotated[str, Field(
     max_length=256, pattern=r"^[A-Za-z0-9][A-Za-z0-9._:-]*(?:/[A-Za-z0-9][A-Za-z0-9._:-]*)*$"
@@ -66,6 +76,7 @@ class _PrivateCriterion(Record):
     id: _CriterionID
     text: Text
     dimension: Dimension
+    scoring: Literal["Add", "Deduct"] = "Add"
 
 
 class _GradingItem(_Answer):
@@ -111,10 +122,22 @@ def _request(operation: str, payload: dict):
         keys = [c.id for q in request.questions for c in q.criteria]
         if len(keys) > 80 or len(set(keys)) != len(keys):
             raise ValueError("Supply at most 80 criteria with distinct identifiers.")
+        if _explicit(request):
+            from .scoring_policy import resolve
+            if resolve()[1]["scoringVersion"] != "2":
+                raise ValueError("Explicit criterion kinds require scoring v2.")
+            if any("scoring" not in c.model_fields_set for q in request.questions for c in q.criteria):
+                raise ValueError("Identify every criterion as Add or Deduct.")
         for q in request.questions:
             if any(re.match(r"^P-\d{3}/", c.id) and not c.id.startswith(q.id + "/") for c in q.criteria):
                 raise ValueError("A criterion belongs to another question.")
     return request
+
+
+def _explicit(request):
+    return isinstance(request, _Grading) and any(
+        "scoring" in c.model_fields_set for q in request.questions for c in q.criteria
+    )
 
 
 def prepare(operation: str, payload: dict) -> tuple[str, str | dict, dict]:
@@ -130,8 +153,9 @@ def prepare(operation: str, payload: dict) -> tuple[str, str | dict, dict]:
     if isinstance(operation, str) and operation in tdb_assist.OPERATIONS:
         return tdb_assist.prepare(operation, payload)
     request = _request(operation, payload)
-    content = json.dumps(request.model_dump(), ensure_ascii=False, separators=(",", ":"))
-    return COMMON + _PROMPTS[operation], content, schema(_CONTRACTS[operation][1])
+    content = json.dumps(request.model_dump(exclude_unset=True), ensure_ascii=False, separators=(",", ":"))
+    prompt = _POLARITY_JUDGE if _explicit(request) else _PROMPTS[operation]
+    return COMMON + prompt, content, schema(_CONTRACTS[operation][1])
 
 
 def _ordered(rows, expected: list[str]) -> list[dict]:

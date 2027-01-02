@@ -11,6 +11,7 @@ export type PaperItem = {
   criteria: {
     id: string
     text: string
+    scoring?: 'Add' | 'Deduct'
     importance: 'High' | 'Medium' | 'Low'
     dimension: string
     checks: string[]
@@ -48,6 +49,10 @@ export type Review = {
   solver?: Artifact<unknown>
   marks?: Record<string, { verdict: Verdict; checks: { verdict: Verdict; rationale: string }[] }>
   score?: number
+  earned?: number
+  possible?: number
+  penalty?: number
+  counts?: Record<Verdict | 'error', number>
   finding?: { finding: string; recommendation: string; evidence: Quote[] }
   findingId?: string
   decision?: { owner: string; note: string; criterion: string }
@@ -88,6 +93,8 @@ export type Version = {
   count: number
 }
 export type Edition = Version & {
+  scoreChannel?: '2'
+  scoreAdapter?: string
   mergedReview?: { itemId: string; source: string; sourceParent: string; answerId: string; gradeId: string }
   pendingDraft?: number[]
   draftGaps?: { element: string; reason: string }[]
@@ -119,7 +126,8 @@ export type SavedScore = {
     adapter: string
   }
   rubricPenalty?: number
-  items: { itemId: string; score: number; earned: number; possible: number; penalty?: number }[]
+  items: { itemId: string; score: number; earned: number; possible: number; penalty?: number;
+    counts?: Record<Verdict | 'error', number> }[]
   dimensions: Record<string, number>
 }
 export type ScoreHistory = {

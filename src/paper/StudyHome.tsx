@@ -6,6 +6,7 @@ import type { Trial } from '../types'
 import { api, base, errText, openPaper } from './api'
 import { latestEdition, latestPaperUrl, paperUrl, studiesPath } from './navigation'
 import type { Version } from './types'
+import { scoringVersion } from '../scoringVersion'
 import './studyHome.css'
 
 export function SourceInput({
@@ -150,9 +151,10 @@ function StudyStart({ trial, resume }: { trial: Trial; resume: boolean }) {
   const local = ds.filter((d) => d.trialId === trial.id && d.questions.length)
   const hashes = Array.from(new Set(local.map((d) => d.intake?.hash || '')))
   const hash = baseline ?? hashes[0] ?? ''
-  const entries = local
-    .filter((d) => (d.intake?.hash || '') === hash)
-    .flatMap((d) => d.questions.map((q) => [d.id, q.id]))
+  const selected = local.filter((d) => (d.intake?.hash || '') === hash)
+  const entries = selected.flatMap((d) => d.questions.map((q) => [d.id, q.id]))
+  const mixed = selected.some(d => d.questions.some(q => q.criteria.some(c => c.scoring === 'Deduct')))
+  const blocked = mixed && scoringVersion() !== '2'
 
   useEffect(() => {
     let active = true
@@ -192,7 +194,13 @@ function StudyStart({ trial, resume }: { trial: Trial; resume: boolean }) {
     (v, i) => v.paper !== saved?.paper && versions.findIndex((p) => p.paper === v.paper) === i,
   )
   const disabled = busy || attaching || !versions
-  const canImport = !disabled && !!protocol && !!entries.length
+  const canImport = !disabled && !!protocol && !!entries.length && !blocked
+  const importNote = mixed && (
+    <p className={blocked ? 'warning' : 'hint'}>
+      {blocked ? 'This submission includes deductions. Import the complete rubric in scoring v2.'
+        : 'Scoring v2 will preserve every Add and Deduct criterion in this new set.'}
+    </p>
+  )
   async function create(importExisting: boolean) {
     const from = location.hash
     wait(true)
@@ -276,6 +284,7 @@ function StudyStart({ trial, resume }: { trial: Trial; resume: boolean }) {
         )}
       </div>
       {versions && !saved && submission}
+      {versions && !saved && importNote}
       <div className={saved ? 'pw-choices pw-has-saved' : 'pw-choices'}>
         <button disabled={disabled || !protocol} data-testid="paper-new" onClick={() => create(false)}>
           <FilePlus2 />
@@ -338,6 +347,7 @@ function StudyStart({ trial, resume }: { trial: Trial; resume: boolean }) {
               set.
             </small>
             {submission}
+            {importNote}
             <button
               className="btn"
               disabled={!canImport}
