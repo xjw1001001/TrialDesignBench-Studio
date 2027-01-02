@@ -1,7 +1,7 @@
 import { stages } from '../packages/tdb-solver/index.js'
 import type { HarborAnswerReceipt, HarborPair } from './harbor'
 import { verifiedProtocol } from './guided/protocol'
-import { pairedMarks, type PairedMark } from './harborFeedbackData'
+import { harborPolicy, pairedMarks, sameContract, type PairedMark } from './harborFeedbackData'
 import type { SolverAttempt } from './solverTypes'
 import type { Review, Studio } from './types'
 
@@ -65,6 +65,7 @@ export function solverModelComparison(pair: HarborPair, attempt: SolverAttempt) 
 export function matchesSolver(pair: HarborPair, attempt: SolverAttempt) {
   return !!(
     pair.status === 'scored' &&
+    sameContract(pair, attempt) &&
     attempt.id &&
     attempt.pairId === pair.id &&
     pair.taskHash &&
@@ -82,6 +83,7 @@ export function matchesSolver(pair: HarborPair, attempt: SolverAttempt) {
 export function solverRows(pair: HarborPair, attempt: SolverAttempt): SolverRow[] {
   const { score, replay } = attempt
   const baseline = pair.scores?.control
+  const policy = score && harborPolicy(attempt, score)
   if (
     !matchesSolver(pair, attempt) ||
     attempt.status !== 'scored' ||
@@ -98,15 +100,9 @@ export function solverRows(pair: HarborPair, attempt: SolverAttempt): SolverRow[
     ) ||
     !score.requestHash ||
     score.requestHash === baseline.requestHash ||
-    score.requestHash === pair.scores?.skill.requestHash ||
-    score.version !== baseline.version ||
+    score.requestHash === pair.scores?.skill?.requestHash ||
+    !policy || policy !== harborPolicy(pair, baseline) ||
     score.possible !== baseline.possible ||
-    !Number.isFinite(score.earned) ||
-    score.earned < 0 ||
-    score.earned > score.possible ||
-    !Number.isFinite(score.mean) ||
-    score.mean < 0 ||
-    score.mean > 1 ||
     !Array.isArray(score.criteria)
   )
     return []
@@ -123,6 +119,10 @@ export function solverRows(pair: HarborPair, attempt: SolverAttempt): SolverRow[
       solver.question !== control.question ||
       solver.importance !== control.importance ||
       solver.dimension !== control.dimension ||
+      solver.scoring !== control.scoring ||
+      (score.version === '2' && (
+        solver.rubricIndex !== control.rubricIndex || solver.criterionIndex !== control.criterionIndex
+      )) ||
       !['pass', 'fail', 'unclear'].includes(solver.verdict)
     )
       return []

@@ -2,9 +2,14 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { HarborPair, HarborScore } from '../src/harbor'
 import type { Studio, Question } from '../src/types'
+import { mixedReplay } from './harborV2Fixture'
+import { setScoringVersion } from '../src/scoringVersion'
 import {
   criterionNotes,
   focusCriterion,
+  harborPoints,
+  harborPolicy,
+  harborQuestion,
   pairedMarks,
   pairedResult,
   saveHarborNote,
@@ -133,6 +138,79 @@ test('Harbor feedback joins reordered criterion IDs and opens a disagreement fir
   assert.equal(focusCriterion(rows), rows[1])
   rows[1].skill.verdict = 'fail'
   assert.equal(focusCriterion(pairedMarks(pair)).control.criterionId, 'criterion-1')
+})
+test('only v2 can launch mixed Harbor questions and each dimension needs Add credit', () => {
+  const { pair } = fixture()
+  const q = pair.question
+  assert.ok(harborQuestion(q))
+  mixedReplay(pair)
+  assert.equal(harborQuestion(q), false)
+  try {
+    setScoringVersion('2')
+    assert.ok(harborQuestion(q))
+    q.criteria[0].scoring = 'Deduct'
+    assert.equal(harborQuestion(q), false)
+    q.criteria[0].scoring = 'Add'
+    q.kind = 'derivation_required'
+    q.criteria[0].dimension = 'Inputs used'
+    q.criteria[1].dimension = 'Method'
+    q.criteria.push({ ...q.criteria[0], dimension: 'Calculated value', id: 'value' })
+    assert.equal(harborQuestion(q), false)
+    q.criteria.push({ ...q.criteria[0], dimension: 'Method', id: 'method' })
+    assert.ok(harborQuestion(q))
+  } finally {
+    setScoringVersion('1')
+  }
+})
+test('v2 mixed results remain readable under v1 without repricing or dropping the raw penalty', () => {
+  const { data, pair, input } = fixture()
+  mixedReplay(pair)
+  const { control, skill } = pair.scores!
+  skill.criteria.reverse()
+  const before = structuredClone(data)
+  assert.equal(pairedResult(pair)?.delta, 100)
+  assert.equal(pairedMarks(pair)[1].control.scoring, 'Deduct')
+  assert.match(harborPoints(control), /0 \/ 1 net points.*1 earned.*3 penalty/)
+  assert.equal(saveHarborNote(data, 'project', pair, 'criterion-1', input).reviews.length, 1)
+  assert.deepEqual(data, before)
+})
+test('Harbor requires matching v2 provenance, identities, positions and arithmetic', () => {
+  const changes: ((p: HarborPair, s: HarborScore) => void)[] = [
+    p => { delete p.scoringVersion },
+    p => { delete p.contractHash },
+    p => { p.contractHash = '7'.repeat(64) },
+    p => { p.rubricHash = 'invalid' },
+    p => { p.question.criteria[1].scoring = 'Add' },
+    (_, s) => { s.contractHash = '8'.repeat(64) },
+    (_, s) => { s.version = '1' },
+    (_, s) => { s.requestHash = 'invalid' },
+    (_, s) => { s.weights!.Medium++ },
+    (_, s) => { s.revision = '1'.repeat(40) },
+    (_, s) => { delete s.schemaVersion },
+    (_, s) => { s.criteria[0].rubricIndex = 1 },
+    (_, s) => { s.criteria[0].criterionIndex = 1 },
+    (_, s) => { delete s.criteria[0].scoring },
+    (_, s) => { s.criteria[1].scoring = 'Add' },
+    (_, s) => { s.penalty = 4 },
+    (_, s) => { s.rubricPenalty = 0 },
+    (_, s) => { s.dimensions.extraction = 1 },
+    (_, s) => { s.counts!.error++ },
+  ]
+  for (const change of changes) {
+    const { pair, data, input } = fixture()
+    mixedReplay(pair)
+    change(pair, pair.scores!.control)
+    assert.equal(pairedResult(pair), undefined, String(change))
+    assert.throws(() => saveHarborNote(data, 'project', pair, 'criterion-1', input))
+  }
+  const { pair } = fixture()
+  mixedReplay(pair)
+  const score = pair.scores!.control
+  assert.ok(harborPolicy(pair, score))
+  delete pair.scoringVersion
+  delete pair.contractHash
+  score.version = '1'
+  assert.equal(harborPolicy(pair, score), undefined)
 })
 test('Harbor suppresses differences and new comparison notes for mixed or unsupported archives', () => {
   for (const [control, skill] of [['1', '2'], ['2', '1'], ['2', '2'], ['', ''], ['other', 'other']]) {

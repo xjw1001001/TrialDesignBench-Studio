@@ -1,4 +1,5 @@
 import type { Question } from './types'
+import type { ScoresV2, Verdict } from './calibration'
 export type HarborView = {
   pair: HarborPair
   instruction?: string
@@ -43,8 +44,15 @@ export type HarborReplay = {
   reason: string
   skillHash: string | null
 }
-export type HarborScore = {
+// Legacy v1 replay checkpoints did not carry a policy or contract digest.
+export type HarborContract = { scoringVersion?: '2'; contractHash?: string }
+export type HarborScore = Partial<Pick<ScoresV2,
+  'schemaVersion' | 'packageVersion' | 'revision' | 'weights' | 'rubricPenalty'
+>> & {
   version: string
+  contractHash?: string
+  penalty?: number
+  counts?: Record<Verdict, number>
   mean: number
   earned: number
   possible: number
@@ -56,6 +64,7 @@ export type HarborScore = {
     question: string
     text: string
     importance: 'High' | 'Medium' | 'Low'
+    scoring?: 'Add' | 'Deduct'
     dimension: string
     verdict: 'pass' | 'fail' | 'unclear'
     rationale: string
@@ -64,7 +73,7 @@ export type HarborScore = {
     criterionIndex: number
   }[]
 }
-export type HarborPair = {
+export type HarborPair = HarborContract & {
   id: string
   trialId: string
   decisionId: string

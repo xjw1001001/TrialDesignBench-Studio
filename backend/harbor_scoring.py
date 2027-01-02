@@ -2,7 +2,7 @@
 
 Only the calling Studio process sees the arm names. Hand out the two packets
 separately. The packet digest binds artifacts and scoring inputs, not judge
-identity. These are TDB Add scores. Execution and trajectory gates remain
+identity. Execution and trajectory gates remain
 separate and must never be inferred from a rubric score.
 """
 
@@ -16,8 +16,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import scoring_policy
-from .compile_task import _Prompt
-from .score_task import score_task
+from .compile_task import _Prompt, _PromptV2
+from .score_task import score_rubric, score_task
 
 ARMS = ("control", "skill")
 _BOUNDARY = (
@@ -67,9 +67,10 @@ def _convert(prompt):
         raise RuntimeError("Install TrialDesignBench from requirements-dev.txt to prepare judgments.") from None
     _canonical(prompt)
     try:
-        item = _Prompt.model_validate(prompt)
+        model = _PromptV2 if scoring_policy.channel() == "2" else _Prompt
+        item = model.model_validate(prompt)
     except ValidationError:
-        raise ValueError("Use one complete intake prompt with Add criteria only.") from None
+        raise ValueError("Check the scoring version and include an Add criterion in every dimension.") from None
     expected = (
         {""}
         if item.question_type == "extraction_only"
@@ -144,17 +145,71 @@ def validate_submission(prompt: dict, answer: dict) -> None:
     _artifacts(_convert(prompt).question, answer)
 
 
-def require_replay_v1(version="1"):
-    """Existing Harbor checkpoints bind v1 judge requests, including unversioned ones."""
+def _hash(value):
+    return sha256(_canonical(value)).hexdigest()
+
+
+def _contract(state, row, policy):
+    prompt, indexes = state["prompt"], state["indexes"]
+    native = _convert(prompt)
+    ids = [key for group in indexes for key in group]
+    if (len(set(ids)) != len(ids) or not all(isinstance(key, str) and key for key in ids)
+            or [len(group) for group in indexes] != [len(r.criteria) for r in native.rubrics]
+            or _hash(prompt["rubrics"]) != row["rubricHash"]):
+        raise ValueError("The Harbor rubric or criterion mapping changed.")
+    return dict(adapter="harbor.mixed.v2", policy=policy, taskHash=row["taskHash"],
+                rubricHash=row["rubricHash"], promptHash=_hash(prompt), indexes=indexes,
+                nativeHash=_hash(native.model_dump(mode="json")))
+
+
+def bind_replay(state, row):
+    """Bind the server's private mapping before launch. Leave the v1 wire format untouched."""
     _, policy = scoring_policy.resolve()
-    if version != "1" or policy["scoringVersion"] != "1":
-        raise ValueError(
-            "Harbor replay and judging require scoring v1. Reopen this run with the original 1.7.3 environment."
-        )
+    if policy["scoringVersion"] == "2":
+        state["scoringContract"] = _contract(state, row, policy)
+        row.update(scoringVersion="2", contractHash=_hash(state["scoringContract"]))
 
 
-def _prepare(prompt, answers, context):
-    require_replay_v1()
+def bind_packets(state, row, answers):
+    """Persist exact blinded packets privately as soon as all submissions are known."""
+    if row.get("scoringVersion") == "2":
+        packets = _prepare(state["prompt"], answers, row["id"], row["contractHash"])[0]
+        state["judgePackets"] = packets
+        state["packetHash"] = _hash([state.get("order"), packets])
+
+
+def verify_replay(state, row, answers=None):
+    """Check pending checkpoints before any timeout, report import, or grading side effect."""
+    _, policy = scoring_policy.resolve()
+    version = row.get("scoringVersion", "1")
+    if version not in ("1", "2"):
+        raise ValueError("Unknown scoring version in the Harbor checkpoint.")
+    if version != policy["scoringVersion"]:
+        raise ValueError(f"Reopen this Harbor run with its original scoring v{version} environment.")
+    if "attempt" in state and state.get("scoreVersion") != version:
+        raise ValueError(f"The source pair does not match scoring v{version}.")
+    if version == "1":
+        if ("contractHash" in row or any(k in state for k in ("scoringContract", "judgePackets", "packetHash"))):
+            raise ValueError("A scoring v1 checkpoint cannot contain a v2 contract.")
+        return
+    try:
+        contract = _contract(state, row, policy)
+        if (_hash(state["scoringContract"]) != _hash(contract) or row["contractHash"] != _hash(contract)):
+            raise ValueError("The Harbor scoring policy or rubric changed.")
+        if answers is None:
+            if row["status"] != "prepared" or "judgePackets" in state or "packetHash" in state:
+                raise ValueError("Missing Harbor submissions.")
+            return
+        packets = _prepare(state["prompt"], answers, row["id"], row["contractHash"])[0]
+        if not (_hash([state.get("order"), state["judgePackets"]]) == state["packetHash"]
+                == _hash([state.get("order"), packets])):
+            raise ValueError("The blinded Harbor requests changed.")
+    except (KeyError, TypeError, AttributeError, IndexError):
+        raise ValueError("The scoring v2 Harbor checkpoint is incomplete.") from None
+
+
+def _prepare(prompt, answers, context, contract_hash=None):
+    config, policy = scoring_policy.resolve()
     graded = _convert(prompt)
     from trialdesignbench.judge import (
         JUDGE_SYSTEM_PROMPT,
@@ -168,7 +223,11 @@ def _prepare(prompt, answers, context):
     # Stable rendering across a workspace save or JSON field reordering.
     raw = _canonical(answers)
     normalized = json.loads(raw)
-    pair_hash = sha256(_canonical([context, prompt, sha256(raw).hexdigest()])).hexdigest()
+    identity = [context, prompt, sha256(raw).hexdigest()]
+    if policy["scoringVersion"] == "2":
+        contract_hash = contract_hash or _hash([policy, prompt])
+        identity.extend([policy, contract_hash])
+    pair_hash = _hash(identity)
     packets = {}
     artifacts = {}
     for key in answers:
@@ -184,7 +243,7 @@ def _prepare(prompt, answers, context):
         # Keep any comparison answers and the run context inside the digest.
         digest = sha256(_canonical([pair_hash, key, packet])).hexdigest()
         packets[key] = dict(requestHash=digest, **packet)
-    return packets, criteria, artifacts
+    return packets, graded, artifacts, config, policy, contract_hash
 
 
 def judge_packets(prompt: dict, answers: dict, *, context: str = "") -> dict:
@@ -214,21 +273,23 @@ def _evidence_sources(output, code):
             yield value
 
 
-def score_pair(prompt: dict, answers: dict, replies: dict, *, context: str = "") -> dict:
+def score_pair(prompt: dict, answers: dict, replies: dict, *, context: str = "", contract_hash=None) -> dict:
     """Verify the exact two packets, then compute rubric scores via Studio's TDB adapter."""
     _pair(answers)
     _pair(replies)
-    return _score(prompt, answers, replies, context)
+    return _score(prompt, answers, replies, context, contract_hash)
 
 
-def score_single(prompt: dict, answer: dict, reply: dict, *, context: str) -> dict:
+def score_single(prompt: dict, answer: dict, reply: dict, *, context: str, contract_hash=None) -> dict:
     """Score one submitted answer independently of its R execution result."""
-    return _score(prompt, {"workflow": answer}, {"workflow": reply}, context)["workflow"]
+    return _score(prompt, {"workflow": answer}, {"workflow": reply}, context, contract_hash)["workflow"]
 
 
-def _score(prompt, answers, replies, context):
+def _score(prompt, answers, replies, context, contract_hash):
     _canonical(replies)
-    packets, criteria, artifacts = _prepare(prompt, answers, context)
+    packets, graded, artifacts, config, policy, contract_hash = _prepare(prompt, answers, context, contract_hash)
+    criteria = graded.criteria()
+    v2 = policy["scoringVersion"] == "2"
     positions = [
         (i, j) for i, block in enumerate(prompt["rubrics"]) for j in range(len(block["criteria"]))
     ]
@@ -257,6 +318,7 @@ def _score(prompt, answers, replies, context):
                     "rubricIndex": i,
                     "criterionIndex": j,
                     "importance": c.importance,
+                    **({"scoring": c.scoring} if v2 else {}),
                     "dimension": block.dimension,
                     "verdict": mark.verdict,
                     "rationale": mark.rationale,
@@ -266,10 +328,15 @@ def _score(prompt, answers, replies, context):
         by_arm[key] = rows
     scored = {}
     for key, rows in by_arm.items():
-        marks = [
-            {k: row[k] for k in ("id", "question", "importance", "dimension", "verdict")} for row in rows
-        ]
-        score = score_task({"criteria": marks})
+        if v2:
+            from trialdesignbench.schema import RubricSet
+            rubric = RubricSet(task_id=contract_hash, trial_id=prompt["id"], questions=(graded,))
+            score = score_rubric(rubric, {r["id"]: r["verdict"] for r in rows}, config=config)
+        else:
+            marks = [
+                {k: row[k] for k in ("id", "question", "importance", "dimension", "verdict")} for row in rows
+            ]
+            score = score_task({"criteria": marks}, config=config)
         question = score["questions"][0]
         scored[key] = {
             "version": score["version"],
@@ -280,4 +347,8 @@ def _score(prompt, answers, replies, context):
             "criteria": rows,
             "requestHash": packets[key]["requestHash"],
         }
+        if v2:
+            scored[key].update(penalty=question["penalty"], counts=question["counts"],
+                               contractHash=contract_hash, **{k: score[k] for k in (
+                                   "schemaVersion", "packageVersion", "revision", "weights", "rubricPenalty")})
     return scored

@@ -13,6 +13,9 @@ import { mountSolver } from '../packages/tdb-solver/web.js'
 import { FigureCoverage } from './guided/FigureCoverage'
 import { useApp, PageTitle, ErrorBox, download, nav, stamp } from './core'
 import type { HarborPair } from './harbor'
+import { harborPoints, harborVersion, pairedResult, sameContract } from './harborFeedbackData'
+import { scoringVersion } from './scoringVersion'
+import { solverRows } from './solverFeedbackData'
 import type { SolverAttempt } from './solverTypes'
 import './harborLab.css'
 
@@ -60,6 +63,7 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
 function storeAttempt(edit: ReturnType<typeof useApp>['edit'], pair: HarborPair, a: SolverAttempt) {
   if (
     pair.id !== a.pairId ||
+    !sameContract(pair, a) ||
     pair.taskHash !== a.taskHash ||
     pair.protocolHash !== a.protocolHash ||
     pair.rubricHash !== a.rubricHash
@@ -342,17 +346,20 @@ function Attempt({ pair, saved }: { pair: HarborPair; saved: SolverAttempt }) {
     [busy, wait] = useState(false),
     [retry, refresh] = useState(0)
   const a = view.attempt
+  const blocked = (a.status === 'running' || a.status === 'replayed') &&
+    (!sameContract(pair, a) || harborVersion(a) !== scoringVersion())
   const store = useRef(edit)
   store.current = edit
   useEffect(() => {
-    if (a.status !== 'running' && (a.status !== 'replayed' || view.packet)) return
+    if (blocked || (a.status !== 'running' && (a.status !== 'replayed' || view.packet))) return
     let live = true,
       timer = 0
     async function poll() {
       try {
         const v = await api<View>(single('status'), { id: a.id })
         if (!live) return
-        if (v.attempt.id !== a.id) throw Error('Wrong attempt returned.')
+        if (v.attempt.id !== a.id || !sameContract(a, v.attempt))
+          throw Error('The attempt or scoring contract changed.')
         if (v.attempt.status !== a.status) storeAttempt(store.current, pair, v.attempt)
         set(v)
         if (v.attempt.status === 'running') timer = window.setTimeout(poll, 1800)
@@ -365,7 +372,7 @@ function Attempt({ pair, saved }: { pair: HarborPair; saved: SolverAttempt }) {
       live = false
       window.clearTimeout(timer)
     }
-  }, [a.id, a.status, retry, !!view.packet])
+  }, [a.id, a.status, blocked, retry, !!view.packet])
   async function grade() {
     if (!reply || busy) return
     wait(true)
@@ -411,7 +418,8 @@ function Attempt({ pair, saved }: { pair: HarborPair; saved: SolverAttempt }) {
           <pre>{JSON.stringify(a.answer.output, null, 2)}</pre>
           <pre>{a.answer.code}</pre>
         </details>
-        {a.status === 'running' && (
+        {blocked && <p className="warning">Reopen this saved attempt with its original scoring version to resume.</p>}
+        {!blocked && a.status === 'running' && (
           <p>
             <Loader2 className="spin" /> Running two checks in Harbor…
           </p>
@@ -430,7 +438,7 @@ function Attempt({ pair, saved }: { pair: HarborPair; saved: SolverAttempt }) {
         )}
         {a.message && <div className="warning">{a.message}</div>}
       </section>
-      {view.packet && (
+      {!blocked && view.packet && (
         <section className="hb-card stack" data-testid="solver-judge">
           <h2>Blind grading</h2>
           <p className="warning">
@@ -502,10 +510,10 @@ function Attempt({ pair, saved }: { pair: HarborPair; saved: SolverAttempt }) {
           </div>
         </section>
       )}
-      {a.score && (
+      {a.score && (solverRows(pair, a).length ? (
         <section className="hb-card stack">
           <h2>
-            API-only solver · {a.score.earned} / {a.score.possible} points
+            API-only solver · {harborPoints(a.score)}
           </h2>
           <p>
             Compare the three submissions on the same rubric. A historical comparison cannot isolate
@@ -517,7 +525,7 @@ function Attempt({ pair, saved }: { pair: HarborPair; saved: SolverAttempt }) {
             </a>
           </div>
         </section>
-      )}
+      ) : <p className="warning">Saved score preserved. The scoring version, rubric or weights could not be verified.</p>)}
       {error && (
         <>
           <ErrorBox error={error} />
@@ -653,13 +661,14 @@ export function SolverLab({ pairId, attemptId }: { pairId?: string; attemptId?: 
   const pair = project.harborPairs?.find((p) => p.id === pairId && p.status === 'scored')
   const history = project.solverAttempts?.filter((a) => a.pairId === pairId) || []
   const saved = history.find((a) => a.id === attemptId)
+  const canStart = pair && pairedResult(pair) && harborVersion(pair) === scoringVersion()
   return (
     <div className="hb-lab" data-testid="solver-lab">
       <PageTitle
         title="API-only solver"
         description="Answer from a protocol and a public question in six fixed model calls."
       >
-        {pair && attemptId && (
+        {pair && canStart && attemptId && (
           <a className="btn" href={'#' + route(pair)}>
             New attempt
           </a>
@@ -676,6 +685,8 @@ export function SolverLab({ pairId, attemptId }: { pairId?: string; attemptId?: 
         </a>
       ) : saved ? (
         <Attempt pair={pair} saved={saved} />
+      ) : !canStart ? (
+        <p className="warning">Choose a verified pair from the active scoring version to start another attempt.</p>
       ) : (
         <Fresh pair={pair} />
       )}

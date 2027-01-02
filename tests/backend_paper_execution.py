@@ -115,6 +115,29 @@ class PaperReplay(unittest.TestCase):
             self.start()
         self.launch.assert_not_called()
 
+    def test_mixed_question_must_be_explicit_and_cannot_split_a_penalty(self):
+        from backend.scoring_policy import channel
+        implicit = deepcopy(self.item)
+        for c in implicit["criteria"]:
+            del c["scoring"]
+        original = solver_payload(self.item, TEXT)
+        self.assertEqual(solver_payload(implicit, TEXT), original)
+        penalty = dict(id="extra", text="States an unsupported group size.", dimension="Inputs used",
+                       importance="Low", scoring="Deduct")
+        implicit["criteria"].append(penalty)
+        with self.assertRaises(ValueError):
+            solver_payload(implicit, TEXT)
+        self.item["criteria"].append(penalty)
+        if channel() == "2":
+            self.assertEqual(solver_payload(self.item, TEXT), original)
+        else:
+            with self.assertRaises(ValueError):
+                solver_payload(self.item, TEXT)
+        penalty["checks"] = ["first", "second"]
+        with self.assertRaises(ValueError):
+            solver_payload(self.item, TEXT)
+        self.launch.assert_not_called()
+
     def test_one_replay_and_grade_after_restart(self):
         values = self.launch_once()
         self.assertEqual(values["dimensions"]["calculated_value"], "6")

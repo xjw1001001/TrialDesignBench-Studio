@@ -391,7 +391,8 @@ class HarborWorkflow(unittest.TestCase):
             self.service.call("grade", dict(self.confirm, replies=[replies[0]] * 2))
         with patch.object(scoring, "score_question", wraps=scoring.score_question) as native:
             scored = self.service.call("grade", dict(self.confirm, replies=replies))
-        self.assertEqual(native.call_count, 2)
+        # Native v2 additionally scores each of the three dimensions for both answers.
+        self.assertEqual(native.call_count, 8 if scoring.SCORING_VERSION == "2" else 2)
         pair = scored["pair"]
         self.assertEqual(pair["status"], "scored")
         scores = pair["scores"]

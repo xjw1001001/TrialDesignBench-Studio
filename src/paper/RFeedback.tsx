@@ -11,7 +11,7 @@ const fields = [
 
 type Answer = Record<(typeof fields)[number][0], string>
 type Comparison =
-  | { scores: number[]; criteria: { text: string; marks: NonNullable<Review['marks']>[string][] }[] }
+  | { scores: number[]; criteria: { text: string; scoring?: 'Add' | 'Deduct'; marks: NonNullable<Review['marks']>[string][] }[] }
   | { scores: null; checks: { text: string; marks: NonNullable<Review['grade']>['value']['verdicts'] }[] }
 type Feedback = {
   model: string
@@ -78,10 +78,10 @@ function Compare({ data }: { data: Feedback }) {
         <div className="stack">
           <b>Rubric score · {comparison.scores.map(percent).join(' → ')}</b>
           <small>Two independent calls to {comparison.model} with the same rubric and script.</small>
-          {comparison.criteria.map(({ text, marks }, i) => (
+          {comparison.criteria.map(({ text, scoring, marks }, i) => (
             <details key={i}>
               <summary>
-                {marks.map((m) => m.verdict).join(' → ')} · {text}
+                {scoring ?? 'Add'} · {marks.map((m) => m.verdict).join(' → ')} · {text}
               </summary>
               {marks.map(({ checks }, j) => (
                 <p key={j}>

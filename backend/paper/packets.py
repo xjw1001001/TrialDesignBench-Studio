@@ -192,6 +192,11 @@ def check_rows(item):
 def judge_packet(item, answer):
     if explicit(item):
         check(resolve()[1]["scoringVersion"] == "2", "Explicit paper judging requires scoring v2.", 409)
+    return _judge_payload(item, answer)
+
+
+def _judge_payload(item, answer):
+    """Canonical fields for an active request or read-only archived receipt verification."""
     return {"questions": [{"id": "P-001", "prompt": item["prompt"], "answer": answer["answer"],
                            "code": answer["code"], "criteria": [row for _, row in check_rows(item)]}]}
 

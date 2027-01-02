@@ -14,7 +14,7 @@ from backend import compile_task
 from backend.ai_prompts import prepare
 from backend.contribute import _original, _render
 from backend.harbor_service import digest
-from backend.paper.execution import _intake, _solver_payload, solver_payload
+from backend.paper.execution import _intake, solver_payload
 from backend.paper.packets import answer_packet, check_rows, import_items, judge_packet, require_add_only
 from backend.paper.store import digest as paper_digest
 from scripts import dev
@@ -59,20 +59,14 @@ def _derivation(major):
     for row, (key,) in zip(rows, indexes, strict=True):
         assert all(row[field] == source[key][field] for field in ("text", "dimension", "importance"))
 
-    if major == 1:
-        solver = solver_payload(item, harbor.TEXT, "P-037")
-    else:
-        with TestCase().assertRaisesRegex(ValueError, "require scoring v1"):
-            solver_payload(item, harbor.TEXT, "P-037")
-        # Only the read-only path for archived solver receipts remains available.
-        solver = _solver_payload(item, harbor.TEXT, "P-037")
+    solver = solver_payload(item, harbor.TEXT, "P-037")
     assert set(json.loads(solver["content"])) == {"instruction"}
     assert digest(solver) == "6c502bff677ce135eb7ef01fa697fe1f62aae4b110f6556bb1cf53789c53c8d1"
     for text in [item["referenceAnswer"], item["label"], *(c["text"] for c in task["criteria"])]:
         assert text not in task["instruction"] and text not in solver["content"]
     return dict(instructionHash=task["instructionHash"], rubricHash=task["rubricHash"],
                 rubricSchema=schema, solverHash=digest(solver), dimensions=dimensions,
-                criterionIds=ids, studioIndexes=indexes, solverReplayBlocked=major != 1)
+                criterionIds=ids, studioIndexes=indexes, solverReplayBlocked=False)
 
 
 def _mixed(major):
@@ -125,8 +119,15 @@ def _mixed(major):
     payload = dev._build_input(data)
     with expect.assertRaisesRegex(ValueError, r"criteria\.0\.scoring"):
         compile_task.compile_task(payload)
-    with expect.assertRaisesRegex(ValueError, "Add criteria"):
-        _intake(q, "P-001")
+    if major == 1:
+        with expect.assertRaisesRegex(ValueError, "criterion scoring"):
+            _intake(q, "P-001")
+    else:
+        prompt, indexes = _intake(q, "P-001")
+        assert indexes == [["invented", "window-High", "window-Low"]]
+        assert [c["scoring"] for c in prompt["rubrics"][0]["criteria"]] == ["Deduct", "Add", "Add"]
+        packet = solver_payload(q, dev._build_input(data)["document"])
+        assert all(s not in packet["content"] for s in ("Deduct", penalty["text"], "rubrics"))
     original = payload["intake"]["comparison"]["prompts"][0]
     if major == 1:
         with expect.assertRaises(HTTPException) as rejected:
@@ -143,10 +144,13 @@ def _mixed(major):
     return dict(sourcePolarities=[c["scoring"] for c in q["criteria"]],
                 addOnlyIds=active, originIds=origin["criterionIds"], addOnlyCheckMapping=mapping,
                 handoff=handoff, legacyImportStatus=409, legacyRegradeStatus=409,
-                mixedCompileRejected=True, mixedHarborRejected=True,
+                legacyCompileRejected=True, mixedHarborRejected=major == 1,
                 mixedContributionStatus=409 if major == 1 else 200, mixedOriginalRejected=major == 1)
 
 
 def run(major: int) -> dict:
-    """Characterize current v1 behavior under each pin. Known gaps block promotion."""
-    return dict(**_derivation(major), mixed=_mixed(major), blockers=["harbor_conversion_requires_add"])
+    """Require the legacy refusal and the positive v2 conversion under their own pins."""
+    result = dict(**_derivation(major), mixed=_mixed(major), blockers=[])
+    if major == 2 and (result["solverReplayBlocked"] or result["mixed"]["mixedHarborRejected"]):
+        result["blockers"].append("harbor_conversion_requires_add")
+    return result

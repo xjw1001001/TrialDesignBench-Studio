@@ -92,11 +92,12 @@ class PairScoring(unittest.TestCase):
             patch.object(scoring, "score_question", wraps=scoring.score_question) as scorer,
         ):
             results = score_pair(prompt, loaded, replies)
-        self.assertEqual(scorer.call_count, 2)
+        self.assertEqual(scorer.call_count, 8 if scoring.SCORING_VERSION == "2" else 2)
         self.assertEqual(answers, original)
         first = results["control"]
         self.assertEqual(
-            (first["version"], first["mean"], first["earned"], first["possible"]), ("1", 4 / 9, 4, 9)
+            (first["version"], first["mean"], first["earned"], first["possible"]),
+            (scoring.SCORING_VERSION, 4 / 9, 4, 9),
         )
         self.assertEqual(first["dimensions"], {"Inputs used": 3 / 5, "Calculated value": 0, "Method": 1})
         self.assertEqual(results["skill"]["mean"], 1)
@@ -126,6 +127,28 @@ class PairScoring(unittest.TestCase):
         changed["skill"]["code"] = "print(6)"
         with self.assertRaises(ValueError):
             score_pair(prompt, changed, replies, context="v1")
+
+    def test_polarity_changes_invalidate_requests_and_unclear_does_not_deduct(self):
+        from trialdesignbench.scoring import SCORING_VERSION
+
+        prompt, answers = fixture()
+        original = judge_packets(prompt, answers)
+        prompt["rubrics"][0]["criteria"][1]["scoring"] = "Deduct"
+        if SCORING_VERSION == "1":
+            with self.assertRaises(ValueError):
+                judge_packets(prompt, answers)
+            return
+        mixed = judge_packets(prompt, answers)
+        self.assertNotEqual(mixed["control"]["requestHash"], original["control"]["requestHash"])
+        with self.assertRaises(ValueError):
+            score_pair(prompt, answers, responses(original))
+        replies = responses(mixed)
+        result = score_pair(prompt, answers, replies)["control"]
+        self.assertEqual((result["penalty"], result["possible"], result["mean"]), (0, 7, 4 / 7))
+        replies["control"]["results"][1].update(verdict="fail", evidence="four")
+        result = score_pair(prompt, answers, replies)["control"]
+        self.assertEqual((result["penalty"], result["mean"]), (2, 2 / 7))
+        self.assertEqual(result["dimensions"]["Inputs used"], 1 / 3)
 
     def test_requires_complete_ordered_verdicts_from_original_artifacts(self):
         prompt, answers = fixture()

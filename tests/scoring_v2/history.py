@@ -300,8 +300,7 @@ def candidate(work):
                 dbByteIdentical=True, automaticScoreCalls=0, externalModelCalls=0,
                 recomputeHTTP=409, freezeHTTP=409, corruptSnapshotHTTP=409, draftHTTP=409, newV2=fresh,
                 savedV1ReplayIdentical=True, savedComparisonsIdentical=True, savedRFeedbackIdentical=True,
-                oldReplyRejected=True, pendingUnchanged=True,
-                blockers=["new_harbor_judgments_require_v1"])
+                oldReplyRejected=True, pendingUnchanged=True)
 
 
 def rollback(work):

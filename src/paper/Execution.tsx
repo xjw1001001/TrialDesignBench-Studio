@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Download, Play } from 'lucide-react'
 import { Modal, download, stamp } from '../core'
-import type { HarborReplay, HarborScore } from '../harbor'
+import type { HarborContract, HarborReplay, HarborScore } from '../harbor'
+import { harborPoints, harborPolicy, harborVersion, sameContract } from '../harborFeedbackData'
+import { scoringVersion } from '../scoringVersion'
 import { RFeedback } from './RFeedback'
 
 type Props = {
@@ -16,7 +18,7 @@ type Props = {
   launch: () => void
   close: () => void
 }
-type Replay = {
+type Replay = HarborContract & {
   id: string
   versionId: string
   itemId: string
@@ -74,7 +76,8 @@ function ReplayPanel({
   const pending = solverId && history && !history.some((r) => r.runId === solverId)
   const current = solver && (!row || row.runId === solverId)
   const canStart = !pendingSolver && !readOnly && history && current && (!row || row.status === 'failed')
-  const packet = row?.packet
+  const otherVersion = row && harborVersion(row) !== scoringVersion()
+  const packet = !otherVersion ? row?.packet : undefined
 
   useEffect(() => {
     let active = true
@@ -88,11 +91,12 @@ function ReplayPanel({
   }, [url, itemId, versionId, solverId, retry])
 
   useEffect(() => {
-    if (!row || (row.status !== 'running' && !(row.status === 'replayed' && !row.packet))) return
+    if (!row || otherVersion || (row.status !== 'running' && !(row.status === 'replayed' && !row.packet))) return
     let active = true
     const timer = setTimeout(async () => {
       try {
         const next = await request<Replay>(url + '/' + row.id)
+        if (next.id !== row.id || !sameContract(next, row)) throw Error('The saved replay changed.')
         if (active) {
           setRow(next)
           setHistory((rows) => rows?.map((r) => r.id === next.id ? next : r))
@@ -102,13 +106,16 @@ function ReplayPanel({
       }
     }, row.status === 'running' ? 1500 : 0)
     return () => { active = false; clearTimeout(timer) }
-  }, [url, row])
+  }, [url, row, otherVersion])
 
   async function save(path: string, body: object) {
     setError('')
     setBusy(true)
     try {
       const result = await request<Replay>(path, { ...body, confirm: true })
+      if (harborVersion(result) !== scoringVersion() ||
+          (path !== url && row && (result.id !== row.id || !sameContract(row, result))))
+        throw Error('The replay or scoring contract changed. Reload history.')
       setRow(result)
       setHistory((rows) => [result, ...(rows || []).filter((r) => r.id !== result.id)])
       setReply(undefined)
@@ -180,7 +187,8 @@ function ReplayPanel({
           <button className="btn brandbtn" disabled={busy} onClick={launch}>Preview structured solver</button>
         </div>
       )}
-      {row?.status === 'running' && <p role="status">Running in Harbor. You can close this window.</p>}
+      {otherVersion && <p className="hint">This replay is preserved. Reopen it with the original scoring version to continue.</p>}
+      {!otherVersion && row?.status === 'running' && <p role="status">Running in Harbor. You can close this window.</p>}
       {row?.message && <p className="warning">{row.message}</p>}
       {row?.replay && (
         <div>
@@ -190,7 +198,7 @@ function ReplayPanel({
         </div>
       )}
       {row?.replay?.status === 'passed' && kind === 'derivation_required' && (
-        <RFeedback key={row.id} url={url + '/' + row.id + '/feedback'} onRefresh={onRefresh} readOnly={readOnly} />
+        <RFeedback key={row.id} url={url + '/' + row.id + '/feedback'} onRefresh={onRefresh} readOnly={readOnly || otherVersion} />
       )}
       {row && packet && !readOnly && (
         <details>
@@ -218,14 +226,14 @@ function ReplayPanel({
           </div>
         </details>
       )}
-      {row?.score && (
+      {row?.score && (row.status === 'scored' && harborPolicy(row, row.score) ? (
         <details>
-          <summary>Original external score · {row.score.earned} / {row.score.possible} points</summary>
+          <summary>Original external score · {harborPoints(row.score)} · TDB v{row.score.version}</summary>
           {row.score.criteria.map((c) => (
-            <p key={c.id}><b>{c.verdict} · {c.text}</b><br />{c.rationale}</p>
+            <p key={c.id}><b>{c.scoring ?? 'Add'} · {c.verdict} · {c.text}</b><br />{c.rationale}</p>
           ))}
         </details>
-      )}
+      ) : <p className="warning">The original score is preserved but its scoring details could not be verified.</p>)}
       {error && <div className="actions" role="alert">
         <span className="warning">{error}</span>
         <button className="btn" onClick={() => { setError(''); setReply(undefined); setRetry((n) => n + 1) }}>Reload history</button>
