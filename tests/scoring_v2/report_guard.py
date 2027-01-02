@@ -158,9 +158,22 @@ def run() -> dict:
                 batch.rejected("canary.json")
                 fixture._write(probe, {"reasons": ["fixture failure"]})
                 batch.rejected("canary.json")
+                # A complete-looking job can omit the probe from both its
+                # configuration and its signed roster. Never aggregate it.
+                for path in batch.probes:
+                    attempt = path.parent.parent
+                    attempt.rename(batch.folder / attempt.name)
+                batch.trials = [row for row in batch.trials if row.task != "network-canary"]
+                config = json.loads(batch.config)
+                config["tasks"] = [{"path": "visit"}]
+                batch.config = json.dumps(config).encode()
+                (batch.source / "config.json").write_bytes(batch.config)
+                batch.seal()
+                batch.rejected("canary.json")
         for state in ("zero", "zeroed", "error"):
             actual = Batch(root / state, "harbor", status=state).report()
             assert actual["agents"][0]["mean"] == 1 / 3 and actual["trials"] == 2
             assert actual["agents"][0]["errored"] == int(state == "error")
     return dict(stats, mixedWeightsBlocked=True, missingVersionBlocked=True, schemaMismatchBlocked=True,
-                changedGradeBlocked=True, canaryChecked=True, zeroRewardsRetained=True)
+                changedGradeBlocked=True, canaryChecked=True, missingCanaryRosterBlocked=True,
+                zeroRewardsRetained=True)

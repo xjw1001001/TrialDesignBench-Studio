@@ -234,6 +234,8 @@ def _collect(source, batch, policy, snapshot):
         return data, raw
 
     trial = None
+    if harbor and _CANARY not in tasks:
+        fail("canary.json", "Harbor requires a network canary in the trusted trial roster")
     if len({n.casefold() for n in names}) != len(trials) or not tasks - {_CANARY}:
         fail("trials", "duplicate trial or no scored task")
     if not _directory(source) or {p.name for p in source.iterdir() if p.is_dir()} != names:
