@@ -106,7 +106,7 @@ export function TryDraft({ s, trial, update }: Props) {
   const current = !!run && matchesDraft(run, q, doc?.hash)
   const grade = current && run.grades[0] && sameRubric(run.grades[0], q) ? run.grades[0] : undefined
   const [error, bad] = useState('')
-  const [retry, retryScore] = useState(0)
+  const [requested, requestScore] = useState<string>()
   const payload = useMemo(() => (doc ? publicDraft(doc, q.prompt) : undefined), [doc, q.prompt])
   const criteria = addCriteria(q.criteria)
   const risk = criticChecks(q, s.draft, protocolTrial(trial), ds).some(
@@ -133,13 +133,18 @@ export function TryDraft({ s, trial, update }: Props) {
       checked: false,
     })
   }
-  // Commit judge marks before requesting arithmetic. A reload or a local scoring
-  // error can then be retried without another model request.
+  // Only a new judge response or an explicit retry can request local arithmetic.
+  // The request is bound to this receipt and never restored from saved marks.
   const latest = useRef(save)
   latest.current = save
   useEffect(() => {
+    if (!requested) return
+    if (!run || !grade || grade.score || grade.receipt.id !== requested ||
+        screen?.status === 'incompatible') {
+      requestScore(undefined)
+      return
+    }
     bad('')
-    if (!run || !grade || grade.score) return
     let active = true
     scoreMarks(q, grade.marks, screen?.keys)
       .then((score) => {
@@ -149,10 +154,13 @@ export function TryDraft({ s, trial, update }: Props) {
       .catch((e) => {
         if (active) bad(e.message)
       })
+      .finally(() => {
+        if (active) requestScore(undefined)
+      })
     return () => {
       active = false
     }
-  }, [grade, run, retry, screen?.lock.id])
+  }, [grade, run, requested, screen?.lock.id, screen?.status])
   return (
     <section className="wf-assist stack qa-try" data-testid="try-draft">
       <div className="between">
@@ -245,6 +253,7 @@ export function TryDraft({ s, trial, update }: Props) {
                 try {
                   const graded = readGrade(result, judge)
                   save({ ...run, grades: [{ ...graded, criteria, revision: rev }, ...run.grades] })
+                  requestScore(graded.receipt.id)
                   bad('')
                 } catch (e) {
                   bad((e as Error).message)
@@ -257,16 +266,17 @@ export function TryDraft({ s, trial, update }: Props) {
               'Judge receives the prompt, response and Add criteria. Reference answer and review notes stay private.'}
           </small>
           {grade && <GradeDetails grade={grade} />}
-          {error && grade && !grade.score && (
-            <button className="btn" onClick={() => retryScore((x) => x + 1)}>
-              Retry TDB scoring
+          {grade && !grade.score && screen?.status !== 'incompatible' && (
+            <button className="btn" type="button" disabled={!!requested}
+              onClick={() => requestScore(grade.receipt.id)}>
+              {requested ? 'Scoring…' : 'Retry TDB scoring'}
             </button>
           )}
         </>
       )}
       <ErrorBox error={error} />
       <small>
-        Draft diagnostic only · Add points via the local TrialDesignBench Python package. Deduct, R
+        Draft diagnostic only · Add points via local TrialDesignBench scoring v1. Deduct, R
         execution and release checks are excluded. A high score alone cannot verify rubric coverage.
       </small>
       <RunHistory runs={runs} />

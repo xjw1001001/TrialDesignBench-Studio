@@ -42,7 +42,7 @@ export function pairedMarks(pair: HarborPair): PairedMark[] {
     return []
   const { control, skill } = scores
   if (
-    !control.version ||
+    control.version !== '1' ||
     control.version !== skill.version ||
     control.possible !== skill.possible ||
     !Number.isFinite(control.possible) ||
@@ -95,6 +95,13 @@ export function pairedMarks(pair: HarborPair): PairedMark[] {
     seen.add(c.criterionId)
   }
   return rows
+}
+
+// Harbor replay receipts currently establish a v1 comparison only.
+export function pairedResult(pair: HarborPair) {
+  const scores = pair.scores
+  if (!scores || !pairedMarks(pair).length) return
+  return { scores, delta: 100 * (scores.skill.mean - scores.control.mean) }
 }
 
 export function focusCriterion(rows: PairedMark[]) {

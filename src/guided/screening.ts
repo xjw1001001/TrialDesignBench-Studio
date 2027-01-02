@@ -1,5 +1,6 @@
 import { addCriteria } from '../critic'
 import { matchesDraft, sameRubric } from './draftRun'
+import { guidedScore } from './StressState'
 import type { Question } from '../types'
 import type { Session } from './state'
 
@@ -81,6 +82,7 @@ export function screenResult(s: Session, q: Question, protocol: string) {
     const score = grade?.score
     const complete = !!(
       score &&
+      guidedScore(score) &&
       score.score !== null &&
       score.conclusion &&
       score.conclusion.total === keys.length &&
@@ -88,6 +90,13 @@ export function screenResult(s: Session, q: Question, protocol: string) {
     )
     return { model, run, grade, score, complete }
   })
+  const receipts = entries.flatMap((e) =>
+    [e.run?.receipt.id, e.grade?.receipt.id].filter((v): v is string => !!v),
+  )
+  const totals = new Set(entries.flatMap(({ score }) => score ? [score.possible] : []))
+  if (totals.size > 1 || entries.some(({ score }) => score &&
+    (!guidedScore(score) || !Number.isFinite(score.possible) || score.possible <= 0)))
+    return { lock, entries, keys, next: undefined, status: 'incompatible' as const, receipts, resolved: false }
   const next = entries.find((e) => !e.complete)
   const solved = entries.filter((e) => e.score?.conclusion?.status === 'pass').length
   const status: keyof typeof advice = next
@@ -101,9 +110,6 @@ export function screenResult(s: Session, q: Question, protocol: string) {
         : solved === 0
           ? 'verify_misses'
           : 'compare'
-  const receipts = entries.flatMap((e) =>
-    [e.run?.receipt.id, e.grade?.receipt.id].filter((v): v is string => !!v),
-  )
   const r = lock.resolution
   const resolved =
     !!r?.reason.trim() &&
@@ -113,6 +119,7 @@ export function screenResult(s: Session, q: Question, protocol: string) {
 }
 
 export const advice = {
+  incompatible: 'These saved grades cannot be compared. Start a new screen with scoring v1.',
   pending: 'Awaiting both graded answers',
   check_judging: 'Resolve unclear marks before interpreting difficulty.',
   revise:

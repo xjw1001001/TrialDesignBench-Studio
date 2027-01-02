@@ -14,6 +14,7 @@ import {
 import { download, Empty, ErrorBox, nav, PageTitle, stamp, useApp } from './core'
 import { request } from './ai'
 import { harborAction, type Arm, type HarborPair, type HarborView } from './harbor'
+import { pairedResult } from './harborFeedbackData'
 import {
   confirmPlanAnswer,
   planModel,
@@ -567,8 +568,18 @@ function Replay({ pair }: { pair: HarborPair }) {
 }
 
 function Result({ pair }: { pair: HarborPair }) {
-  const scores = pair.scores!
-  const delta = 100 * (scores.skill.mean - scores.control.mean)
+  const result = pairedResult(pair)
+  if (!result)
+    return (
+      <section className="hb-card stack" data-testid="harbor-incompatible" role="status">
+        <h2>Comparison unavailable</h2>
+        <p>
+          This pair remains in history. Harbor needs two verified TDB v1 scores with matching
+          criteria and weights to show a change.
+        </p>
+      </section>
+    )
+  const { scores, delta } = result
   return (
     <section className="hb-card stack" data-testid="harbor-scored">
       <div className="between">
@@ -863,7 +874,7 @@ function Attempt({ saved }: { saved: HarborPair }) {
         </details>
         <Fingerprints pair={pair} />
       </section>
-      {pair.status === 'scored' && pair.scores && <Result pair={pair} />}
+      {pair.status === 'scored' && <Result pair={pair} />}
       {pair.status === 'failed' && (
         <section className="hb-card stack" data-testid="harbor-failed">
           <h2>Comparison stopped</h2>

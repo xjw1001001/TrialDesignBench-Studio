@@ -5,7 +5,7 @@ import { ModelRun, aiTrace, reportKind, TraceLine } from './ModelRun'
 import { useState, useRef, useLayoutEffect } from 'react'
 import { ClipboardCheck, Download, Loader2, Play, CheckCircle2 } from 'lucide-react'
 import { useApp, Modal, saveText, download, uid, now, stamp, ErrorBox, ActionRow } from './core'
-import { scoreInput, requestLocal, buildDocument, crosswalk, decisionScores } from './calibration'
+import { scoreInput, requestLocal, buildDocument, crosswalk, decisionScores, isV2Scores } from './calibration'
 import type { Intake, Compiled, Scores, Judgments, Mapping, Report, Verdict } from './calibration'
 import type { Trial, Decision } from './types'
 import { onProtocol, verifiedProtocol } from './guided/protocol'
@@ -399,6 +399,9 @@ function Workspace({
 function Card({ report: r }: { report: Report }) {
   const { data } = useApp()
   const { attempt, grade, prior } = aiTrace(r, data)
+  const v2 = isV2Scores(r.scores) ? r.scores : undefined
+  if (r.scores.version === '2' && !v2)
+    return <p role="alert">This scorecard has incomplete or inconsistent scoring v2 data.</p>
   return (
     <div className="stack card-report">
       <div className="between">
@@ -423,10 +426,25 @@ function Card({ report: r }: { report: Report }) {
         </button>
       </div>
       <p className="hint">
-        TrialDesignBench scoring v{r.scores.version} averages the weighted question scores. The
-        decision breakdown groups related questions for review. This score excludes code execution
-        and Harbor reward checks.
+        {r.scores.version === '1' || v2
+          ? <>TrialDesignBench scoring v{r.scores.version} averages the weighted question scores.</>
+          : <>The original scoring policy{r.scores.version && <> ({r.scores.version})</>} is unknown.
+              This saved record is excluded from comparisons.</>}{' '}
+        The decision breakdown groups related questions for review. This score excludes code
+        execution and Harbor reward checks.
       </p>
+      {v2 && (
+        <details className="sample">
+          <summary>
+            Scoring details · Mean loss to penalties · {(100 * v2.rubricPenalty).toFixed(1)} percentage points
+          </summary>
+          <p>Weights · High {v2.weights.High} · Medium {v2.weights.Medium} · Low {v2.weights.Low}</p>
+          <p>Each question has a minimum score of zero. This preview supports Add criteria only.</p>
+          <small style={{ overflowWrap: 'anywhere' }}>
+            TDB {v2.packageVersion} · Schema v{v2.schemaVersion} · Source revision {v2.revision}
+          </small>
+        </details>
+      )}
       {r.mode !== 'simulation' && (
         <a className="btn brandbtn" href={'#feedback/' + r.id}>
           Review feedback
@@ -443,7 +461,6 @@ function Card({ report: r }: { report: Report }) {
             <p>
               Previous score on the same answers · {pct(prior.scores.mean)} · Change{' '}
               {((r.scores.mean - prior.scores.mean) * 100).toFixed(1)} percentage points
-              {prior.rubricHash !== r.rubricHash ? ' · Rubric changed' : ''}
             </p>
           )}
         </div>
@@ -472,11 +489,18 @@ function Card({ report: r }: { report: Report }) {
         <h3>Questions & verdicts</h3>
         {r.links.map((q, i) => {
           const score = r.scores.questions[i]
+          const detail = v2?.questions[i]
           return (
             <details className="sample" key={q.question}>
               <summary>
-                {q.question} · {score.earned}/{score.possible} points · {pct(score.score)}
+                {q.question} · {score.earned}/{score.possible} {detail ? 'gross points' : 'points'}
+                {detail && <> · Raw penalty {detail.penalty}</>} · {pct(score.score)}
               </summary>
+              {detail && (
+                <p className="hint">
+                  Pass {detail.counts.pass} · Fail {detail.counts.fail} · Unclear {detail.counts.unclear} · Error {detail.counts.error}
+                </p>
+              )}
               <p>{q.prompt}</p>
               {r.answers[q.question] && <blockquote>{r.answers[q.question]}</blockquote>}
               {attempt &&
@@ -531,6 +555,7 @@ export function Reports({ trial }: { trial: Trial }) {
             r.links.length +
             (r.links.length === 1 ? ' question · ' : ' questions · ') +
             r.rubricHash.slice(0, 10) +
+            (r.scores.version === '2' ? ' · Scoring v2' : '') +
             (r.gradeId || r.attemptId ? ' · Report ' + r.id.slice(0, 7) : '')
           }
           onClick={() => open(r)}

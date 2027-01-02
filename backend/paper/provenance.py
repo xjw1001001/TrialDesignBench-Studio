@@ -1,52 +1,29 @@
 """Private, append-only score records. Reading an edition never resolves a scorer."""
 from __future__ import annotations
 
-from importlib import metadata
-import json
-from math import isfinite
-from pathlib import Path
-import re
 from uuid import uuid4
 
+from ..scoring_policy import channel, resolve
 from . import screen
-from .packets import check_rows, grade_summary, mark_key, public_key, reduced_marks
+from .packets import check_rows, grade_summary, mark_key, public_key, reduced_marks, require_add_only
 from .r_feedback import freeze_ratings
 from .store import check, digest, encode, now
 
 _INVALID = "Frozen scores could not be verified. Restore the original records before continuing."
 
 
-def _revision(tdb):
-    """Only attribute an installed Git revision when it owns the imported package."""
-    try:
-        dist = metadata.distribution("trialdesignbench")
-        if Path(tdb.__file__).resolve() != Path(dist.locate_file("trialdesignbench/__init__.py")).resolve():
-            return None
-        info = json.loads(dist.read_text("direct_url.json") or "{}").get("vcs_info", {})
-        sha = info.get("commit_id")
-        if info.get("vcs") == "git" and isinstance(sha, str) and re.fullmatch("[a-f0-9]{40}", sha):
-            return sha
-    except (metadata.PackageNotFoundError, OSError, ValueError, AttributeError):
-        pass
-    return None
+def require_channel(v):
+    # Older editions have no explicit marker. They can never be upgraded by opening them.
+    check(v.get("scoreChannel", "1") == channel(),
+          "Reopen this edition in its original scoring environment to continue.", 409)
 
 
 def policy():
     try:
-        import trialdesignbench as tdb
-        from trialdesignbench.schema import SCHEMA_VERSION
-        from trialdesignbench.scoring import SCORING_VERSION, ScoringConfig
-    except ImportError as exc:
-        raise RuntimeError("Scorer unavailable.") from exc
-    config = ScoringConfig()
-    check(config.version == SCORING_VERSION == "1" and SCHEMA_VERSION == "1",
-          "This paper adapter requires scoring and schema version 1.", 409)
-    weights = {level: config.weight(level) for level in ("High", "Medium", "Low")}
-    check(all(isfinite(w) and w > 0 for w in weights.values()), "Invalid criterion weights.", 409)
-    package = getattr(tdb, "__version__", None)
-    return config, dict(scoringVersion=config.version, schemaVersion=SCHEMA_VERSION,
-                        packageVersion=package if package != "0.0.0" else None,
-                        revision=_revision(tdb), weights=weights, adapter="paper.add.v1")
+        config, info = resolve()
+    except ValueError as exc:
+        check(False, str(exc), 409)
+    return config, dict(info, adapter="paper.add.v" + info["scoringVersion"])
 
 
 def _bound_reviews(v, event, results):
@@ -103,7 +80,10 @@ def _score_data(items, reviews, details, provenance):
         weights = {c["id"]: provenance["weights"][c["importance"]] for c in item["criteria"]}
         points.append(dict(itemId=k, **score, weights=weights,
                            answerHash=digest(row["answer"]), gradeHash=digest(row["grade"])))
-    return dict(policy=provenance, mean=details["mean"], dimensions=details["dimensions"], items=points)
+    data = dict(policy=provenance, mean=details["mean"], dimensions=details["dimensions"], items=points)
+    if provenance["scoringVersion"] == "2":
+        data["rubricPenalty"] = details["rubricPenalty"]
+    return data
 
 
 def _legacy_marks(v, item, row):
@@ -145,7 +125,10 @@ def seal(store, db, v, owner, manifest, view, results, details, config, provenan
 
 
 def _summary(record):
-    return {k: record[k] for k in ("id", "at", "owner", "mean", "policy", "items", "dimensions")}
+    fields = ("id", "at", "owner", "mean", "policy", "items", "dimensions")
+    if record["policy"]["scoringVersion"] == "2":
+        fields += ("rubricPenalty",)
+    return {k: record[k] for k in fields}
 
 
 def restore(v, events, results, records):
@@ -191,7 +174,15 @@ def restore(v, events, results, records):
 def recompute(store, db, v, events, results, body):
     reviews, _, _, archive = restore(v, events, results, store.scores(v["id"]))
     check(body.sourceHash == archive["sourceHash"], "Reopen this edition before recomputing.", 409)
+    require_add_only(v)
+    require_channel(v)
     config, provenance = policy()
+    if archive["status"] == "saved":
+        original = archive["original"]["policy"]
+        check(all(original[k] == provenance[k] for k in ("scoringVersion", "schemaVersion", "adapter")),
+              "Use the original scoring contract for this edition.", 409)
+    else:
+        check(provenance["scoringVersion"] == "1", "Legacy judgments require the original adapter.", 409)
     if archive["status"] == "legacy":
         # No historical score is inferred. Only the explicit POST may reduce old checks.
         for item in v["items"]:

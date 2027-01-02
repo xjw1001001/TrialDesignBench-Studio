@@ -188,12 +188,20 @@ test('reject different study context, altered prompts, grading criteria and resp
     (r) => {
       r.links[0].criteria[0].importance = 'Low'
     },
+    (r) => (r.scores.version = ''),
+    (r) => (r.scores.version = '2'),
+    (r) => (r.scores.version = 'other'),
+    (r) => (r.scores.questions[0].possible = 7),
+    (r) => (r.links[0].decisionId = 'other'),
+    (r) => (r.links[0].questionId = 'other'),
+    (r) => (r.links[0].criteria[0].criterionId = 'other'),
   ]
   for (const change of changes) {
     const { data, manual, ai } = sample()
     change(manual)
     assert.deepEqual(counterparts(ai, data), [], String(change))
     assert.deepEqual(counterparts(manual, data), [], String(change))
+    assert.throws(() => agreement(manual, ai), /compatible scoring/, String(change))
   }
 })
 

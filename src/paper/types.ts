@@ -118,7 +118,8 @@ export type SavedScore = {
     weights: Record<string, number>
     adapter: string
   }
-  items: { itemId: string; score: number; earned: number; possible: number }[]
+  rubricPenalty?: number
+  items: { itemId: string; score: number; earned: number; possible: number; penalty?: number }[]
   dimensions: Record<string, number>
 }
 export type ScoreHistory = {

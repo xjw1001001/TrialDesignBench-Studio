@@ -96,8 +96,8 @@ export function RatingComparison({ report, attempt }: { report: Report; attempt:
         <b>Response {attempt.id.slice(0, 7)} · No paired rating yet</b>
         <p>
           {humanFirst
-            ? 'In AI run, select this response and grade it on the same rubric to compare verdicts.'
-            : 'In Manual scoring, select this response and rate it on the same rubric to compare verdicts.'}
+            ? 'In AI run, select this response and grade it with the same rubric, scoring version and weights.'
+            : 'In Manual scoring, select this response and rate it with the same rubric, scoring version and weights.'}
         </p>
       </div>
     )

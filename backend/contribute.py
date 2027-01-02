@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from .compile_task import DIMENSIONS, _Prompt
+from .paper.packets import require_add_only
 from .paper.store import Papers, digest as paper_digest
 from .persistence import WorkspaceStore
 
@@ -141,6 +142,7 @@ def _paper_scope(papers, session, project, scope, base, reviews, pages, digest):
     _guard(papers is not None, "Reopen this release with its frozen paper.")
     link = session["paperHandoff"]
     v = papers.get(link["edition"])
+    require_add_only(v)
     _guard(v["project"] == project["id"] and v["trial"] == session["trialId"]
            and v["paper"] == link["paper"], "This approval belongs to another paper or study.")
     doc = papers.source(v["sources"]["Protocol"], v["project"], v["trial"], "Protocol")

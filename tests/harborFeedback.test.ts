@@ -6,6 +6,7 @@ import {
   criterionNotes,
   focusCriterion,
   pairedMarks,
+  pairedResult,
   saveHarborNote,
 } from '../src/harborFeedbackData'
 
@@ -25,11 +26,11 @@ function fixture() {
     })),
   }
   const score = (skill: boolean): HarborScore => ({
-    version: 'test',
+    version: '1',
     mean: skill ? 1 : 0.5,
-    earned: skill ? 2 : 1,
-    possible: 2,
-    dimensions: {},
+    earned: skill ? 6 : 3,
+    possible: 6,
+    dimensions: { extraction: skill ? 1 : 0.5 },
     requestHash: (skill ? 'a' : 'b').repeat(64),
     criteria: question.criteria.map((c, i) => ({
       id: 'P-009/extract/' + (i + 1),
@@ -120,6 +121,7 @@ function fixture() {
 test('Harbor feedback joins reordered criterion IDs and opens a disagreement first', () => {
   const { pair } = fixture()
   pair.scores!.skill.criteria.reverse()
+  assert.deepEqual(pairedResult(pair), { scores: pair.scores, delta: 50 })
   const rows = pairedMarks(pair)
   assert.deepEqual(
     rows.map((r) => [r.control.criterionId, r.skill.criterionId, r.changed]),
@@ -131,6 +133,18 @@ test('Harbor feedback joins reordered criterion IDs and opens a disagreement fir
   assert.equal(focusCriterion(rows), rows[1])
   rows[1].skill.verdict = 'fail'
   assert.equal(focusCriterion(pairedMarks(pair)).control.criterionId, 'criterion-1')
+})
+test('Harbor suppresses differences and new comparison notes for mixed or unsupported archives', () => {
+  for (const [control, skill] of [['1', '2'], ['2', '1'], ['2', '2'], ['', ''], ['other', 'other']]) {
+    const { data, pair, input } = fixture()
+    pair.scores!.control.version = control
+    pair.scores!.skill.version = skill
+    const before = structuredClone(data)
+    assert.equal(pairedResult(pair), undefined)
+    assert.deepEqual(pairedMarks(pair), [])
+    assert.throws(() => saveHarborNote(data, 'project', pair, 'criterion-0', input))
+    assert.deepEqual(data, before)
+  }
 })
 test('Harbor feedback withholds deltas for failed, incomplete or incompatible pairs', () => {
   const changes: ((p: HarborPair) => void)[] = [
@@ -162,7 +176,7 @@ test('Harbor feedback withholds deltas for failed, incomplete or incompatible pa
       p.replay!.skill.skillHash = null
     },
     (p) => {
-      p.scores!.skill.version = 'another'
+      delete p.scores
     },
     (p) => {
       p.scores!.skill.possible += 1
@@ -198,6 +212,7 @@ test('Harbor feedback withholds deltas for failed, incomplete or incompatible pa
   for (const change of changes) {
     const { data, pair, input } = fixture()
     change(pair)
+    assert.equal(pairedResult(pair), undefined)
     assert.deepEqual(pairedMarks(pair), [])
     assert.throws(() => saveHarborNote(data, 'project', pair, 'criterion-0', input))
   }

@@ -77,6 +77,33 @@ test('an imported revision remains held until original review, preserving IDs an
   assert.deepEqual(data, before)
 })
 
+test('historical sparse Add rows keep their source IDs across a leading deduction', async () => {
+  const { trial, project, decision, original, edition, item } = await fixture()
+  const [first, penalty] = original.criteria
+  original.criteria = [penalty, first, { ...first, id: 'end', text: 'States day four.' }]
+  const origin = edition.origins[item.id]
+  origin.criterionIds = ['start', 'end']
+  item.criteria[0].id = 'C002'
+  item.criteria[1].id = 'C003'
+  const source = structuredClone(original)
+  const session = handoff(project, trial, [decision], 'Reviewer', edition, item)
+  const revised = session.heldDraft!.questions[0]
+  assert.deepEqual(revised.criteria.map(c => c.id), ['start', 'end', 'penalty'])
+  assert.deepEqual(revised.criteria.at(-1), penalty)
+  assert.deepEqual(original, source)
+  const compact = { ...item, criteria: item.criteria.map((c, i) => ({ ...c, id: 'C00' + (i + 1) })) }
+  assert.throws(() => handoff(project, trial, [decision], 'Reviewer',
+    { ...edition, items: [compact] }, compact), /criterion IDs/)
+  const mixed = { ...item, criteria: [...item.criteria, { ...penalty, checks: [] }] }
+  assert.throws(() => handoff(project, trial, [decision], 'Reviewer',
+    { ...edition, items: [mixed] }, mixed), /mixed rubric/)
+  const duplicate = { ...item, criteria: [item.criteria[0], item.criteria[0]] }
+  assert.throws(() => handoff(project, trial, [decision], 'Reviewer',
+    { ...edition, items: [duplicate] }, duplicate), /criterion IDs/)
+  origin.criterionIds = ['end', 'start']
+  assert.throws(() => handoff(project, trial, [decision], 'Reviewer', edition, item), /criterion IDs/)
+})
+
 test('a fresh item enters authoring without carrying scores, completed checks or approvals', async () => {
   const { trial, project, edition, item, data } = await fixture()
   const added = { ...item, id: 'N-01' }

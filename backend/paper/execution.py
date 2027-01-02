@@ -17,7 +17,7 @@ from uuid import uuid4
 from scripts.harbor_pair.contract import validate
 
 from ..ai_service import single_response_hash
-from ..harbor_scoring import _convert, judge_packet, score_single, validate_submission
+from ..harbor_scoring import _convert, judge_packet, require_replay_v1, score_single, validate_submission
 from ..compile_task import DIMENSIONS
 from ..harbor_service import ELEMENTS, VERSION, check, digest, launch, now, read, write
 from ..solver_api import prepare_solver, validate_solver
@@ -58,6 +58,12 @@ def _intake(item, pid):
 
 def solver_payload(item: dict, document: str, pid: str = "P-001") -> dict:
     """The only source of the solver(single) payload, used for preview and replay."""
+    require_replay_v1()
+    return _solver_payload(item, document, pid)
+
+
+def _solver_payload(item, document, pid):
+    """Also used to verify an archived solver receipt without opening a new run."""
     from trialdesignbench.build import OUTPUT_NOTE, default_template
 
     check(isinstance(document, str) and document.strip(), "Select a pinned protocol first.")
@@ -174,7 +180,7 @@ class PaperExecution:
                 write(folder / (key + ".json"), state)
             return row
 
-    def _load(self, version_id, key):
+    def _load(self, version_id, key, *, listing=False):
         check(isinstance(key, str) and re.fullmatch(r"[a-f0-9]{32}", key), "Invalid replay ID.")
         path = self._dir(version_id) / (key + ".json")
         state = read(path)
@@ -182,6 +188,12 @@ class PaperExecution:
         check(row["id"] == key and row["versionId"] == version_id, "The replay does not match this version.")
         if row["status"] != "running":
             return state
+        try:
+            require_replay_v1()
+        except (ValueError, RuntimeError):
+            if listing:
+                return state
+            raise
         report = path.parent / "harbor-single" / key / "result.json"
         if report.is_file():
             try:
@@ -200,21 +212,23 @@ class PaperExecution:
     def _view(state):
         row = state["row"]
         if row["status"] == "replayed":
+            require_replay_v1()
             return {**row, "packet": judge_packet(state["prompt"], state["answer"], context=row["id"])}
         return row
 
     def _history(self, version_id):
         folder = self._dir(version_id)
-        rows = [self._load(version_id, path.stem)["row"] for path in folder.glob("*.json")]
+        rows = [self._load(version_id, path.stem, listing=True)["row"] for path in folder.glob("*.json")]
         return sorted(rows, key=lambda row: row["created"], reverse=True)
 
     def history(self, version_id):
         with self.lock:
             return self._history(version_id)
 
-    def status(self, version_id, execution_id):
+    def status(self, version_id, execution_id, *, include_packet=True):
         with self.lock:
-            return self._view(self._load(version_id, execution_id))
+            state = self._load(version_id, execution_id)
+            return self._view(state) if include_packet else state["row"]
 
     def grade(self, version_id, execution_id, reply, *, confirm):
         check(confirm is True, "Confirm importing the independent judgment.")
@@ -222,6 +236,7 @@ class PaperExecution:
             state = self._load(version_id, execution_id)
             row = state["row"]
             check(row["status"] == "replayed", "Only an ungraded, measured replay can be graded.")
+            require_replay_v1()
             score = score_single(state["prompt"], state["answer"], reply, context=execution_id)
             for c in score["criteria"]:
                 c["criterionId"] = state["indexes"][c["rubricIndex"]][c["criterionIndex"]]

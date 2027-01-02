@@ -41,7 +41,7 @@ export function ScreenPanel({
     setNote('')
   }
   function resolve() {
-    if (!active || !note.trim()) return
+    if (!active || active.status === 'incompatible' || !note.trim()) return
     const resolution = {
       by: user,
       at: new Date().toISOString(),
@@ -58,12 +58,12 @@ export function ScreenPanel({
       <div className="between">
         <h3>Strong-model screen</h3>
         <span className="qa-badge">
-          {active?.resolved
-            ? pending
-              ? 'Deferred'
-              : 'Reviewed'
-            : !active || editing
-              ? '1 · Plan'
+          {!active || editing
+            ? '1 · Plan'
+            : active.status === 'incompatible'
+              ? 'Incompatible scores'
+              : active.resolved
+                ? pending ? 'Deferred' : 'Reviewed'
               : pending
                 ? '2 · Trial'
                 : '3 · Decide'}
@@ -152,7 +152,9 @@ export function ScreenPanel({
             <div className="screen-row" key={model}>
               <strong>{model}</strong>
               <span>
-                {complete && score?.conclusion
+                {active.status === 'incompatible'
+                  ? score ? 'Saved · TDB ' + (score.version || 'unknown') : 'Unscored'
+                  : complete && score?.conclusion
                   ? Math.round(score.score! * 1000) / 10 +
                     '% · Key ' +
                     score.conclusion.status +
@@ -188,7 +190,7 @@ export function ScreenPanel({
                       ' for Answer. Confirm each call separately.'}
                 </small>
               )}
-              {!active.resolved && (
+              {!active.resolved && active.status !== 'incompatible' && (
                 <details open={!pending}>
                   <summary>
                     {pending

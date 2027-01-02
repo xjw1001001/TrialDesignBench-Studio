@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from scripts.harbor_pair.contract import MAX_ANSWER, check_submission, parse
 
-from .harbor_scoring import _convert, judge_packet, score_single, validate_submission
+from .harbor_scoring import _convert, judge_packet, require_replay_v1, score_single, validate_submission
 from .harbor_service import (
     VERSION,
     check,
@@ -159,10 +159,15 @@ class SingleService:
         self.active = None
 
     def source(self, pair_id):
+        require_replay_v1()
         path = self.root.parent / "harbor" / _id(pair_id)
         frozen = read(path / "state.json")
         task = read(path / "task.json")
         pair = frozen["pair"]
+        check(
+            all(score.get("version") == "1" for score in pair.get("scores", {}).values()),
+            "Workflow replay requires a frozen scoring v1 pair.",
+        )
         prompt = frozen["prompt"]
         data = self.store.read()["data"]
         project = selected(data["projects"], pair["projectId"])
@@ -193,6 +198,7 @@ class SingleService:
     def start(self, body):
         public, frozen, instruction = self.source(body["pairId"])
         pair = frozen["pair"]
+        check("control" in pair.get("scores", {}), "Select a scored control before replay.")
         answer, trace = body["answer"], body["trace"]
         _trace(trace, pair["protocolHash"], len(public["pages"]), public["question"]["question_type"])
         check_submission(answer, pair["promptId"])
@@ -317,6 +323,8 @@ class SingleService:
             state = read(path / "state.json")
             attempt = state["attempt"]
             check(attempt["id"] == key, "The workflow attempt changed.")
+            if attempt["status"] in ("running", "replayed"):
+                require_replay_v1(state.get("scoreVersion"))
             if attempt["status"] == "running":
                 self.refresh(path, state)
             if action == "grade":

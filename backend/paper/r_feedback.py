@@ -12,8 +12,9 @@ from urllib.parse import urlsplit
 from fastapi import Request
 from starlette.concurrency import run_in_threadpool
 
+from ..harbor_scoring import require_replay_v1
 from ..harbor_service import digest
-from .execution import _intake, _submission, solver_payload
+from .execution import _intake, _solver_payload, _submission
 from .packets import check_rows, document_for, grade_summary, judge_packet, reduced_marks
 from .store import check, digest as record_digest
 
@@ -99,7 +100,7 @@ def _comparison(item, grades, ratings=None):
 def _experiment(wb, v, execution_id, archive=None):
     """Reconstruct the experiment from the bound replay and private job records."""
     version = v["id"]
-    row = wb.harbor.status(version, execution_id)
+    row = wb.harbor.status(version, execution_id, include_packet=False)
     replay = row.get("replay", {})
     check(replay.get("status") == "passed" and row["status"] in ("replayed", "scored")
           and replay["stdout"].strip() and "\0" not in replay["stdout"] and len(replay["stdout"]) <= 16_384,
@@ -117,7 +118,7 @@ def _experiment(wb, v, execution_id, archive=None):
         # Reconstruct the pre-PR3 order only when checking an existing replay.
         first, method, value = prompt["rubrics"]
         prompt["rubrics"] = [first, value, method]
-    payload = solver_payload(item, document)
+    payload = _solver_payload(item, document, "P-001")
     answer = _submission(prompt, payload, original)
     check(digest(json.loads(payload["content"])["instruction"]) == row["taskHash"]
           and digest(prompt["rubrics"]) == row["rubricHash"]
@@ -193,6 +194,8 @@ def install_feedback(app, wb, invoke, parsed):
                     ratings = records[0].get("rFeedback")
                     check(isinstance(ratings, dict), "The frozen R scores could not be verified.", 409)
                 archive = (history, results, ratings)
+            else:
+                require_replay_v1()
             view, stage, requests, previous = _experiment(wb, v, execution_id, archive)
             if body is None:
                 keys = {r[0] for r in requests}

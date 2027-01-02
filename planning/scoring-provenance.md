@@ -1,6 +1,6 @@
 # Scoring provenance for frozen papers
 
-Studio pins TrialDesignBench 1.7.3 and supports scoring and schema v1 for paper snapshots. Scoring v2 remains out of scope.
+Studio pins TrialDesignBench 1.7.3 with scoring and schema v1. The PR4 adapter can exercise 1.8.0 in a separate test environment. No automatic upgrades, rescoring jobs or database migrations run on startup.
 
 ## What freezes
 
@@ -12,13 +12,23 @@ Opening a frozen edition verifies its records without invoking the scorer or wri
 
 Older freezes without a snapshot show the original answers and judgments with the original score and scoring version marked unknown. Model comparisons and R feedback retain their recorded judgments. Studio leaves missing scores and conclusions unknown.
 
-**Recompute separately** requires confirmation and uses the saved judgments locally. The server checks the source hash and the v1 contract before appending a calculation with its own operator, time and policy. For legacy grades it also verifies the link between the saved answer, judge request and ordered checks. Repeating the same request for the same result returns the existing record. No model is called. The original stays unchanged even when the weights differ.
+**Recompute separately** requires confirmation and uses the saved judgments locally. The server checks the source hash, edition channel and recorded scoring contract before appending a calculation with its own operator, time and policy. For legacy grades it also verifies the link between the saved answer, judge request and ordered checks. Repeating the same request for the same result returns the existing record. No model is called. The original stays unchanged even when the weights differ.
 
 New derivations use Inputs used, Method, Calculated value in the compiler, contribution exports and Harbor adapter. Preserve the order of existing raw rubrics and private reviews. Verify pending replay packets against their recorded hashes and map judgments back to the original criterion IDs.
 
+## PR4 bounds
+
+The installed distribution, import path, Git source and commit, package, schema, scoring version and config must agree. Only the pinned 1.8.0 interpreter with `STUDIO_SCORING_V2=1` can issue a v2 score. A client may require a matching version via `X-Studio-Scoring-Version`. It cannot switch engines. Existing PR3 editions omit the channel and stay on v1. A new v2 edition carries `scoreChannel: "2"`. An incompatible draft, freeze, revision or separate calculation is refused. Reopen it in the original environment.
+
+The public manual preview remains Add-only. Private `score_rubric` accepts an upstream v2 RubricSet plus verdicts by exact ID. The server owns polarity, importance and dimensions. Each question needs Add credit. A failed Deduct removes weight, the result floors at zero, and the raw penalty and actual mean loss are recorded separately. Unclear and error verdicts provide no Add credit and trigger no deduction. A missing verdict is invalid. The adapter does not turn an unanswered submission into a scored question.
+
+Paper intake, compilation, contribution and judging reject unsupported mixed inputs. Guided stress diagnostics and new Harbor judgments require v1. Completed outputs retain their saved scores. Comparisons and new retest links require compatible scorecards. V1 historical cards lack explicit weights, so comparison checks their saved possible points and criterion mappings. Never infer an exact historical weight table from those totals.
+
 ## Acceptance and rollback
 
-Run the usual offline checks in [INSTALL.md](../INSTALL.md), including the paper browser walkthrough. Run the following command in the PR3 source directory with its pinned environment and a separate trusted, unmodified Studio checkout at `0dc6961c` as the baseline.
+Run the [offline paired matrix](../tests/scoring_v2/README.md) with both optional clean checkouts. Require `adapterPassed`, identical original archive bytes after the candidate and rollback, independent calculations, and successful consumption of the original pending reply on v1. Keep v2 isolated while `ready` is false. Before any operational rollout, stop writes and preserve a verified workspace backup with its artifacts and original environment. Restore the matching backup into a separate location for rollback. Inspect v2 test data separately. Never resume a v2 draft or regrade a v2 snapshot in a pre-PR4 writer, which lacks the channel guard.
+
+Run the usual offline checks in [INSTALL.md](../INSTALL.md), including the paper browser walkthrough. Run the following PR3 recovery check with the default pinned environment and a separate trusted, unmodified Studio checkout at `0dc6961c` as the baseline.
 
 ```sh
 python -B tests/paper_rollback.py --baseline /path/to/pre-PR3-checkout

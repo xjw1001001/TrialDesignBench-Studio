@@ -230,6 +230,8 @@ python -B scripts/dev.py --check
 
 For the authoring package tests, set `PYTHONPATH` to `packages` for the command with `PYTHONPATH=packages python -B -m unittest discover -s packages/tdb_assist/tests` in Bash. In PowerShell set `$env:PYTHONPATH = 'packages'` first, then run `python -B -m unittest discover -s packages/tdb_assist/tests`.
 
+Keep the normal installation on 1.7.3 with `STUDIO_SCORING_V2` unset. New scores require the Git install from `requirements-dev.txt`, including its source metadata. The [two-environment compatibility suite](tests/scoring_v2/README.md) installs 1.8.0 in a separate test environment and uses disposable data. Never point either test environment at an existing workspace. See [frozen scores and rollback](planning/scoring-provenance.md) before testing a new build.
+
 The backend suite checks compiler artifacts, scoring parity and recovery after a restart. To exercise the same **1.7.2 → 1.7.3** upgrade as CI, install the previous Studio pin in a separate directory. Run from the current 1.7.3 environment in Bash.
 
 ```bash

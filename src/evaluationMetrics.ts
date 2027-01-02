@@ -1,5 +1,6 @@
 import type { Attempt, Grade } from './aiRuns'
-import type { Mapping, Report } from './calibration'
+import { isV2Scores, type Report } from './calibration'
+import { comparisonKey, linkedRun } from './scoreCompatibility'
 import type { Studio } from './types'
 
 type Run = { attempt: Attempt; report: Report; grade?: Grade }
@@ -10,62 +11,12 @@ export type EvaluationSet = {
   regrades: number
 }
 
-// Verify ordered task contents as well as hashes. The same question can move to
-// a different primary decision, which would invalidate decision-level comparisons.
-function blueprint(links: Mapping) {
-  return links.map((q) => [
-    q.question,
-    q.questionId,
-    q.decisionId,
-    q.prompt,
-    q.criteria.map((c) => [c.id, c.question, c.dimension, c.importance, c.text]),
+function runKey({ attempt, report, grade }: Run) {
+  const key = comparisonKey(report)
+  if (!key || !linkedRun(report, attempt, grade)) return
+  return JSON.stringify([
+    key, report.mode, grade ? [grade.receipt.model, grade.receipt.host] : report.reviewer,
   ])
-}
-
-function validRun(r: Report, a: Attempt, grade?: Grade) {
-  if (
-    !r.links.length ||
-    r.links.length !== a.items.length ||
-    r.scores.questions.length !== r.links.length ||
-    a.projectId !== r.projectId ||
-    a.trialId !== r.trialId ||
-    a.taskId !== r.taskId ||
-    a.instructionHash !== r.instructionHash ||
-    a.receipt.operation !== 'answer' ||
-    a.receipt.status !== 'completed'
-  )
-    return false
-  // A response can be regraded under a changed private rubric if public inputs match.
-  if (
-    r.mode === 'ai' &&
-    (!grade ||
-      grade.projectId !== r.projectId ||
-      grade.trialId !== r.trialId ||
-      grade.instructionHash !== r.instructionHash ||
-      grade.rubricHash !== r.rubricHash ||
-      grade.receipt.operation !== 'judge' ||
-      grade.receipt.status !== 'completed' ||
-      JSON.stringify(blueprint(grade.links)) !== JSON.stringify(blueprint(r.links)))
-  )
-    return false
-  const marks = new Map(grade?.marks.map((m) => [m.id, m.verdict]))
-  return r.links.every((q, i) => {
-    const item = a.items[i]
-    const score = r.scores.questions[i]
-    return (
-      item.id === q.question &&
-      q.prompt === item.prompt &&
-      r.answers[q.question] === item.answer &&
-      score.id === q.question &&
-      q.criteria.length > 0 &&
-      q.criteria.every(
-        (c) =>
-          c.question === q.question &&
-          r.verdicts[c.id] &&
-          (!grade || marks.get(c.id) === r.verdicts[c.id]),
-      )
-    )
-  })
 }
 
 export function evaluationSets(data: Studio, projectId: string, trialId: string) {
@@ -83,22 +34,14 @@ export function evaluationSets(data: Studio, projectId: string, trialId: string)
     const grade = report.mode === 'ai' && report.gradeId ? grades.get(report.gradeId) : undefined
     const id = report.mode === 'manual' ? report.attemptId : grade?.attemptId
     const attempt = id ? attempts.get(id) : undefined
-    if (!attempt || !validRun(report, attempt, grade)) {
+    const key = attempt && runKey({ attempt, report, grade })
+    if (!attempt || !key) {
       excluded++
       continue
     }
     const judge = grade
       ? grade.receipt.model + ' · ' + grade.receipt.host
       : 'Human · ' + report.reviewer
-    const key = JSON.stringify([
-      report.taskId,
-      report.instructionHash,
-      report.rubricHash,
-      report.scores.version,
-      blueprint(report.links),
-      report.mode,
-      grade ? [grade.receipt.model, grade.receipt.host] : report.reviewer,
-    ])
     let set = grouped.get(key)
     if (!set) {
       set = { id: report.id, judge, runs: [], regrades: 0 }
@@ -120,6 +63,11 @@ export function evaluationSets(data: Studio, projectId: string, trialId: string)
 
 export function compareRuns(set: EvaluationSet) {
   const { runs } = set
+  // Also validate callers that supply a group directly, including export paths.
+  const key = runs.length && runKey(runs[0])
+  if (!key || runs.some((run) => runKey(run) !== key) ||
+      new Set(runs.map((r) => r.attempt.id)).size !== runs.length)
+    throw Error('Choose distinct responses with a compatible task, rubric, judge and scoring policy.')
   const links = runs[0].report.links
   const byDecision = new Map<string, number[]>()
   const questions = links.map((link, i) => {
@@ -154,6 +102,12 @@ export function compareRuns(set: EvaluationSet) {
     instructionHash,
     rubricHash,
     scoringVersion: scores.version,
+    ...(isV2Scores(scores) && {
+      schemaVersion: scores.schemaVersion,
+      packageVersion: scores.packageVersion,
+      revision: scores.revision,
+      weights: scores.weights,
+    }),
     judge: set.judge,
     omittedEarlierRatings: set.regrades,
     runs: runs.map(({ attempt, report }) => ({

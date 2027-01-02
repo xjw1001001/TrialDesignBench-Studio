@@ -5,15 +5,19 @@ editor. Extra fields are preserved to permit additive changes to the UI.
 """
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+from math import isclose
 import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from .extract import MAX_PAGES, MAX_TEXT
+from .score_task import _validate as validate_score_input
+from .scoring_policy import MAX_WEIGHT, V2_REVISION, V2_VERSION
 
 Identifier = Annotated[str, Field(min_length=1, max_length=512)]
 Digest = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
@@ -264,6 +268,46 @@ class Scores(Model):
     questions: list[ScoreRow]
     dimensions: dict[str, float]
 
+    @model_validator(mode="after")
+    def legacy_shape(self):
+        # Preserve additive legacy fields, but never accept a relabeled v2 payload.
+        if (self.version == "2"
+                or self.model_fields_set & {"schemaVersion", "packageVersion", "revision", "weights", "rubricPenalty"}
+                or any(q.model_fields_set & {"penalty", "counts"} for q in self.questions)):
+            raise ValueError("Check the version and required v2 scorecard fields")
+        return self
+
+
+class ScoreRowV2(ScoreRow):
+    model_config = ConfigDict(extra="forbid")
+    penalty: float = Field(ge=0)
+    counts: dict[Literal["pass", "fail", "unclear", "error"], Nonnegative] = Field(min_length=4)
+
+
+class ScoresV2(Model):
+    model_config = ConfigDict(extra="forbid")
+    version: Literal["2"]
+    schemaVersion: Literal["2"]
+    packageVersion: str
+    revision: str
+    weights: dict[Literal["High", "Medium", "Low"], Annotated[
+        float, Field(gt=0, le=MAX_WEIGHT)
+    ]] = Field(min_length=3)
+    rubricPenalty: float = Field(ge=0, le=1)
+    mean: float = Field(ge=0, le=1)
+    questions: list[ScoreRowV2] = Field(min_length=1)
+    dimensions: dict[str, Annotated[float, Field(ge=0, le=1)]] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def check_policy(self):
+        if (self.packageVersion, self.revision) != (V2_VERSION, V2_REVISION):
+            raise ValueError("Unsupported scoring v2 provenance")
+        if len({q.id for q in self.questions}) != len(self.questions):
+            raise ValueError("Duplicate scored question")
+        if not isclose(self.mean, sum(q.score for q in self.questions) / len(self.questions), rel_tol=1e-12):
+            raise ValueError("Scoring v2 mean does not match the saved question scores")
+        return self
+
 
 class ScoredCriterion(Row):
     question: Identifier
@@ -359,7 +403,7 @@ class Scorecard(Row):
     instructionHash: Digest
     rubricHash: Digest
     links: list[MappingRow] = Field(min_length=1, max_length=100)
-    scores: Scores
+    scores: ScoresV2 | Scores
     answers: dict[str, str]
     verdicts: dict[str, Literal["pass", "fail", "unclear", "error"]]
 
@@ -373,7 +417,45 @@ class Scorecard(Row):
             raise ValueError("Scorecard questions must match the reviewed rubric")
         if {c.id for q in self.links for c in q.criteria} != set(self.verdicts):
             raise ValueError("Each criterion needs a verdict")
+        if isinstance(self.scores, ScoresV2):
+            self._check_add_card(self.scores)
         return self
+
+    def _check_add_card(self, scores: ScoresV2):
+        """Check the stored preview contract with its own weights, independent of the installed scorer."""
+        validate_score_input({"criteria": [
+            dict(id=c.id, question=c.question, importance=c.importance, dimension=c.dimension,
+                 verdict=self.verdicts[c.id])
+            for q in self.links for c in q.criteria
+        ]})
+        if scores.rubricPenalty or len({(q.decisionId, q.questionId) for q in self.links}) != len(self.links):
+            raise ValueError("Saved v2 scorecards require distinct questions without penalties")
+        earned, possible = Counter(), Counter()
+        for q, row in zip(self.links, scores.questions, strict=True):
+            if not q.criteria or len({c.criterionId for c in q.criteria}) != len(q.criteria) or row.penalty:
+                raise ValueError("Invalid v2 question mapping or penalty")
+            counts = dict.fromkeys(row.counts, 0)
+            credit = total = 0.0
+            for c in q.criteria:
+                if c.question != q.question or (c.model_extra or {}).get("scoring", "Add") != "Add":
+                    raise ValueError("Only matching Add criteria can be saved in this scorecard")
+                dimension = c.dimension or "extraction"
+                vote = self.verdicts[c.id]
+                counts[vote] += 1
+                weight = scores.weights[c.importance]
+                total += weight
+                possible[dimension] += weight
+                if vote == "pass":
+                    credit += weight
+                    earned[dimension] += weight
+            if (counts != row.counts or row.earned > row.possible or not isclose(row.earned, credit, rel_tol=1e-12)
+                    or not isclose(row.possible, total, rel_tol=1e-12)
+                    or not isclose(row.score, credit / total, rel_tol=1e-12)):
+                raise ValueError("Stored points or counts do not match the v2 rubric and verdicts")
+        if possible.keys() != scores.dimensions.keys() or any(
+            not isclose(scores.dimensions[d], earned[d] / n, rel_tol=1e-12) for d, n in possible.items()
+        ):
+            raise ValueError("The v2 dimension scores do not match the saved criteria")
 
 
 def _iso_time(value: str) -> datetime:

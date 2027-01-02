@@ -12,6 +12,30 @@ ELEMENTS = ("Hypotheses/Endpoints", "Multiplicity control", "Interim analyses",
             "Sample size and power", "Others")
 
 
+def _require_source_adds(qid, source):
+    criteria = source.get("criteria") if isinstance(source, dict) else None
+    check(isinstance(criteria, list) and criteria
+          and all(isinstance(c, dict) and c.get("scoring") == "Add" for c in criteria),
+          f"{qid} has Deduct or unsupported criteria. Paper testing requires an Add-only rubric. "
+          "Keep the complete original for review.", 409)
+
+
+def _require_item_adds(item):
+    # Working items have implicit Add criteria. Reject explicit alternative kinds.
+    check(all(c.get("scoring", "Add") == "Add" for c in item["criteria"]),
+          f"{item['id']} requires an Add-only paper rubric.", 409)
+
+
+def require_add_only(v):
+    """Pre-PR4 imports could omit Deduct rows. Never grade their partial rubric again."""
+    for item in v["items"]:
+        key = item["id"]
+        original = v.get("origins", {}).get(key, {}).get("original")
+        if original is not None:
+            _require_source_adds(key, original)
+        _require_item_adds(item)
+
+
 def import_items(snapshot, project, trial, baseline, selected):
     """Intake versions must never be mixed just because they have the same prompt number."""
     items, origins = [], {}
@@ -28,9 +52,10 @@ def import_items(snapshot, project, trial, baseline, selected):
                 continue
             qid = origin.get("promptId") or f"L-{len(items)+1:03d}"
             check(qid not in origins and bool(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", qid)), "Duplicate or invalid question ID.")
+            _require_source_adds(qid, q)
             criteria = [{"id": f"C{i+1:03d}", "text": c["text"], "dimension": c["dimension"],
                          "importance": c["importance"], "checks": []}
-                        for i, c in enumerate(q["criteria"]) if c["scoring"] == "Add"]
+                        for i, c in enumerate(q["criteria"])]
             evidence = []
             for e in decision["evidence"]:
                 found = sections.get(e["sectionId"])
@@ -42,8 +67,7 @@ def import_items(snapshot, project, trial, baseline, selected):
                         evidence=evidence, criteria=criteria)
             items.append(item)
             origins[qid] = dict(decisionId=ref[0], questionId=ref[1], revision=decision["revision"],
-                                digest=digest(item), original=deepcopy(q), criterionIds=[
-                                    c["id"] for c in q["criteria"] if c["scoring"] == "Add"])
+                                digest=digest(item), original=deepcopy(q), criterionIds=[c["id"] for c in q["criteria"]])
     check(len(items) == len(selected), "Questions changed or are from another submission. Save the study and reload.", 409)
     return sorted(items, key=lambda x: x["id"]), origins
 
@@ -112,6 +136,7 @@ def check_rows(item):
 
 
 def judge_packet(item, answer):
+    _require_item_adds(item)
     return {"questions": [{"id": "P-001", "prompt": item["prompt"], "answer": answer["answer"],
                            "code": answer["code"], "criteria": [row for _, row in check_rows(item)]}]}
 

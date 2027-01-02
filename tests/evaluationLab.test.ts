@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { compareRuns, evaluationSets } from '../src/evaluationMetrics'
 import type { Grade, Attempt } from '../src/aiRuns'
-import type { Mapping, Report } from '../src/calibration'
+import type { Mapping, Report, ScoresV2 } from '../src/calibration'
+import { priorRating } from '../src/scoreCompatibility'
 import type { Studio } from '../src/types'
 
 function sample(id: string, values: number[] = [1, 0, 1]) {
@@ -90,6 +91,24 @@ function sample(id: string, values: number[] = [1, 0, 1]) {
   }
   return { attempt, grade, report }
 }
+function v2(r: ReturnType<typeof sample>) {
+  const { scores } = r.report
+  const next: ScoresV2 = {
+    version: '2',
+    schemaVersion: '2',
+    packageVersion: '1.8.0',
+    revision: '1e44f0a024c29d842b143dec7ae5442df983d52f',
+    weights: { High: 3, Medium: 2, Low: 1 },
+    mean: scores.mean,
+    rubricPenalty: 0,
+    dimensions: { extraction: scores.mean },
+    questions: scores.questions.map((q) => ({
+      ...q, penalty: 0, counts: { pass: q.score, fail: 1 - q.score, unclear: 0, error: 0 },
+    })),
+  }
+  r.report.scores = next
+  return next
+}
 function collect(...items: ReturnType<typeof sample>[]) {
   const data: Studio = {
     projects: [],
@@ -143,8 +162,12 @@ test('task, rubric, scoring version, decision mapping and judge mismatches stay 
       r.report.links[0].decisionId = 'other'
     },
     (r: ReturnType<typeof sample>) => {
-      r.report.scores.version = '2'
+      r.report.links[0].criteria[0].criterionId = 'other'
     },
+    (r: ReturnType<typeof sample>) => {
+      r.report.scores.questions[1].possible = 2
+    },
+    v2,
     (r: ReturnType<typeof sample>) => {
       r.grade.receipt.model = 'another judge'
     },
@@ -152,9 +175,59 @@ test('task, rubric, scoring version, decision mapping and judge mismatches stay 
       r.grade.receipt.host = 'other'
     },
   ]) {
-    const b = sample('2')
+    const a = sample('1'), b = sample('2')
     change(b)
-    assert.equal(collect(sample('1'), b).sets.length, 2)
+    const { sets } = collect(a, b)
+    assert.equal(sets.length, 2)
+    assert.throws(() => compareRuns({ ...sets[0], runs: [a, b] }), /scoring/)
+  }
+})
+test('only fully identified cards can enter a comparison or export', () => {
+  for (const version of ['', ' ', 'other', '2']) {
+    const a = sample('1')
+    a.report.scores.version = version
+    const original = structuredClone(a)
+    assert.equal(collect(a).excluded, 1)
+    assert.throws(() => compareRuns({ id: 'manual', judge: 'judge', regrades: 0, runs: [a] }), /scoring/)
+    assert.deepEqual(a, original)
+  }
+})
+test('v2 comparisons keep immutable policy metadata and reject even unused weight changes', () => {
+  const a = sample('1'), b = sample('2', [0, 0, 1])
+  const left = v2(a), right = v2(b)
+  const original = structuredClone([a, b])
+  const set = collect(a, b).sets[0]
+  const result = compareRuns(set)
+  assert.equal(result.scoringVersion, '2')
+  assert.equal(result.schemaVersion, '2')
+  assert.equal(result.packageVersion, left.packageVersion)
+  assert.equal(result.revision, left.revision)
+  assert.deepEqual(result.weights, left.weights)
+  assert.deepEqual([a, b], original)
+  right.weights.Medium = 1
+  assert.equal(collect(a, b).sets.length, 2)
+  assert.throws(() => compareRuns(set), /scoring/)
+})
+test('reject mismatched saved verdict counts, weights, polarity, IDs and grade links', () => {
+  for (const change of [
+    (r: ReturnType<typeof sample>) => { v2(r).questions[0].counts.error++ },
+    (r: ReturnType<typeof sample>) => { v2(r).weights.High = 1 },
+    (r: ReturnType<typeof sample>) => { v2(r).dimensions.extraction = 0 },
+    (r: ReturnType<typeof sample>) => { v2(r).revision = 'unknown' },
+    (r: ReturnType<typeof sample>) => {
+      v2(r)
+      r.report.scores.version = '1'
+    },
+    (r: ReturnType<typeof sample>) => { r.report.links[0].criteria[0].scoring = 'Deduct' },
+    (r: ReturnType<typeof sample>) => { r.report.scores.questions[0].id = 'wrong' },
+    (r: ReturnType<typeof sample>) => {
+      r.grade.links = structuredClone(r.grade.links)
+      r.grade.links[0].questionId = 'wrong'
+    },
+  ]) {
+    const a = sample('1')
+    change(a)
+    assert.equal(collect(a).excluded, 1, String(change))
   }
 })
 test('regrading an unchanged public response uses only the newest rating under the same rubric', () => {
@@ -168,6 +241,22 @@ test('regrading an unchanged public response uses only the newest rating under t
   assert.equal(sets[0].runs.length, 1)
   assert.equal(sets[0].regrades, 1)
   assert.equal(sets[0].runs[0].report.id, b.report.id)
+  const data: Studio = {
+    projects: [], trials: [], decisions: [], reviews: [],
+    calibrations: [b.report, a.report], aiGrades: [b.grade, a.grade],
+  }
+  const prior = () => priorRating(b.report, data, b.attempt, b.grade)
+  assert.equal(prior(), a.report)
+  assert.throws(() => compareRuns({ ...sets[0], runs: [a, b] }), /distinct/)
+  a.report.rubricHash = a.grade.rubricHash = 'other'
+  assert.equal(prior(), undefined)
+  a.report.rubricHash = a.grade.rubricHash = b.report.rubricHash
+  v2(a)
+  assert.equal(prior(), undefined)
+  v2(b)
+  assert.equal(prior(), a.report)
+  v2(a).weights.Low = 2
+  assert.equal(prior(), undefined)
 })
 test('human judges compare only their own ratings of saved model answers', () => {
   const a = sample('1'),

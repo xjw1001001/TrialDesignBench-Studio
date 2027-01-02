@@ -72,3 +72,33 @@ jobs:
           trap 'kill "$fixture" 2>/dev/null || true' EXIT
           curl --retry 20 --retry-delay 1 --retry-connrefused -fsS http://127.0.0.1:8940/api/paper-fixture
           node tests/paper_smoke.cjs
+
+  scoring-compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install separate scoring environments
+        run: |
+          python -m venv "$RUNNER_TEMP/v1"
+          python -m venv "$RUNNER_TEMP/v2"
+          "$RUNNER_TEMP/v1/bin/python" -m pip install -r requirements-dev.txt
+          "$RUNNER_TEMP/v2/bin/python" -m pip install -r tests/scoring_v2/requirements-candidate.txt
+          "$RUNNER_TEMP/v1/bin/python" -m pip check
+          "$RUNNER_TEMP/v2/bin/python" -m pip check
+          npm ci --no-audit --no-fund
+      - name: Check the adapter, frozen records and rollback on synthetic data
+        run: |
+          "$RUNNER_TEMP/v1/bin/python" -I -B tests/scoring_v2/run.py --v2-python "$RUNNER_TEMP/v2/bin/python"
+          STUDIO_SCORING_V2=1 STUDIO_DATA_DIR="$RUNNER_TEMP/candidate" PYTHONPATH=tests \
+            "$RUNNER_TEMP/v2/bin/python" -B -m unittest backend_scoring_policy backend_scorecard_v2 \
+            backend_paper_intake backend_feedback_version backend_feedback

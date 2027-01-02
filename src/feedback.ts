@@ -1,4 +1,5 @@
 import { counterparts } from './agreement'
+import { comparisonKey, scorePolicy } from './scoreCompatibility'
 import type { Report, Mapping } from './calibration'
 import type { Studio, Decision } from './types'
 
@@ -99,6 +100,7 @@ export function canRevise(d: Decision | undefined, f: Finding) {
     d.history.some((h) => h.revision === d.revision) &&
     q?.prompt.trim() === f.q.prompt &&
     c &&
+    c.scoring === 'Add' &&
     c.text.trim() === f.c.text &&
     c.importance === f.c.importance &&
     c.dimension === f.c.dimension
@@ -132,7 +134,12 @@ export function retests(data: Studio, f: Finding) {
   // A later score in a preloaded study isn't a retest of a review that hasn't happened.
   const since =
     f.events.filter((e) => e.kind === 'revision' || e.kind === 'reopen').at(-1) || f.events[0]
-  if (!since) return []
+  // Only an explicit revision permits tracking a changed rubric by stable IDs.
+  // That follow-up records the new verdict, never a score delta.
+  const keyFor = revision ? scorePolicy : comparisonKey
+  const key = keyFor(base)
+  if (!since || !key) return []
+  const possible = base.scores.questions.find((row) => row.id === f.q.question)?.possible
   const reviewedAt = Math.max(Date.parse(base.time), Date.parse(since.time))
   const original = attemptId(base, data)
   return (data.calibrations || [])
@@ -142,6 +149,7 @@ export function retests(data: Studio, f: Finding) {
         r.mode === 'simulation' ||
         r.projectId !== base.projectId ||
         r.trialId !== base.trialId ||
+        keyFor(r) !== key ||
         !(Date.parse(r.time) > reviewedAt) ||
         f.peers.some((peer) => peer.id === r.id)
       )
@@ -153,6 +161,8 @@ export function retests(data: Studio, f: Finding) {
       if (
         !q ||
         !c ||
+        c.importance !== f.c.importance ||
+        r.scores.questions.find((row) => row.id === q.question)?.possible !== possible ||
         q.revision < f.q.revision ||
         (revision && (q.revision <= f.q.revision || c.text.trim() === f.c.text.trim()))
       )
@@ -164,8 +174,7 @@ export function retests(data: Studio, f: Finding) {
         r.taskId !== base.taskId
       if (sameAttempt && (publicChanged || r.answers[q.question] !== base.answers[f.q.question]))
         return []
-      const changed =
-        c.text !== f.c.text || c.importance !== f.c.importance || c.dimension !== f.c.dimension
+      const changed = c.text !== f.c.text || c.dimension !== f.c.dimension
       return [{ report: r, q, c, publicChanged, changed, sameAttempt, verdict: r.verdicts[c.id] }]
     })
     .sort((a, b) => Date.parse(b.report.time) - Date.parse(a.report.time))

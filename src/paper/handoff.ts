@@ -22,8 +22,24 @@ function revision(
   item: PaperItem,
   origin?: Origin,
 ): Question {
-  const originalIds = new Map(origin?.criterionIds.map((id, i) => ['C' + String(i + 1).padStart(3, '0'), id]))
+  // Historical imports numbered Add rows by their position in the full rubric,
+  // but stored criterionIds as a compact list. A preceding Deduct leaves a gap.
+  const originalIds = new Map<string, string>()
+  if (origin) {
+    source.criteria.forEach((criterion, index) => {
+      if (criterion.scoring === 'Add')
+        originalIds.set('C' + String(index + 1).padStart(3, '0'), criterion.id)
+    })
+    if (!sameRecord([...originalIds.values()], origin.criterionIds) ||
+        source.criteria.some(c => !c.id || !['Add', 'Deduct'].includes(c.scoring)) ||
+        new Set(source.criteria.map(c => c.id)).size !== source.criteria.length ||
+        new Set(item.criteria.map(c => c.id)).size !== item.criteria.length)
+      throw Error('The original criterion IDs cannot be verified. Reopen the source question for review.')
+  }
   const penalties = source.criteria.filter(c => c.scoring === 'Deduct')
+  if (penalties.length && item.criteria.some(c => source.criteria.some(original =>
+    original.text === c.text && original.id !== originalIds.get(c.id))))
+    throw Error('The original criterion IDs cannot be verified. Reopen the source question for review.')
   if (penalties.length && item.kind !== source.kind)
     throw Error('Review existing deductions before changing the question type.')
   return {
@@ -59,6 +75,8 @@ export function handoff(
     throw Error('Restore the exact protocol used by this paper before opening Guided.')
   if (!sameRecord(edition.items.find(q => q.id === item.id), item))
     throw Error('Choose an unchanged item from this paper version.')
+  if (item.criteria.some(c => 'scoring' in c && c.scoring !== 'Add'))
+    throw Error('A mixed rubric cannot be transferred as an Add-only question.')
   if (edition.sapIds.includes(item.id) || item.evidence.some(ref => ref.doc !== 'Protocol'))
     throw Error('Guided accepts protocol-only items. Review the SAP dependency in a separate revision first.')
   const quotes = item.evidence.map(ref => ({
