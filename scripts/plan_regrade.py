@@ -78,7 +78,7 @@ def _roster(job):
 def regrade(job: Path, tasks: Path, output: Path, *, execute=False, confirm=None, harbor=None):
     """Return an approval-bound plan or run the verified command against new copies."""
     _, policy = resolve()
-    _check(policy["scoringVersion"] == "2", "Use the opt-in TDB 1.8.0 environment.")
+    _check(policy["scoringVersion"] == "2", "Use the pinned TDB 1.8.0 environment.")
     from trialdesignbench.canary import CANARY_TASK_ID
     from trialdesignbench.run import regrade_command, task_dirs
 

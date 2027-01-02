@@ -17,7 +17,7 @@ Studio 按研究组织题库。你可以从一份 Protocol 起草整套题，也
 
 ## 安装
 
-准备 Git、Python 3.12、Node.js 22.x（至少 22.13）和 npm。首次安装需要联网下载依赖及固定版本的上游编译器和评分器。常规盲答和判卷不依赖 R 或 Docker。
+准备 Git、Python 3.12、Node.js 22.x（至少 22.13）和 npm。首次安装需要联网下载依赖。默认使用 TrialDesignBench **1.8.0**，无需设置 `STUDIO_SCORING_V2`。常规盲答和判卷不依赖 R 或 Docker。
 
 ### Windows PowerShell
 
@@ -62,6 +62,14 @@ python scripts/dev.py --check
 - 默认数据目录为 Windows 的 `%LOCALAPPDATA%\TrialDesignBenchStudio` 或 macOS、Linux 的 `~/.local/share/TrialDesignBenchStudio`。如需另选目录，启动前设置 `STUDIO_DATA_DIR`。
 - 备份时先停止服务，再复制整个数据目录，包括 `studio.sqlite3`。另存原始文档及可选的 Harbor 任务文件。普通工作区 JSON 不能还原全部题库版本和测试记录。
 - 升级前备份。无本地代码修改时可执行 `git pull --ff-only`，再重复依赖安装、构建、自检，重启后刷新浏览器。若仍是旧面板，请核对端口和后端进程，确认没有设置 `STUDIO_PAPERS=0`。
+
+### 评分版本与回滚
+
+评分 v2 中，Add 项判为 pass 时得分，Deduct 项判为 fail 时扣分。每题最低为零。打开冻结题库时保留原分、评分依据和独立重算记录。旧记录没有保存原分时仍显示未知。
+
+处理旧草稿、待判请求或单独重算 v1 成绩时，请在[独立环境](INSTALL.md#scoring-versions-and-rollback)用 `tests/scoring_v2/requirements-legacy.txt` 安装 1.7.3，并在该终端设置 `STUDIO_SCORING_V2=0`。回滚时将 `STUDIO_DATA_DIR` 指向升级前完整备份的单独副本，保留 v2 工作区。
+
+[汇总与重判计划](INSTALL.md#validate-private-reports-and-plan-a-regrade)使用 1.8.0 环境。用 `scripts/check_scoring_report.py` 核对私有清单和独立保存的摘要后汇总。不要用上游 `tdb report` 混算不同版本。按文档运行 `scripts/plan_regrade.py` 只生成计划，不启动判卷。
 
 ## 使用自己的研究
 

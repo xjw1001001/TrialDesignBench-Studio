@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from backend.models import Scorecard, Snapshot, Studio
-from backend.scoring_policy import V2_REVISION, V2_VERSION
+from backend.scoring_policy import V2_REVISION, V2_VERSION, channel
 
 if __package__:
     from .backend_ai_snapshots import sample
@@ -85,7 +85,7 @@ class ScorecardVersionsTest(unittest.TestCase):
     def test_mixed_card_validates_with_saved_weights_and_native_v2(self):
         card = mixed_card()
         self.assertEqual(Scorecard.model_validate(card).model_dump(), card)
-        if os.environ.get("STUDIO_SCORING_V2") == "1":
+        if channel() == "2":
             from trialdesignbench.scoring import ScoringConfig
             from backend.compile_task import compile_private
             from backend.score_task import score_rubric
@@ -268,7 +268,7 @@ class ScorecardVersionsTest(unittest.TestCase):
         result = client.post("/api/score", json={"criteria": criteria})
         self.assertEqual(result.status_code, 200, result.text)
         current["scores"] = result.json()
-        active = "2" if os.environ.get("STUDIO_SCORING_V2") == "1" else "1"
+        active = channel()
         self.assertEqual(current["scores"]["version"], active)
         with patch("backend.score_task.score_task", side_effect=AssertionError("unexpected scoring")):
             for version in ("1" if active == "2" else "2", "unknown", ""):

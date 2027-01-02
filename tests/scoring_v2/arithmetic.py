@@ -104,7 +104,7 @@ def _adapter_edges(schema, scoring, v2):
     # prior successful score does not cache the opt-in across calls.
     with patch.dict(os.environ):
         if v2:
-            os.environ.pop("STUDIO_SCORING_V2")
+            os.environ["STUDIO_SCORING_V2"] = "0"
         else:
             os.environ["STUDIO_SCORING_V2"] = "1"
         with expect.assertRaises(ValueError):

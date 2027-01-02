@@ -72,7 +72,7 @@ def _digest(data):
 def _engine(config=None):
     engine, policy = resolve(config)
     if policy["scoringVersion"] != "2":
-        raise ValueError("Reports require the opt-in v2 environment.")
+        raise ValueError("Reports require the pinned v2 environment.")
     return engine, policy
 
 

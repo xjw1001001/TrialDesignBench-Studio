@@ -36,7 +36,7 @@ def synthetic(root):
 
 
 class RegradeChecks(unittest.TestCase):
-    def test_default_environment_cannot_regrade(self):
+    def test_legacy_environment_cannot_regrade(self):
         with TemporaryDirectory() as tmp, patch.dict("os.environ", STUDIO_SCORING_V2="0"):
             job, tasks, output = synthetic(Path(tmp).resolve())
             with patch("subprocess.run", side_effect=AssertionError), self.assertRaises(ValueError):

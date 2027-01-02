@@ -38,7 +38,7 @@ def _installed(module_file, version, revision):
 
 
 def channel():
-    flag = os.environ.get("STUDIO_SCORING_V2", "0")
+    flag = os.environ.get("STUDIO_SCORING_V2", "1")
     if flag not in ("0", "1"):
         raise ValueError("STUDIO_SCORING_V2 must be 0 or 1.")
     return "2" if flag == "1" else "1"

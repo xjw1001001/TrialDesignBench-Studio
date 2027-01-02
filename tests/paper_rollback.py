@@ -98,7 +98,7 @@ def main():
         tmp = Path(folder)
         env = {k: v for k, v in os.environ.items() if k.upper() in
                {"SYSTEMROOT", "WINDIR", "COMSPEC", "PATH", "PATHEXT", "LANG"}}
-        env.update(STUDIO_DATA_DIR=str(tmp / "scratch"), HOME=folder, USERPROFILE=folder)
+        env.update(STUDIO_DATA_DIR=str(tmp / "scratch"), STUDIO_SCORING_V2="0", HOME=folder, USERPROFILE=folder)
 
         def run(code, root, step):
             subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", str(Path(__file__).resolve()),
