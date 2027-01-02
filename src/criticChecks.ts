@@ -248,6 +248,16 @@ function scoringChecks(q: Question) {
   return out
 }
 
+export function possibleLeak(prompt: string, referenceAnswer = '') {
+  const ref = promptKey(referenceAnswer ?? '')
+  return (
+    /(?:^|[\n.?!。？！])\s*(?:reference answer|answer key|correct answer|private rubric|scoring criteria|参考答案|评分标准)\s*[:：]\s*\S/i.test(
+      prompt,
+    ) ||
+    (ref.length >= 40 && promptKey(prompt).includes(ref))
+  )
+}
+
 export function criticChecks(
   q: Question,
   d: Content,
@@ -295,13 +305,7 @@ export function criticChecks(
       ),
     )
 
-  const ref = promptKey(q.referenceAnswer ?? '')
-  if (
-    /(?:^|[\n.?!。？！])\s*(?:reference answer|answer key|correct answer|private rubric|scoring criteria|参考答案|评分标准)\s*[:：]\s*\S/i.test(
-      q.prompt,
-    ) ||
-    (ref.length >= 40 && key.includes(ref))
-  )
+  if (possibleLeak(q.prompt, q.referenceAnswer))
     out.push(
       finding(
         'leakage',

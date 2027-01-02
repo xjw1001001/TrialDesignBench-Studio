@@ -961,4 +961,26 @@ function Pop({ type, trial }: { type: Dialog; trial: string }) {
     </Modal>
   )
 }
-root.render(<Start />)
+async function startCalibration() {
+  // Review links must never bootstrap the author's workspace or fetch its state.
+  try {
+    const response = await fetch('/api/scoring-policy', { cache: 'no-store' })
+    const policy = response.ok && (await response.json())
+    if (
+      policy.packageVersion === '1.8.0' &&
+      policy.schemaVersion === '2' &&
+      policy.scoringVersion === '2'
+    ) {
+      setScoringVersion('2')
+      const { Workspace } = await import('./judgeCalibration/Workspace')
+      root.render(<Workspace />)
+      return
+    }
+  } catch {
+    // Fail closed when Studio cannot verify the active environment.
+  }
+  root.render(<p role="alert">Judge calibration requires Studio with TrialDesignBench 1.8.0.</p>)
+}
+
+if (location.pathname === '/judge-calibration') void startCalibration()
+else root.render(<Start />)

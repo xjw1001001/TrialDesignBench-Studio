@@ -63,11 +63,18 @@ export function verified(trial: Trial, evidence: Evidence[]) {
 // Build role-specific payloads from allowlists. Local review notes, assessment history,
 // reference answers, identifiers and the rest of the study never enter these requests.
 export function criticPayload(q: Question, d: Content, trial: Trial, selected: Evidence[]) {
+  return criticInput(q, d.rule, verified(trial, selected).map((e) => e.quote))
+}
+export function criticInput(
+  q: Pick<Question, 'prompt' | 'kind' | 'criteria'>,
+  rule: string,
+  evidence: string[],
+) {
   return {
     prompt: q.prompt,
     kind: q.kind,
-    rule: d.rule,
-    evidence: verified(trial, selected).map((e) => e.quote),
+    rule,
+    evidence,
     criteria: q.criteria.map(({ text, scoring, dimension, importance }) => ({
       text,
       scoring,

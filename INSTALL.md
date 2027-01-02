@@ -141,6 +141,7 @@ The pinned text includes checked transcriptions. Keep private answers and scorin
 
 Use **Search** (Ctrl+K) for **Guided workflows** or **Evaluation lab**. The following links assume the default port.
 
+- In 1.8.0, open **Evaluation lab → Calibrate judges** or **Develop calibration** on an approved question. Follow the [local rehearsal and private review instructions](planning/calibration-review.md). Keep the private links and `judge-calibration.sqlite3` safe. The 1.7.3 rollback environment leaves this database untouched.
 - `python scripts/dev.py --demo` starts a separate [manual scoring workshop](http://127.0.0.1:8766/#exports/synthetic-visit).
 - `python scripts/dev.py --walkthrough` opens practice data for the [feedback queue](http://127.0.0.1:8767/#feedback), including a disagreement between a reviewer and a simulated judge.
 - Both practice servers discard their temporary databases on shutdown. For a synthetic workspace JSON example, run `python scripts/dev.py --print-demo`.

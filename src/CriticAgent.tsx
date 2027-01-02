@@ -20,6 +20,9 @@ import { CriticTests, TestCase } from './CriticTests'
 import { matchRange } from './search'
 import type { Content, Criterion, Decision, Evidence, Question, Trial } from './types'
 import './critic.css'
+import { CalibrationLink } from './judgeCalibration/Launch'
+import { scoringVersion } from './scoringVersion'
+import { onProtocol } from './guided/protocol'
 
 type Props = {
   trial: Trial
@@ -36,6 +39,7 @@ export function CriticButton(props: Props) {
         <ListChecks />
         Critic Agent
       </button>
+      <CalibrationLink decision={props.decision} question={props.question.id} />
       {open &&
         createPortal(
           <CriticDialog key={props.question.id} {...props} close={() => set(false)} />,
@@ -78,6 +82,7 @@ function Rubric({ criteria }: { criteria: Criterion[] }) {
         <div key={i}>
           <small>
             C{i + 1} · {c.scoring} · {c.importance} {c.dimension}
+            {scoringVersion() === '2' && <> · {c.id}</>}
           </small>
           <p>{c.text}</p>
         </div>
@@ -271,17 +276,26 @@ function PastReport({
 
 function CriticDialog({
   difficulty,
-  trial,
+  trial: original,
   content: d,
   question: q,
   decision,
   close,
 }: Props & { close: () => void }) {
+  const trial = useMemo(() => onProtocol(original, d.evidence), [original, d.evidence])
+  // A saved note and a PDF page can share a page number. Keep the approved source identity.
+  const approvedNotes =
+    decision?.status === 'approved' &&
+    d.evidence.length > 0 &&
+    d.evidence.every((e) => !e.sectionId.startsWith('page-')) &&
+    verified(trial, d.evidence).length === d.evidence.length
+  const readPages = !!trial.sourceUrl && !approvedNotes
   const { ds, user, edit, project } = useApp()
   const [tab, setTab] = useState<'check' | 'tests' | 'history'>('check')
   const [model, setModel] = useState<Critique>()
   const [probes, setProbes] = useState<Probe[]>([])
   const [draftAnswer, writeAnswer] = useState('')
+  const [draftTarget, setDraftTarget] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [action, setAction] = useState<CriticReport['action']>('investigate')
   const [error, bad] = useState('')
@@ -289,7 +303,7 @@ function CriticDialog({
   const [saved, markSaved] = useState(false)
   const [discard, ask] = useState(false)
   const [keys, setKeys] = useState<{ itemKey: string; taskKey: string }>()
-  const [source, setSource] = useState<Trial | undefined>(trial.sourceUrl ? undefined : trial)
+  const [source, setSource] = useState<Trial | undefined>(readPages ? undefined : trial)
   const [lost, failed] = useState(false)
   const [chosen, pick] = useState<Evidence[]>()
   const top = useRef<HTMLDivElement>(null)
@@ -300,7 +314,10 @@ function CriticDialog({
     void supportsCritic().then(enable)
   }, [])
   useEffect(() => {
-    if (!trial.sourceUrl) return
+    if (!readPages) {
+      setSource(trial)
+      return
+    }
     const abort = new AbortController()
     fetch('/api/pages/' + encodeURIComponent(trial.id), { signal: abort.signal })
       .then(async (res) => {
@@ -325,7 +342,7 @@ function CriticDialog({
         }
       })
     return () => abort.abort()
-  }, [trial])
+  }, [trial, readPages])
   useEffect(() => {
     if (!decision || !source) return
     let active = true
@@ -404,6 +421,12 @@ function CriticDialog({
           </b>
           <small>{decision ? 'Revision ' + decision.revision : 'Unsaved draft'}</small>
         </div>
+        {scoringVersion() === '2' && decision?.status === 'approved' && (
+          <div className="ca-id">
+            <small>Uses matching saved test answers. Save your critique and wait for Studio to finish saving first.</small>
+            {!dirty && <CalibrationLink decision={decision} question={q.id} />}
+          </div>
+        )}
         <nav aria-label="Critique sections" className="ca-tabs">
           <button aria-pressed={tab === 'check'} onClick={() => jump('check')}>
             Findings · {checks.length + (model?.findings.length ?? 0)}
@@ -511,10 +534,16 @@ function CriticDialog({
         {tab === 'tests' && (
           <CriticTests
             q={q}
+            rule={d.rule}
+            quotes={input.evidence}
             probes={probes}
             change={update}
             draft={draftAnswer}
-            type={writeAnswer}
+            target={draftTarget}
+            type={(text, target) => {
+              writeAnswer(text)
+              setDraftTarget(target)
+            }}
             allowJudge={!checks.some((c) => c.category === 'leakage')}
           />
         )}

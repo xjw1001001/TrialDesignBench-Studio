@@ -3,6 +3,7 @@ import { ArrowUpRight, ChartColumn, Download, Play } from 'lucide-react'
 import { download, PageTitle, stamp, useApp } from './core'
 import { compareRuns, evaluationSets, type EvaluationSet } from './evaluationMetrics'
 import { isV2Scores, type Scores } from './calibration'
+import { scoringVersion } from './scoringVersion'
 import './evaluationLab.css'
 
 const pct = (score: number) => (score * 100).toFixed(1) + '%'
@@ -250,6 +251,11 @@ export function EvaluationLab() {
         title="Evaluation lab"
         description="Compare saved model responses scored against the same task and rubric."
       >
+        {scoringVersion() === '2' && (
+          <a className="btn soft" href="/judge-calibration" target="_blank" rel="noopener noreferrer">
+            Calibrate judges <ArrowUpRight />
+          </a>
+        )}
           <a className="btn soft" data-testid="solver-open" href="#solver">API-only solver</a>
           <a className="btn soft" data-testid="harbor-open" href="#harbor">
             <ChartColumn /> Harbor · Compare skills
