@@ -10,11 +10,12 @@ import unittest
 from unittest.mock import patch
 
 from backend import report_validation as guard
+from backend.scoring_policy import channel
 from scripts.check_scoring_report import main
 
 
 class ReportBoundary(unittest.TestCase):
-    def test_default_process_never_reads_grades_or_issues_receipts(self):
+    def test_legacy_process_never_reads_grades_or_issues_receipts(self):
         with (patch.dict(os.environ, STUDIO_SCORING_V2="0"),
               patch.object(guard, "_read", side_effect=AssertionError),
               patch("trialdesignbench.report.build_report", side_effect=AssertionError)):
@@ -48,7 +49,7 @@ class ReportBoundary(unittest.TestCase):
                 guard.save_manifest(path, "standalone", roster)
 
 
-@unittest.skipUnless(os.environ.get("STUDIO_SCORING_V2") == "1", "Run in the isolated v2 job")
+@unittest.skipUnless(channel() == "2", "Requires the pinned v2 environment")
 class CandidateReports(unittest.TestCase):
     def setUp(self):
         if __package__:

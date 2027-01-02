@@ -15,6 +15,16 @@ class ScoringPolicyTest(unittest.TestCase):
         policy._installed.cache_clear()
         self.addCleanup(policy._installed.cache_clear)
 
+    def test_default_is_v2_and_no_silent_fallback(self):
+        with patch.dict(os.environ):
+            os.environ.pop("STUDIO_SCORING_V2", None)
+            self.assertEqual(policy.channel(), "2")
+            if tdb.__version__ == policy.V1_VERSION:
+                with self.assertRaises(ValueError):
+                    policy.resolve()
+            else:
+                self.assertEqual(policy.resolve()[1]["packageVersion"], "1.8.0")
+
     def test_pin_and_config_are_checked_separately(self):
         config, info = policy.resolve()
         expected = (policy.V2_VERSION, policy.V2_REVISION) if policy.channel() == "2" else (

@@ -13,6 +13,7 @@ from unittest.mock import patch
 from pydantic import ValidationError
 
 from backend import compile_task as compiler
+from backend.scoring_policy import channel
 from backend.score_task import score_rubric, score_task
 from scripts import dev, preview_scoring as demo
 
@@ -77,7 +78,7 @@ class PrivateBoundary(unittest.TestCase):
             compiler._validate(payload, model=compiler._IntakeV2)
 
 
-@unittest.skipUnless(os.environ.get("STUDIO_SCORING_V2") == "1", "Requires the isolated v2 job")
+@unittest.skipUnless(channel() == "2", "Requires the pinned v2 environment")
 class PrivateBuild(unittest.TestCase):
     def test_order_hashes_and_polarity_are_bound_to_the_private_build(self):
         payload = demo.synthetic_payload()

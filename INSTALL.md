@@ -10,7 +10,7 @@ Start with the interactive guides in [English](https://xjw1001001.github.io/Tria
 
 ## Install
 
-Use Git, Python 3.12 and Node.js 22.x (22.13.0 or newer) with npm. Run from a terminal on a trusted computer. Installation downloads npm and Python dependencies, including the [pinned TrialDesignBench 1.7.3 compiler and scorer](https://github.com/BBSW-org/TrialDesignBench/commit/9363ac36aadb6b91d6eecedf87c7194797f3c4e2). The study exercise needs no model credentials, R, Docker or trial downloads.
+Use Git, Python 3.12 and Node.js 22.x (22.13.0 or newer) with npm. Run from a terminal on a trusted computer. Installation downloads npm and Python dependencies, including the [pinned TrialDesignBench 1.8.0 compiler and scorer](https://github.com/BBSW-org/TrialDesignBench/commit/1e44f0a024c29d842b143dec7ae5442df983d52f). Leave `STUDIO_SCORING_V2` unset for the default scoring v2 environment. If upgrading, [back up your workspace](#storage-backups-and-updates) and keep [1.7.3 in a separate environment](#scoring-versions-and-rollback). The study exercise needs no model credentials, R, Docker or trial downloads.
 
 ### macOS and Linux
 
@@ -72,9 +72,24 @@ Studio runs on loopback. Use **one server process per workspace**, with one work
 
 - The default data directory is `%LOCALAPPDATA%\TrialDesignBenchStudio` on Windows or `~/.local/share/TrialDesignBenchStudio` on macOS and Linux. To use another private folder, set `STUDIO_DATA_DIR` **before starting the server**. For example, run `export STUDIO_DATA_DIR="$HOME/studio-data"` in Bash or `$env:STUDIO_DATA_DIR = Join-Path $HOME 'studio-data'` in PowerShell. Changing the path opens a separate workspace. Changing only the port still uses the same data.
 - Wait for jobs and saves to finish, stop the server with Ctrl+C, then back up the **entire data directory** privately. `studio.sqlite3` holds versioned question sets, source text, results and the editable workspace in separate tables. A workspace JSON export alone cannot restore them all. Preserve any Harbor job directories and original PDFs separately. A PDF remembered in browser storage belongs to that browser and origin.
-- Newly frozen papers save their original score and scoring rules. Older freezes without a saved score show the original as unavailable. **Recompute separately** saves a new local calculation from the existing judgments after confirmation. Keep the pre-upgrade backup. For [rollback](planning/scoring-provenance.md), give the older build a separate restored copy of that backup. Older builds calculate scores on open and cannot show saved score history.
+- Opening a frozen paper verifies the saved scores, rubric and receipts without running the current scorer. Older freezes without a saved score still show it as unavailable. **Recompute separately** requires confirmation in the matching scoring environment and preserves the original.
 - To check a backup, point `STUDIO_DATA_DIR` at a separate restored copy, start Studio and verify the version history. To upgrade an unmodified checkout after backing up, run `git pull --ff-only`, repeat the dependency installation, build and check commands, restart the server and reload the page. Reconnect any session-only model credentials.
 - If you still see the older dashboard, check the port, restart the updated Python process and reload after a fresh web build. The study workspace is enabled by default. `STUDIO_PAPERS=0` explicitly disables it.
+
+### Scoring versions and rollback
+
+Use a fresh virtual environment for 1.8.0. Keep the original Git installation metadata so Studio can verify the scorer. For a legacy draft, pending replay or separate v1 calculation, open a new terminal and install [1.7.3](https://github.com/BBSW-org/TrialDesignBench/commit/9363ac36aadb6b91d6eecedf87c7194797f3c4e2) separately. Run the offline check after building the interface.
+
+```bash
+python3.12 -m venv "$HOME/tdb-studio-v1"
+"$HOME/tdb-studio-v1/bin/python" -m pip install -r tests/scoring_v2/requirements-legacy.txt
+export STUDIO_SCORING_V2=0
+"$HOME/tdb-studio-v1/bin/python" scripts/dev.py --check
+```
+
+In PowerShell use `py -3.12 -m venv "$HOME\tdb-studio-v1"`, invoke Python with `& "$HOME\tdb-studio-v1\Scripts\python.exe"` and set `$env:STUDIO_SCORING_V2 = '0'` in that shell.
+
+For [rollback](planning/scoring-provenance.md), set `STUDIO_DATA_DIR` to a separate restored copy of the matching pre-upgrade backup before starting a server. Keep the v2 workspace intact. Never let an older writer update it. Use a fresh shell with the default environment to return to v2.
 
 ## Connect a model
 
@@ -183,9 +198,25 @@ A passing Protocol-only derivation with nonempty verifier output offers **R feed
 
 ## Compare a solving skill in Harbor
 
-[Harbor comparisons](http://127.0.0.1:8765/#harbor) compare two solvers on an approved, protocol-backed question with verified evidence and Add criteria. Review both public packets and the [solving skill](solver-skills/trial-design-reproduction/SKILL.md). Only the treatment receives the skill. Confirm each answer within 15 minutes of release. A matched plan comparison needs two answering calls from the same session. External solvers can exchange JSON packets.
+[Harbor comparisons](http://127.0.0.1:8765/#harbor) compare two solvers on an approved, protocol-backed question with verified evidence. Review both public packets and the [solving skill](solver-skills/trial-design-reproduction/SKILL.md). Only the treatment receives the skill. Confirm each answer within 15 minutes of release. A matched plan comparison needs two answering calls from the same session. External solvers can exchange JSON packets.
 
 Inspect both isolated replays, give the shuffled private packets to separate authorized judges, import the replies, and compare criterion-level results and notes in [Feedback loop](http://127.0.0.1:8765/#feedback). Keep jobs, grade files and solver records private. An optional end-to-end replay check with fictional inputs is available via `python -B tests/harbor_live.py`.
+
+## Validate private reports and plan a regrade
+
+Use the 1.8.0 environment. For one Harbor job or standalone grades directory, obtain the private manifest from the grading process and its SHA-256 from an independent trusted record. Keep the manifest outside the job. Replace the uppercase arguments with your own paths and digest.
+
+```shell
+python -I -B scripts/check_scoring_report.py SOURCE --manifest PRIVATE_JSON --manifest-sha256 TRUSTED_SHA256
+```
+
+Studio checks the expected trials, version markers, weights, hashes and Harbor network canary before aggregation. A rejected batch exits with code 2 and no mean. Keep unverifiable grades as history. Do not combine scoring versions or bypass these checks with upstream `tdb report`.
+
+To **plan only** for a trusted completed Harbor job, keep the original task bundle beside the job, rebuild the tasks separately and choose an unused output path. The command checks the public instructions and canary, then prints a private plan without starting Harbor, calling a judge or changing the source job.
+
+```shell
+python -I -B scripts/plan_regrade.py JOB --tasks REBUILT_TASKS --output NEW_OUTPUT
+```
 
 ## Run the API-only solver
 
@@ -230,18 +261,7 @@ python -B scripts/dev.py --check
 
 For the authoring package tests, set `PYTHONPATH` to `packages` for the command with `PYTHONPATH=packages python -B -m unittest discover -s packages/tdb_assist/tests` in Bash. In PowerShell set `$env:PYTHONPATH = 'packages'` first, then run `python -B -m unittest discover -s packages/tdb_assist/tests`.
 
-Keep the normal installation on 1.7.3 with `STUDIO_SCORING_V2` unset. New scores require the Git install from `requirements-dev.txt`, including its source metadata. The [two-environment compatibility suite](tests/scoring_v2/README.md) installs 1.8.0 in a separate test environment and uses disposable data. Never point either test environment at an existing workspace. See [frozen scores and rollback](planning/scoring-provenance.md) before testing a new build.
-
-The backend suite checks compiler artifacts, scoring parity and recovery after a restart. To exercise the same **1.7.2 → 1.7.3** upgrade as CI, install the previous Studio pin in a separate directory. Run from the current 1.7.3 environment in Bash.
-
-```bash
-baseline=$(mktemp -d)
-python -m pip install --no-deps --target "$baseline" \
-  "trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634"
-STUDIO_TDB_BASELINE="$baseline" python -B -m unittest discover -s tests -p 'backend_upgrade_recovery.py'
-```
-
-Only the writer process imports the previous build. The current build reopens a synthetic frozen study and a simulated Harbor replay. Without `STUDIO_TDB_BASELINE`, both processes use the current build. The tests use temporary storage and simulated replies. They never run R.
+Run the [two-environment compatibility suite](tests/scoring_v2/README.md) to check 1.7.3 → 1.8.0 → 1.7.3 with disposable data. Verify that the original frozen scores and separate calculations survive restart and rollback, and that a pending v1 reply still works in the v1 environment. Never point these tests at an existing workspace.
 
 Browser checks use Chrome and the Playwright dependency installed by `npm ci`. Run the two columns in separate terminals. Start a **fresh** fixture for each row and leave it untouched before starting the browser check.
 

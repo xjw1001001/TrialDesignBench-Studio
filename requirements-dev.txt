@@ -1,3 +1,3 @@
 -r requirements.txt
-# TrialDesignBench 1.7.3 for the local compiler and scoring adapter.
-trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@9363ac36aadb6b91d6eecedf87c7194797f3c4e2
+# TrialDesignBench 1.8.0 for new tasks. Keep v1 in a separate environment.
+trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@1e44f0a024c29d842b143dec7ae5442df983d52f

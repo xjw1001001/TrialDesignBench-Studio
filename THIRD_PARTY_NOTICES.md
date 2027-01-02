@@ -4,11 +4,12 @@ TrialDesignBench Studio is an independent project. Its [MIT license](LICENSE) co
 
 ## TrialDesignBench
 
-Studio uses two revisions of [BBSW-org/TrialDesignBench](https://github.com/BBSW-org/TrialDesignBench). Both include the same MIT notice, reproduced below.
+Studio uses the following revisions of [BBSW-org/TrialDesignBench](https://github.com/BBSW-org/TrialDesignBench). They include the same MIT notice, reproduced below.
 
 | Use | Source | Notice |
 | --- | --- | --- |
-| Compiler and scoring checks | [Version 1.7.3 at `9363ac36`](https://github.com/BBSW-org/TrialDesignBench/tree/9363ac36aadb6b91d6eecedf87c7194797f3c4e2) in [requirements-dev.txt](requirements-dev.txt) | [Upstream MIT](https://github.com/BBSW-org/TrialDesignBench/blob/9363ac36aadb6b91d6eecedf87c7194797f3c4e2/LICENSE) |
+| Compiler and scoring | [Version 1.8.0 at `1e44f0a0`](https://github.com/BBSW-org/TrialDesignBench/tree/1e44f0a024c29d842b143dec7ae5442df983d52f) in [requirements-dev.txt](requirements-dev.txt) | [Upstream MIT](https://github.com/BBSW-org/TrialDesignBench/blob/1e44f0a024c29d842b143dec7ae5442df983d52f/LICENSE) |
+| Legacy recovery and scoring checks | [Version 1.7.3 at `9363ac36`](https://github.com/BBSW-org/TrialDesignBench/tree/9363ac36aadb6b91d6eecedf87c7194797f3c4e2) in [requirements-legacy.txt](tests/scoring_v2/requirements-legacy.txt) | [Upstream MIT](https://github.com/BBSW-org/TrialDesignBench/blob/9363ac36aadb6b91d6eecedf87c7194797f3c4e2/LICENSE) |
 | Public submissions shown in the gallery | [Submission files at `084391c1`](https://github.com/BBSW-org/TrialDesignBench/tree/084391c1765dfb93534a951f31ceba70b5c8279f/data/json) used by [the gallery builder](scripts/public_progress.ts) | [Upstream MIT](https://github.com/BBSW-org/TrialDesignBench/blob/084391c1765dfb93534a951f31ceba70b5c8279f/LICENSE), also preserved in [docs/LICENSE.txt](docs/LICENSE.txt) |
 
 The gallery also uses metadata from [TrialDesignBench Source](https://huggingface.co/datasets/trialdesignbench/source/tree/8d3ef7db7ff1627f282d55bee9b2dbf0e2fd493b). Copyright (c) 2026 TrialDesignBench contributors. Studio selects and reformats fields and links. See the [attribution and exceptions](DATA_LICENSE.md#source-metadata) for the CC BY 4.0 terms and the separate treatment of third-party documents.

@@ -225,7 +225,7 @@ if __name__ == "__main__":
         parser.error("Use a disposable test port for the mixed scoring fixture.")
     with TemporaryDirectory(prefix="studio-paper-test-") as tmp, patch.dict(os.environ, {
         "STUDIO_DATA_DIR": tmp, "STUDIO_PAPERS": "1",
-        "STUDIO_SCORING_V2": "1" if args.mixed else "0",
+        **({"STUDIO_SCORING_V2": "1"} if args.mixed else {}),
         **{f"STUDIO_AI_{role}_MODEL": "offline-fixture" for role in ("AUTHOR", "ANSWER", "JUDGE")},
         "OPENAI_API_KEY": "dummy-local-only", "OPENAI_BASE_URL": "", "STUDIO_AI_BASE_URL": "",
         "STUDIO_AI_MODEL": "offline-fixture", "STUDIO_HF_AUTHOR": "", "STUDIO_HF_TOKEN": "",

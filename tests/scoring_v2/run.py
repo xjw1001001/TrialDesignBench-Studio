@@ -18,8 +18,8 @@ ROOT = HERE.parents[1]
 OLD_STUDIO = "0dc6961c5d28133dcd254dad33b16ee18875459b"
 PR3 = "124491a6f6703661f5578fcb00485bccddc6d1cb"
 PINS = {
-    1: ("1.7.3", "9363ac36aadb6b91d6eecedf87c7194797f3c4e2", ROOT / "requirements-dev.txt"),
-    2: ("1.8.0", "1e44f0a024c29d842b143dec7ae5442df983d52f", HERE / "requirements-candidate.txt"),
+    1: ("1.7.3", "9363ac36aadb6b91d6eecedf87c7194797f3c4e2", HERE / "requirements-legacy.txt"),
+    2: ("1.8.0", "1e44f0a024c29d842b143dec7ae5442df983d52f", ROOT / "requirements-dev.txt"),
 }
 
 
@@ -79,8 +79,8 @@ def worker(action, work, tree):
     sys.addaudithook(offline)
     sys.path[:0] = [str(tree), str(tree / "tests"), str(HERE)]
     major = 2 if action == "v2" else 1
-    if major == 2:
-        os.environ["STUDIO_SCORING_V2"] = "1"
+    if major == 1:
+        os.environ["STUDIO_SCORING_V2"] = "0"
     install = verify_install(major)
     if action == "previous":
         import backend_upgrade_recovery as previous

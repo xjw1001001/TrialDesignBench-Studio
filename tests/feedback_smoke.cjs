@@ -57,6 +57,8 @@ async function exercise(browser, child, base) {
   context.setDefaultTimeout(12000)
   const page = await context.newPage()
   const errors = []
+  const scoringVersion = process.env.STUDIO_SCORING_V2 === '0' ? '1' : '2'
+  const endpoint = scoringVersion === '2' ? '/api/score-compiled' : '/api/score'
   let preview, confirmed
   page.on('pageerror', (error) => errors.push(error.message))
   await page.context().route('**/*', async (route) => {
@@ -101,7 +103,7 @@ async function exercise(browser, child, base) {
     const allowed =
       req.method() === 'GET' ||
       (req.method() === 'PUT' && url.pathname === '/api/state') ||
-      (req.method() === 'POST' && ['/api/compile', '/api/score'].includes(url.pathname))
+      (req.method() === 'POST' && ['/api/compile', endpoint].includes(url.pathname))
     if (child.exitCode !== null || url.origin !== base || !allowed) {
       errors.push('Blocked unexpected request ' + req.method() + ' ' + url.pathname)
       return route.abort()
@@ -167,6 +169,7 @@ async function exercise(browser, child, base) {
     assert.equal(data.calibrations.length, version)
     const report = data.calibrations[0]
     assert.equal(report.mode, 'manual')
+    assert.equal(report.scores.version, scoringVersion)
     assert.equal(report.links[0].revision, version)
     assert.equal(report.scores.mean, version === 1 ? 0.875 : 1)
     return report

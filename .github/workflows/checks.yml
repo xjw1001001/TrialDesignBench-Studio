@@ -27,10 +27,6 @@ jobs:
         run: |
           python -m pip install -r requirements-dev.txt
           python -m pip check
-      - name: Stage the previous Studio pin for offline recovery tests
-        run: |
-          python -m pip install --no-deps --target "$RUNNER_TEMP/tdb-baseline" \
-            "trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634"
       - name: Install locked web dependencies
         run: npm ci --no-audit --no-fund
       - name: Test Studio logic and build the interface
@@ -41,7 +37,6 @@ jobs:
       - name: Test the local API with temporary storage
         env:
           STUDIO_DATA_DIR: ${{ runner.temp }}/studio-tests
-          STUDIO_TDB_BASELINE: ${{ runner.temp }}/tdb-baseline
         run: |
           python -B -m unittest discover -s tests -p "backend*.py"
           PYTHONPATH=packages python -B -m unittest discover -s packages/tdb_assist/tests
@@ -91,24 +86,25 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/v1"
           python -m venv "$RUNNER_TEMP/v2"
-          "$RUNNER_TEMP/v1/bin/python" -m pip install -r requirements-dev.txt
-          "$RUNNER_TEMP/v2/bin/python" -m pip install -r tests/scoring_v2/requirements-candidate.txt
+          "$RUNNER_TEMP/v1/bin/python" -m pip install -r tests/scoring_v2/requirements-legacy.txt
+          "$RUNNER_TEMP/v2/bin/python" -m pip install -r requirements-dev.txt
           "$RUNNER_TEMP/v1/bin/python" -m pip check
           "$RUNNER_TEMP/v2/bin/python" -m pip check
           npm ci --no-audit --no-fund
+      - name: Check 1.7.2 recovery and the complete legacy suite under 1.7.3
+        env:
+          STUDIO_SCORING_V2: '0'
+          STUDIO_DATA_DIR: ${{ runner.temp }}/studio-legacy-tests
+          STUDIO_TDB_BASELINE: ${{ runner.temp }}/tdb-baseline
+        run: |
+          "$RUNNER_TEMP/v1/bin/python" -m pip install --no-deps --target "$STUDIO_TDB_BASELINE" \
+            "trialdesignbench @ git+https://github.com/BBSW-org/TrialDesignBench.git@8eb1ba3e3d988e1eb93ebd2bf9f1b9cf8674f634"
+          "$RUNNER_TEMP/v1/bin/python" -B -m unittest discover -s tests -p "backend*.py"
       - name: Check the adapter, frozen records and rollback on synthetic data
         run: |
           "$RUNNER_TEMP/v1/bin/python" -I -B tests/scoring_v2/run.py --v2-python "$RUNNER_TEMP/v2/bin/python" --require-ready
-          STUDIO_SCORING_V2=1 STUDIO_DATA_DIR="$RUNNER_TEMP/candidate" PYTHONPATH=tests \
-            "$RUNNER_TEMP/v2/bin/python" -B -m unittest backend_scoring_policy backend_scorecard_v2 \
-            backend_paper_intake backend_feedback_version backend_feedback \
-            backend_rubric_compiler backend_report_validation backend_paper_mixed \
-            backend_compiled_scores backend_contribute backend_paper_release backend_ai_snapshots \
-            backend_harbor_service backend_harbor_single backend_harbor_scoring backend_regrade \
-            backend_replay_version backend_paper_execution backend_paper_feedback
       - name: Verify mixed paper grading and frozen results in Chrome
         env:
-          STUDIO_SCORING_V2: '1'
           STUDIO_BROWSER_CHANNEL: chrome
           STUDIO_TEST_PORT: '8941'
           STUDIO_DATA_DIR: ${{ runner.temp }}/studio-mixed-browser-tests

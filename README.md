@@ -32,7 +32,7 @@ npm run build
 python scripts/dev.py --check
 ```
 
-The offline check exercises the pinned compiler and scorer. Expect **87.5%** on a fictional two-question case. Choose a server below and leave its terminal open.
+The offline check uses TrialDesignBench **1.8.0** by default. Expect **87.5%** on a fictional two-question case. Choose a server below and leave its terminal open.
 
 | Goal | Command | Open |
 | --- | --- | --- |
@@ -40,6 +40,8 @@ The offline check exercises the pinned compiler and scorer. Expect **87.5%** on 
 | Keep edits and optionally use a live model | `python scripts/dev.py` | [Studies on port 8765](http://127.0.0.1:8765/#workflow?mode=paper) · [connect a provider](INSTALL.md#connect-a-model) |
 
 **Deployment.** One Python process serves the built UI and API on loopback. Use a single process per data directory. Set `STUDIO_DATA_DIR` before startup to choose private storage. Stop with Ctrl+C before backing up the whole directory. Rebuild after frontend changes and restart after backend changes. Keep this unauthenticated service off public networks. See [backups and upgrades](INSTALL.md#storage-backups-and-updates), [optional code replay](INSTALL.md#optional-code-replay) and [publishing the walkthroughs](INSTALL.md#publish-the-static-walkthroughs).
+
+**Scoring.** In v2 a passed Add criterion earns credit. A failed Deduct criterion subtracts its weight. Each question has a floor of zero. Opening a frozen paper preserves its original score and any separate calculations. For legacy work, [use a separate 1.7.3 environment](INSTALL.md#scoring-versions-and-rollback) with `STUDIO_SCORING_V2=0`. [Validate private reports and plan a regrade](INSTALL.md#validate-private-reports-and-plan-a-regrade) without pooling different scoring versions.
 
 **Live AI.** In **AI settings**, connect an eligible ChatGPT plan or configure an API endpoint. Inspect each outgoing request and its source scope. An initial five-item draft plus five answers and five grades takes 11 calls, above the default session allowance of eight. Start with one question or deliberately adjust your budget. Inspect disputed scores against the source. The same model in isolated sessions can still share blind spots.
 
@@ -177,7 +179,7 @@ The prototype supports optional, individually confirmed model requests. The answ
 ## Boundaries and open work
 
 - Local display names let you rehearse an author–reviewer handoff. They provide no authentication or access control. Keep the service on loopback and keep workspaces, exports, original PDFs, private answers and credentials out of Git.
-- The offline lab uses static R inspection. The optional Harbor workflow runs R twice in each disconnected Docker container. It shows execution rewards separately from blind TDB Add grades. Use the same ChatGPT answering model for two individually confirmed Harbor calls and the six-step solver, or exchange JSON files with external solvers. Judge packets stay separate. This workflow cannot certify official closed-book compliance.
+- The offline lab uses static R inspection. The optional Harbor workflow runs R twice in each disconnected Docker container. It shows execution rewards separately from blind TDB grades. Use the same ChatGPT answering model for two individually confirmed Harbor calls and the six-step solver, or exchange JSON files with external solvers. Judge packets stay separate. This workflow cannot certify official closed-book compliance.
 - The bundled example study notes are for exploration. Original documents and full-text caches are excluded. The synthetic workshop is self-contained. Check any real study interpretation against the original source with a qualified reviewer.
 - See the [open issues](https://github.com/xjw1001001/TrialDesignBench-Studio/issues) for independent validation, isolated execution, collaboration, model budgets and training data governance.
 
