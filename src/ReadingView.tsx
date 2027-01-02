@@ -4,6 +4,7 @@ import { BookOpen, LockKeyhole, Minus, Plus } from 'lucide-react'
 import { Modal } from './core'
 import { FoldSection } from './FoldSection'
 import { answerGrid } from './quickParse'
+import { scoringVersion } from './scoringVersion'
 import type { Question } from './types'
 import './readingView.css'
 
@@ -134,7 +135,9 @@ function ReadingDialog({ q, close }: { q: Question; close: () => void }) {
                         {[
                           c.dimension,
                           c.importance,
-                          c.scoring === 'Deduct' ? 'Deduct · excluded from scoring' : '',
+                          c.scoring === 'Deduct'
+                            ? scoringVersion() === '2' ? 'Deduct · penalty on fail' : 'Deduct · excluded from scoring'
+                            : '',
                         ]
                           .filter(Boolean)
                           .join(' · ')}

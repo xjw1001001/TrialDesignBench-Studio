@@ -14,8 +14,9 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from .compile_task import DIMENSIONS, _Prompt
-from .paper.packets import require_add_only
+from . import scoring_policy
+from .compile_task import DIMENSIONS, _Prompt, _PromptV2
+from .paper.packets import require_rubric
 from .paper.store import Papers, digest as paper_digest
 from .persistence import WorkspaceStore
 
@@ -57,6 +58,17 @@ def _guard(ok, detail: str) -> None:
         raise HTTPException(409, detail)
 
 
+def _prompt_model():
+    """Enable mixed contributions only for the verified, opted-in v2 installation."""
+    try:
+        if scoring_policy.channel() == "1":
+            return _Prompt
+        scoring_policy.resolve()
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(409, "Check the installed scoring policy before contributing.") from exc
+    return _PromptV2
+
+
 def _render(q: dict, category: str, pid: str) -> dict:
     """Allowlist transport fields in the same order as src/contribute/release.ts."""
     label = q["element"].strip()
@@ -65,7 +77,9 @@ def _render(q: dict, category: str, pid: str) -> dict:
         if standard == "Others" else "" if standard else label
     _guard((standard and standard != "Others") or extra, f"{pid} needs a specific design element.")
     dims = ("",) if q["kind"] == "extraction_only" else DIMENSIONS
-    _guard(all(c["scoring"] == "Add" and (c["dimension"] in dims or dims == ("",)) for c in q["criteria"]),
+    model = _prompt_model()
+    kinds = ("Add", "Deduct") if model is _PromptV2 else ("Add",)
+    _guard(all(c["scoring"] in kinds and (c["dimension"] in dims or dims == ("",)) for c in q["criteria"]),
            f"Check scoring and dimensions for {pid}.")
     blocks = [{"artifact": "output.json", "dimension": dim, "criteria": [
         {"criterion": c["text"].strip(), "importance": c["importance"], "scoring": c["scoring"]}
@@ -73,7 +87,7 @@ def _render(q: dict, category: str, pid: str) -> dict:
     ]} for dim in dims]
     prompt = {"id": pid, "design_element": standard or "Others", "design_element_other": extra,
               "question": q["prompt"].strip(), "question_type": q["kind"], "rubrics": blocks}
-    _Prompt.model_validate(prompt)
+    model.model_validate(prompt)
     return prompt
 
 
@@ -86,7 +100,7 @@ def _original(raw: dict) -> dict:
          "criteria": [{k: c[k] for k in ("criterion", "importance", "scoring")} for c in b["criteria"]]}
         for b in raw["rubrics"]
     ]
-    parsed = _Prompt.model_validate(prompt)
+    parsed = _prompt_model().model_validate(prompt)
     required = ("",) if parsed.question_type == "extraction_only" else DIMENSIONS
     _guard(parsed.design_element in ELEMENTS and
            (parsed.design_element != "Others" or parsed.design_element_other.strip()) and
@@ -142,7 +156,9 @@ def _paper_scope(papers, session, project, scope, base, reviews, pages, digest):
     _guard(papers is not None, "Reopen this release with its frozen paper.")
     link = session["paperHandoff"]
     v = papers.get(link["edition"])
-    require_add_only(v)
+    require_rubric(v)
+    if "scoreAdapter" in v:
+        _guard(_prompt_model() is _PromptV2, "Open this mixed paper in its scoring v2 environment.")
     _guard(v["project"] == project["id"] and v["trial"] == session["trialId"]
            and v["paper"] == link["paper"], "This approval belongs to another paper or study.")
     doc = papers.source(v["sources"]["Protocol"], v["project"], v["trial"], "Protocol")
@@ -186,7 +202,8 @@ def _paper_scope(papers, session, project, scope, base, reviews, pages, digest):
              and ((not base and not intake) or (intake and intake["promptId"] == key
                                                and intake["hash"] == v["baseline"])))),
             f"{key} no longer matches the original question identity.")
-        expected = [(c["text"], c["dimension"], c["importance"], "Add") for c in item["criteria"]]
+        expected = [(c["text"], c["dimension"], c["importance"], c.get("scoring", "Add"))
+                    for c in item["criteria"]]
         actual = [(c["text"], c["dimension"], c["importance"], c["scoring"]) for c in q["criteria"]]
         _guard(all(q[field] == item[field] for field in ("prompt", "kind", "element"))
                and expected == actual

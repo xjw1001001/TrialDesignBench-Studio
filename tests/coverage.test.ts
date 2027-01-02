@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { coverageMetrics } from '../src/coverageMetrics'
+import { setScoringVersion } from '../src/scoringVersion'
 import type { Decision, DecisionLink, Question } from '../src/types'
 import type { Report } from '../src/calibration'
 
@@ -159,6 +160,36 @@ test('repeated judges count once. Old revisions, old rubrics, blank answers and 
   assert.equal(pending.approved, 0)
   assert.equal(pending.questions, 1)
 })
+test('only v2 allows mixed criteria, with Add credit required in every dimension', (t) => {
+  const q = makeQ('q')
+  const owner = makeD('d', [q])
+  const gaps = () => coverageMetrics({ decisions: [owner] }, 'project').rubricGaps
+  q.criteria.push({ ...q.criteria[0], id: 'extra', text: 'Avoids error', scoring: 'Deduct' })
+  assert.equal(gaps(), 1)
+  setScoringVersion('2')
+  t.after(() => setScoringVersion('1'))
+  assert.equal(gaps(), 0)
+  q.kind = 'derivation_required'
+  q.criteria[0].dimension = 'Inputs used'
+  q.criteria[1].dimension = 'Method'
+  q.criteria.push({ ...q.criteria[0], id: 'value', text: 'Value', dimension: 'Calculated value' })
+  assert.equal(gaps(), 1)
+  q.criteria.push({ ...q.criteria[0], id: 'method', text: 'Formula', dimension: 'Method' })
+  assert.equal(gaps(), 0)
+})
+
+test('an untagged scorecard cannot follow an Add criterion changed to Deduct', () => {
+  const q = makeQ('q')
+  const owner = makeD('d', [q])
+  const saved = card(owner, q)
+  const scored = () => coverageMetrics({ decisions: [owner], calibrations: [saved] }, 'project').scored
+  assert.equal(scored(), 1)
+  q.criteria[0].scoring = 'Deduct'
+  assert.equal(scored(), 0)
+  saved.links[0].criteria[0].scoring = 'Deduct'
+  assert.equal(scored(), 0)
+})
+
 test('rubric checks include incomplete derivations and duplicated criteria. Blank prompts do not cover a rule', () => {
   const missing = makeQ('empty'),
     duplicate = makeQ('dup'),

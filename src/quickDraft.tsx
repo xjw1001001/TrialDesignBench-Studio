@@ -21,6 +21,7 @@ import { cats, content, ErrorBox, Modal, nav, urlD, newDecision, now, uid, useAp
 import { DecisionMatching, usePlacement } from './DecisionMatching'
 import { placeDraft, type Choice } from './placement'
 import { validateDecision } from './domain'
+import { scoringVersion } from './scoringVersion'
 import { topicCategory, type MapTopic } from './studyCoverage'
 import { DesignElementFields } from './DesignElementFields'
 import { AutoText } from './AutoText'
@@ -124,7 +125,7 @@ export function DraftReview({
       grid.editable[0] === col ? 'efficacy' : 'safety',
     )
     const linked = q.criteria.find((c) => c.id === cellLinks[i])
-    const canSync = linked && generated[i]?.text === linked.text
+    const canSync = linked?.scoring === 'Add' && generated[i]?.text === linked.text
     if (canSync) setGenerated(generated.map((c, k) => (k === i ? { ...c, text: nextText } : c)))
     setGrid({ ...grid, rows })
     patch({
@@ -273,7 +274,7 @@ export function DraftReview({
                 {cellLinks.length === (grid.rows.length - 1) * 2 &&
                 cellLinks.every(
                   (id, i) =>
-                    id && q.criteria.some((c) => c.id === id && c.text === generated[i].text),
+                    id && q.criteria.some((c) => c.id === id && c.scoring === 'Add' && c.text === generated[i].text),
                 )
                   ? 'Editing an assignment updates its scoring criterion.'
                   : 'Check edited or custom scoring rows separately.'}
@@ -310,6 +311,8 @@ export function DraftReview({
         >
           <p className="hint">
             Private scoring criteria. High, Medium and Low are worth 3, 2 and 1 points.
+            {scoringVersion() === '2' &&
+              ' Add sets the maximum and earns points on pass. Deduct subtracts points on fail.'}
           </p>
           {q.criteria.map((c, i) => (
             <div className="draft-row" key={c.id}>
@@ -319,7 +322,9 @@ export function DraftReview({
                   aria-label={'Criterion ' + (i + 1)}
                   rows={2}
                   value={c.text}
-                  placeholder="Describe one checkable part of the answer"
+                  placeholder={c.scoring === 'Deduct'
+                    ? 'Describe the specific error that triggers this penalty'
+                    : 'Describe one checkable part of the answer'}
                   onChange={(e) => edit(i, { text: e.target.value })}
                 />
                 {derive && (
@@ -336,7 +341,16 @@ export function DraftReview({
                     ))}
                   </select>
                 )}
-                {c.scoring === 'Deduct' && (
+                {scoringVersion() === '2' ? (
+                  <select
+                    aria-label={'Scoring ' + (i + 1)}
+                    value={c.scoring}
+                    onChange={(e) => edit(i, { scoring: e.target.value as Criterion['scoring'] })}
+                  >
+                    <option>Add</option>
+                    <option>Deduct</option>
+                  </select>
+                ) : c.scoring === 'Deduct' && (
                   <button className="link" onClick={() => edit(i, { scoring: 'Add' })}>
                     Deduct is unsupported · convert to Add
                   </button>

@@ -1,9 +1,15 @@
 import type { Receipt } from '../ai'
-import type { Mark } from '../aiRuns'
-import { addCriteria, blindGrade, type Challenge } from '../critic'
+import type { ScoresV2 } from '../calibration'
+import type { Challenge } from '../critic'
+import { scoringVersion } from '../scoringVersion'
 import type { Question } from '../types'
+import {
+  guidedCriteria, guidedPolicy, guidedScore, markId, matchesScore, netPoints, scoreGuided,
+  uncertain, validCriteria, type GuidedMark as Mark,
+} from './diagnostics'
 
-export type StressScore = {
+export type StressScore = Partial<Omit<ScoresV2, 'version' | 'questions' | 'mean'> &
+  Pick<ScoresV2['questions'][number], 'penalty' | 'counts'>> & {
   conclusion?: {
     status: 'pass' | 'fail' | 'unclear'
     passed: number
@@ -26,6 +32,7 @@ type StressResult = {
 }
 type Item = Pick<Question, 'id' | 'prompt' | 'kind' | 'criteria' | 'element'>
 type StressRound = {
+  scoringVersion?: '2'
   protocol: string
   revision: number
   item: Item
@@ -98,7 +105,8 @@ export function stressRound(
   if (!state?.locked) return
   const itemKey = key(q)
   return state.rounds.find(
-    (r) => r.protocol === protocol && r.revision === revision && key(r.item) === itemKey,
+    (r) => (r.scoringVersion === undefined ? '1' : r.scoringVersion) === scoringVersion() &&
+      r.protocol === protocol && r.revision === revision && key(r.item) === itemKey,
   )
 }
 export function latest(round: StressRound | undefined, index: number) {
@@ -106,36 +114,42 @@ export function latest(round: StressRound | undefined, index: number) {
 }
 
 function checkedMarks(q: Question, marks: Mark[]) {
-  const expected = blindGrade(q, '').questions[0].criteria
+  const expected = guidedCriteria(q)
+  const v2 = scoringVersion() === '2'
   if (
-    !expected.length ||
+    !validCriteria(q) ||
     marks.length !== expected.length ||
     expected.some(
-      (c, i) => marks[i]?.id !== c.id || !['pass', 'fail', 'unclear'].includes(marks[i].verdict),
+      (_, i) => marks[i]?.id !== markId(i) || !(
+        ['pass', 'fail', 'unclear'].includes(marks[i].verdict) || (v2 && marks[i].verdict === 'error')
+      ),
     )
   )
-    throw Error('Rate each Add criterion in this version exactly once.')
+    throw Error(v2 ? 'Rate every Add and Deduct row exactly once. Include an Add row.'
+      : 'Rate each Add criterion in this version exactly once.')
   return marks
 }
 
-// Keep the key selection private in the browser. Existing local scoring servers can
-// continue to calculate unchanged TDB points, including during a long-running study.
+// Keys remain private to Studio. Neither the solver nor the judge receives them.
 export function conclusionFor(
   q: Question,
   marks: Mark[],
   keys: string[],
 ): NonNullable<StressScore['conclusion']> {
-  const add = addCriteria(q.criteria)
+  const rows = guidedCriteria(q)
   const valid = checkedMarks(q, marks)
   if (
     keys.length < 1 ||
     keys.length > 2 ||
     new Set(keys).size !== keys.length ||
-    keys.some((key) => add[valid.findIndex((m) => m.id === key)]?.importance !== 'High')
+    keys.some((key) => {
+      const row = rows[valid.findIndex((m) => m.id === key)]
+      return row?.scoring !== 'Add' || row.importance !== 'High'
+    })
   )
     throw Error('Choose one or two High Add outcomes from this rubric.')
   const failed = keys.filter((key) => valid.some((m) => m.id === key && m.verdict === 'fail'))
-  const unclear = keys.filter((key) => valid.some((m) => m.id === key && m.verdict === 'unclear'))
+  const unclear = keys.filter((key) => valid.some((m) => m.id === key && uncertain(m)))
   return {
     status: failed.length ? 'fail' : unclear.length ? 'unclear' : 'pass',
     failed,
@@ -145,21 +159,16 @@ export function conclusionFor(
   }
 }
 
-// The Guided judge only sees Add rows. Never present that projection as a v2 score.
-const guidedVersion = '1'
-export function guidedScore(score?: StressScore) {
-  return score?.version === guidedVersion &&
-    !['schemaVersion', 'packageVersion', 'revision', 'weights', 'rubricPenalty', 'penalty', 'counts']
-      .some((key) => key in score)
-}
-
 export async function scoreMarks(
   q: Question,
   marks: Mark[],
   keyIds?: string[],
 ): Promise<StressScore> {
-  const add = addCriteria(q.criteria)
-  const criteria = checkedMarks(q, marks).map(({ id, verdict }, i) => ({
+  const add = guidedCriteria(q)
+  const valid = checkedMarks(q, marks)
+  if (scoringVersion() === '2')
+    return scoreGuided(q, valid, keyIds, keyIds && conclusionFor(q, marks, keyIds))
+  const criteria = valid.map(({ id, verdict }, i) => ({
     id,
     question: 'P-001',
     importance: add[i].importance,
@@ -171,14 +180,15 @@ export async function scoreMarks(
     headers: {
       'X-Studio-Client': 'local',
       'Content-Type': 'application/json',
-      'X-Studio-Scoring-Version': guidedVersion,
+      'X-Studio-Scoring-Version': '1',
     },
     body: JSON.stringify({ criteria }),
   })
   const result = await response.json().catch(() => null)
   const row = result?.questions?.[0]
   if (response.status === 409 ||
-      (response.ok && (!guidedScore(result) || row?.penalty !== undefined || row?.counts !== undefined)))
+      (response.ok && (result?.version !== '1' || !guidedScore(result) ||
+        row?.penalty !== undefined || row?.counts !== undefined)))
     throw Error('Guided diagnostics require scoring v1. Retry with TrialDesignBench 1.7.3.')
   if (
     !response.ok ||
@@ -214,7 +224,9 @@ export function recordStress(
 ): StressState {
   if (!state.locked || !state.cases[result.index]) throw Error('Lock test cases before grading.')
   if (state.retired?.[result.index]) throw Error('Retired tests keep their original ratings.')
-  if (result.score && !guidedScore(result.score)) throw Error('Guided diagnostics require scoring v1.')
+  if (result.score &&
+      (result.score.version !== scoringVersion() || !matchesScore(result.score, q, result.marks)))
+    throw Error('These marks require scoring v' + scoringVersion() + ' with the original rubric.')
   checkedMarks(q, result.marks)
   if (
     result.receipt &&
@@ -226,7 +238,10 @@ export function recordStress(
   const item = round?.item || structuredClone({ id, prompt, kind, element, criteria })
   const entry = { ...structuredClone(result), at: now() }
   const results = [entry, ...(round?.results ?? [])]
-  const next = { protocol, revision, item, results }
+  const next: StressRound = {
+    protocol, revision, item, results,
+    ...(scoringVersion() === '2' && { scoringVersion: '2' }),
+  }
   return {
     ...state,
     rounds: round ? state.rounds.map((r) => (r === round ? next : r)) : [...state.rounds, next],
@@ -234,9 +249,25 @@ export function recordStress(
 }
 
 export function outcome(c: Challenge, r?: StressResult) {
-  if (!r?.score || !guidedScore(r.score)) return 'pending'
-  if (r.marks.some((m) => m.verdict === 'unclear')) return 'unclear'
-  return (r.score.earned === r.score.possible) === (c.expected === 'accept') ? 'match' : 'mismatch'
+  if (!r?.score || r.score.version !== scoringVersion() || !guidedScore(r.score)) return 'pending'
+  if (r.marks.some(uncertain)) return 'unclear'
+  return (r.score.score === 1) === (c.expected === 'accept') ? 'match' : 'mismatch'
+}
+
+export function mixedStress(state?: StressState, round?: StressRound) {
+  if (!state || !round) return false
+  const policies = new Set<string>()
+  for (const [i] of state.cases.entries()) {
+    if (state.retired?.[i]) continue
+    const r = latest(round, i)
+    if (!r?.score) continue
+    const policy = guidedPolicy(r.score)
+    if (!policy) continue
+    if (r.score.version !== (round.scoringVersion ?? '1') ||
+        !matchesScore(r.score, round.item, r.marks)) return true
+    policies.add(JSON.stringify([policy, r.score.possible]))
+  }
+  return policies.size > 1
 }
 
 export function stressStatus(
@@ -246,8 +277,10 @@ export function stressStatus(
   revision?: number,
 ) {
   const round = stressRound(state, q, protocol, revision)
+  const blocked = mixedStress(state, round)
   const statuses =
-    state?.cases.flatMap((c, i) => (state.retired?.[i] ? [] : [outcome(c, latest(round, i))])) ?? []
+    state?.cases.flatMap((c, i) =>
+      state.retired?.[i] ? [] : [blocked ? 'pending' : outcome(c, latest(round, i))]) ?? []
   const count = statuses.length
   const scored = statuses.filter((x) => x !== 'pending').length
   const mismatches = statuses.filter((x) => x === 'mismatch').length
@@ -272,13 +305,14 @@ export function stressSummary(
   if (!state?.cases.length) return ''
   const { count, scored, mismatches, unclear, stale } = stressStatus(state, q, protocol, revision)
   const round = stressRound(state, q, protocol, revision)
+  if (mixedStress(state, round)) return 'Incompatible score versions or weights. Review each rating separately.'
   const items = state.cases.flatMap((c, i) => {
     const retired = state.retired?.[i]
     if (retired) return [letter(i) + ' retired by ' + retired.by + ' · ' + retired.reason]
     const r = latest(round, i)
     if (!r?.score || !guidedScore(r.score)) return []
     const expected = c.expected === 'accept' ? 'full credit' : 'loss'
-    const points = `${r.score.earned}/${r.score.possible}`
+    const points = `${netPoints(r.score)}/${r.score.possible}`
     const source = r.receipt?.model || 'manual'
     return [
       `${letter(i)} ${c.kind} · ${points} (expected ${expected}, ${outcome(c, r)}, ${source})`,

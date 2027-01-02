@@ -140,9 +140,10 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
         return await run_in_threadpool(validate_and_write, store, payload)
 
     async def run_offline(request: Request, worker, limit: int):
+        from .compile_task import _unique_fields
         body = await read_payload(request, "application/json", limit)
         try:
-            payload = json.loads(body)
+            payload = json.loads(body, object_pairs_hook=_unique_fields)
         except (ValueError, RecursionError) as exc:
             raise HTTPException(400, "Invalid JSON payload.") from exc
         if not isinstance(payload, dict):
@@ -161,7 +162,22 @@ def create_app(root: Path = ROOT, storage: Path | None = None) -> FastAPI:
     @app.post("/api/compile")
     async def compile_endpoint(request: Request):
         from .compile_task import compile_task
-        return await run_offline(request, compile_task, 24 * 1024 * 1024)
+        from .compiled_scores import compile_local
+        def compile_for_version(payload):
+            if channel() == "2":
+                return compile_local(store.path.parent, payload)
+            return compile_task(payload)
+        return await run_offline(request, compile_for_version, 24 * 1024 * 1024)
+
+    @app.post("/api/score-compiled")
+    async def score_compiled_endpoint(request: Request):
+        from .compiled_scores import score_compiled
+        return await run_offline(request, lambda body: score_compiled(store.path.parent, body), 1024 * 1024)
+
+    @app.post("/api/score-guided")
+    async def score_guided_endpoint(request: Request):
+        from .compiled_scores import score_guided
+        return await run_offline(request, score_guided, 2 * 1024 * 1024)
 
     @app.post("/api/score")
     async def score_endpoint(request: Request):
@@ -275,6 +291,12 @@ def validate_and_write(store: WorkspaceStore, raw: bytes) -> JSONResponse:
                         verify_new_v1(card, config)
                     except ValueError as exc:
                         raise HTTPException(422, "Check the scorecard against its Add criteria and verdicts.") from exc
+                else:
+                    from .compiled_scores import verify_proposed_card
+                    try:
+                        verify_proposed_card(store.path.parent, card)
+                    except ValueError as exc:
+                        raise HTTPException(422, "Rebuild the matching private rubric before saving this card.") from exc
         history = before["data"].get("feedback", [])
         if incoming.get("feedback", [])[:len(history)] != history:
             raise HTTPException(422, "Saved feedback events are append-only.")
@@ -292,7 +314,8 @@ def validate_and_write(store: WorkspaceStore, raw: bytes) -> JSONResponse:
                 for q, row in zip(card["links"], scores["questions"], strict=True):
                     for c in q["criteria"]:
                         key = (card["id"], q["questionId"], c["criterionId"])
-                        rules[key] = (scores["version"], scores.get("weights"), row["possible"], c["importance"])
+                        rules[key] = (scores["version"], scores.get("weights"), row["possible"],
+                                      c["importance"], c.get("scoring", "Add"))
             for event in retests:
                 target = (event["questionId"], event["criterionId"])
                 original = rules[event["reportId"], *target]

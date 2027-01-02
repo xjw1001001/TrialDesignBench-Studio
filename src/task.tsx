@@ -5,10 +5,11 @@ import { ModelRun, aiTrace, reportKind, TraceLine } from './ModelRun'
 import { useState, useRef, useLayoutEffect } from 'react'
 import { ClipboardCheck, Download, Loader2, Play, CheckCircle2 } from 'lucide-react'
 import { useApp, Modal, saveText, download, uid, now, stamp, ErrorBox, ActionRow } from './core'
-import { scoreInput, requestLocal, buildDocument, crosswalk, decisionScores, isV2Scores } from './calibration'
-import type { Intake, Compiled, Scores, Judgments, Mapping, Report, Verdict } from './calibration'
+import { scoreCompiled, requestLocal, buildDocument, crosswalk, decisionScores, isV2Scores } from './calibration'
+import type { Intake, Compiled, Judgments, Mapping, Report, Verdict } from './calibration'
 import type { Trial, Decision } from './types'
 import { onProtocol, verifiedProtocol } from './guided/protocol'
+import { v2Policy } from './scoreCompatibility'
 
 const pct = (x: number) => (x * 100).toFixed(1) + '%'
 const verdictOptions = ['pass', 'fail', 'unclear', 'error'] as const
@@ -69,6 +70,7 @@ function Workspace({
 }) {
   const { user, project, edit, data } = useApp()
   const { task, links } = preview
+  const mixed = task.criteria.some(c => c.scoring === 'Deduct')
   const [tab, go] = useState(0),
     [pos, choose] = useState(0),
     [votes, vote] = useState<Judgments>({}),
@@ -110,7 +112,7 @@ function Workspace({
     bad('')
     work(true)
     try {
-      const scores = await requestLocal<Scores>('score', scoreInput(task, votes))
+      const scores = await scoreCompiled(task, votes)
       const report: Report = {
         id: uid(),
         projectId: project.id,
@@ -276,8 +278,16 @@ function Workspace({
                   ? 'Rate the saved answers without seeing the model name or judge verdicts here. After saving, compare with a model judge on this rubric. This step runs locally.'
                   : sim
                     ? 'All criteria started as pass. Change a verdict to see how the score responds. The saved result will be labeled simulation.'
-                    : 'Rate an answer yourself or simulate outcomes. Only Pass earns points. The Python package calculates the rubric score. No execution checks run.'}
+                    : mixed
+                      ? 'Rate an answer yourself or simulate outcomes. Scoring runs locally without execution checks.'
+                      : 'Rate an answer yourself or simulate outcomes. Only Pass earns points. The Python package calculates the rubric score. No execution checks run.'}
               </p>
+              {mixed && (
+                <p className="hint">
+                  Add earns credit on Pass. For Deduct, choose Fail if the error is present and Pass
+                  if it is absent. Only Fail incurs a penalty. Unclear and Error give no credit or penalty.
+                </p>
+              )}
               <select
                 aria-label="Question to score"
                 value={pos}
@@ -332,7 +342,7 @@ function Workspace({
                 <div className="verdict" key={c.id}>
                   <div>
                     <b>
-                      {c.dimension || 'Extraction'} · {c.importance}
+                      {c.scoring && <>{c.scoring} · </>}{c.dimension || 'Extraction'} · {c.importance}
                     </b>
                     <p>{c.text}</p>
                   </div>
@@ -400,7 +410,7 @@ function Card({ report: r }: { report: Report }) {
   const { data } = useApp()
   const { attempt, grade, prior } = aiTrace(r, data)
   const v2 = isV2Scores(r.scores) ? r.scores : undefined
-  if (r.scores.version === '2' && !v2)
+  if (r.scores.version === '2' && (!v2 || !v2Policy(v2, r.links, r.verdicts)))
     return <p role="alert">This scorecard has incomplete or inconsistent scoring v2 data.</p>
   return (
     <div className="stack card-report">
@@ -439,7 +449,10 @@ function Card({ report: r }: { report: Report }) {
             Scoring details · Mean loss to penalties · {(100 * v2.rubricPenalty).toFixed(1)} percentage points
           </summary>
           <p>Weights · High {v2.weights.High} · Medium {v2.weights.Medium} · Low {v2.weights.Low}</p>
-          <p>Each question has a minimum score of zero. This preview supports Add criteria only.</p>
+          <p>
+            Each question starts with Add credit and loses points for each failed Deduct criterion.
+            Scores stop at zero. Dimensions apply that floor separately within each question.
+          </p>
           <small style={{ overflowWrap: 'anywhere' }}>
             TDB {v2.packageVersion} · Schema v{v2.schemaVersion} · Source revision {v2.revision}
           </small>
@@ -515,6 +528,7 @@ function Card({ report: r }: { report: Report }) {
                 {q.criteria.map((c) => (
                   <div key={c.id} className="verdict-result">
                     <strong className={r.verdicts[c.id]}>{r.verdicts[c.id]}</strong>
+                    {c.scoring && <b>{c.scoring} · {c.importance} · {c.dimension || 'Extraction'}</b>}
                     {c.text}
                     {grade && (
                       <p className="hint">{grade.marks.find((m) => m.id === c.id)?.rationale}</p>

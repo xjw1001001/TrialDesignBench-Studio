@@ -75,7 +75,7 @@ def _derivation(major):
                 criterionIds=ids, studioIndexes=indexes, solverReplayBlocked=major != 1)
 
 
-def _mixed():
+def _mixed(major):
     data = dev.synthetic_workspace()
     trial = data["trials"][0]
     trial["workflowProtocol"] = {"sections": trial["sections"]}
@@ -127,21 +127,26 @@ def _mixed():
         compile_task.compile_task(payload)
     with expect.assertRaisesRegex(ValueError, "Add criteria"):
         _intake(q, "P-001")
-    with expect.assertRaises(HTTPException) as rejected:
-        _render(q, "Visit timing", "P-001")
-    assert rejected.exception.status_code == 409 and "scoring" in rejected.exception.detail
-    with expect.assertRaises(ValidationError) as invalid:
-        _original(payload["intake"]["comparison"]["prompts"][0])
-    assert invalid.exception.errors()[0]["loc"] == ("rubrics", 0, "criteria", 0, "scoring")
+    original = payload["intake"]["comparison"]["prompts"][0]
+    if major == 1:
+        with expect.assertRaises(HTTPException) as rejected:
+            _render(q, "Visit timing", "P-001")
+        assert rejected.exception.status_code == 409 and "scoring" in rejected.exception.detail
+        with expect.assertRaises(ValidationError) as invalid:
+            _original(original)
+        assert invalid.exception.errors()[0]["loc"] == ("rubrics", 0, "criteria", 0, "scoring")
+    else:
+        for prompt in (_render(q, "Visit timing", "P-001"), _original(original)):
+            checks = prompt["rubrics"][0]["criteria"]
+            assert [c["scoring"] for c in checks] == ["Deduct", "Add", "Add"]
+            assert [c["criterion"] for c in checks] == [c["text"] for c in q["criteria"]]
     return dict(sourcePolarities=[c["scoring"] for c in q["criteria"]],
                 addOnlyIds=active, originIds=origin["criterionIds"], addOnlyCheckMapping=mapping,
                 handoff=handoff, legacyImportStatus=409, legacyRegradeStatus=409,
                 mixedCompileRejected=True, mixedHarborRejected=True,
-                mixedContributionStatus=rejected.exception.status_code, mixedOriginalRejected=True)
+                mixedContributionStatus=409 if major == 1 else 200, mixedOriginalRejected=major == 1)
 
 
 def run(major: int) -> dict:
     """Characterize current v1 behavior under each pin. Known gaps block promotion."""
-    return dict(**_derivation(major), mixed=_mixed(), blockers=[
-        "compiler_harbor_and_contribution_require_add",
-    ])
+    return dict(**_derivation(major), mixed=_mixed(major), blockers=["harbor_conversion_requires_add"])

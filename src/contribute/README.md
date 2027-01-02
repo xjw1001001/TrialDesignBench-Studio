@@ -5,7 +5,7 @@ The final guided step assembles a single trial for a single contributor. It runs
 ## Handoff
 
 1. Open a saved, independently approved revision. Inspect the added, revised and unchanged questions and their rubrics. Compare revised prompts with the original. A proposal appends to the latest imported submission for that DOI. A revision stays in the original prompt's slot. Earlier submissions remain intact.
-2. Check the contributor name and confirm the complete set. An untouched upstream question retains its original content and review status. Explicitly check inherited questions against the protocol before forwarding them to HF. A conflicting version, unspecified “Others”, empty dimension or Deduct row blocks submission. Keep these rows in the clearly marked local draft while completing their reviews.
+2. Check the contributor name and confirm the complete set. An untouched upstream question retains its original content and review status. Explicitly check inherited questions against the protocol before forwarding them to HF. A conflicting version, unspecified “Others” or a rubric dimension without an Add criterion blocks submission. Scoring v1 also blocks Deduct. In an explicitly enabled and verified scoring v2 installation, new and inherited rubrics may also include Deduct criteria. Each describes a specific error that incurs a penalty on fail. Review the wording and polarity before contributing.
 3. Choose a handoff method below. Keep grading criteria away from solving agents. Only the authoring team and the intake service should receive this data.
 
 | Path | Action | Receipt |

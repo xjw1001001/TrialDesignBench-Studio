@@ -235,6 +235,40 @@ test('only the explicit authoring request receives the target criterion, evidenc
   })
 })
 
+test('a revision on a Deduct criterion keeps the original polarity', () => {
+  const { data, d, ai } = sample()
+  ai.links[0].criteria[0].scoring = 'Deduct'
+  ai.links[0].criteria[1].scoring = 'Add'
+  data.aiGrades![0].links = structuredClone(ai.links)
+  ai.scores = {
+    version: '2', schemaVersion: '2', packageVersion: '1.8.0',
+    revision: '1e44f0a024c29d842b143dec7ae5442df983d52f',
+    weights: { High: 3, Medium: 2, Low: 1 }, mean: 1, rubricPenalty: 0, dimensions: { extraction: 1 },
+    questions: [{ id: 'P-001', score: 1, earned: 3, possible: 3, penalty: 0,
+      counts: { pass: 2, fail: 0, unclear: 0, error: 0 } }],
+  }
+  const f = first(data)
+  assert.equal(canRevise(d, f), false)
+  d.questions[0].criteria[0].scoring = 'Deduct'
+  assert.equal(canRevise(d, f), true)
+  assert.match(revisionRequest(f, 'Clarify this deduction.').text, /"scoring":"Deduct"/)
+  const updated = recordFeedback(data, f, event('revision', 5))
+  assert.equal(updated.decisions[0].questions[0].criteria[0].scoring, 'Deduct')
+  const later = structuredClone(ai)
+  later.mode = 'manual'
+  delete later.gradeId
+  later.id = 'revised'
+  later.rubricHash = 'e'.repeat(64)
+  later.time = time(6)
+  later.links[0].revision++
+  later.links[0].criteria[0].text = refined
+  updated.calibrations = [...updated.calibrations!, later]
+  assert.equal(retests(updated, first(updated)).length, 1)
+  later.links[0].criteria[0].scoring = 'Add'
+  later.links[0].criteria[1].scoring = 'Deduct'
+  assert.deepEqual(retests(updated, first(updated)), [])
+})
+
 test('only an unchanged current approved item is eligible for an atomic criterion revision', () => {
   const { data, d } = sample()
   const before = structuredClone(data)

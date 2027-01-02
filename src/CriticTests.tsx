@@ -49,7 +49,7 @@ export function TestCase({
   return (
     <details className="ca-case" open={initiallyOpen}>
       <summary>
-        {kindLabels[probe.kind]} · {expected}
+        {kindLabels[probe.kind]} · Add-only diagnostic · {expected}
         <Outcome probe={probe} criteria={criteria} />
         <Outcome probe={probe} criteria={criteria} judge />
       </summary>
@@ -167,11 +167,11 @@ export function CriticTests({
   return (
     <>
       <p className="hint">
-        Synthetic tests only. Try an incomplete answer that could earn full credit, or a valid
-        answer phrased differently. You can rate it yourself or ask the judge.
+        These synthetic tests check Add criteria only. Full credit here means every Add criterion
+        passed. A scoring v2 benchmark can still apply Deduct penalties.
       </p>
       {!addCriteria(q.criteria).length && (
-        <div className="warning">Add a scored criterion to test the rubric.</div>
+        <div className="warning">This diagnostic needs at least one Add criterion.</div>
       )}
       {!allowJudge && (
         <div className="warning">
@@ -240,8 +240,8 @@ export function CriticTests({
         )}
       </div>
       <small>
-        Full credit is a diagnostic target. Add criteria earn 3, 2 or 1 point by importance. Deduct
-        is ignored. Unclear ratings need review. These tests stay out of benchmark scores.
+        Add criteria earn 3, 2 or 1 point by importance. Unclear ratings need review. These tests
+        stay out of benchmark scores.
       </small>
     </>
   )

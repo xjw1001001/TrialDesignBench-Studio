@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { assemble, hashRelease, matchManual } from '../src/contribute/release'
 import { indexProtocol } from '../src/guided/protocol'
 import { parseProgress } from '../src/intakeProgress'
+import { setScoringVersion } from '../src/scoringVersion'
 import type { Decision, Project, Question, Review, Trial } from '../src/types'
 
 const trialId = '10.0000_example'
@@ -171,6 +172,40 @@ test('one new question has the same digest used by the saved-state server', asyn
     await hashRelease(release.comparison),
     'd23f3e03e3aee2660275a70cc5a6f7462d0ecd683dcd339d8eb71684a482bda9',
   )
+})
+
+test('mixed handoff preserves the exact server digest and checks every retained polarity', async (t) => {
+  const raw = record()
+  raw.comparison.prompts[0].rubrics[0].criteria.unshift({
+    criterion: 'Invents a visit.', scoring: 'Deduct', importance: 'Low',
+  })
+  const { trial, project, decision, reviews } = await fixture(raw)
+  const assembleWith = (p: Project) => assemble(trial, p, decision, [decision], reviews, username)
+  const v1 = assembleWith(project)
+  assert.match(v1.rows[0].issues.join(' '), /Deduct/)
+  assert.ok(v1.warnings.length)
+  decision.questions[0].criteria.unshift({
+    id: 'penalty', text: 'Invents an extra visit.', importance: 'Low', scoring: 'Deduct', dimension: '',
+  })
+  assert.throws(() => assembleWith(project), /review/)
+  t.after(() => setScoringVersion('1'))
+  setScoringVersion('2')
+  const release = assembleWith(project)
+  assert.deepEqual(release.warnings, [])
+  assert.deepEqual(release.rows[0].after.rubrics, raw.comparison.prompts[0].rubrics)
+  assert.deepEqual(release.rows[2].after.rubrics[0].criteria.map((c) => c.scoring), ['Deduct', 'Add'])
+  const standalone = assembleWith({ ...project, submissions: [] })
+  assert.equal(await hashRelease(standalone.comparison),
+    'f33d24d7e930acf3400ffc27c8acadaf1ff0f99ca01f76fe76e1a6a693f84739')
+  assert.doesNotMatch(JSON.stringify(release.comparison), /Private|Do not send|Local notes|sectionId/)
+  const saved = { ...record('two'), submittedAt: '2026-01-03T10:00:00Z',
+    comparison: structuredClone(release.comparison) }
+  assert.equal((await matchManual(release, saved)).count, 3)
+  saved.comparison.prompts[0].rubrics[0].criteria[0].scoring = 'Add'
+  await assert.rejects(matchManual(release, saved), /does not match/)
+  raw.comparison.prompts[0].rubrics[0].criteria.pop()
+  const invalid = await fixture(raw)
+  assert.match(assembleWith(invalid.project).rows[0].issues.join(' '), /Missing Add/)
 })
 
 test('unresolved source items remain in a draft export and are flagged for review', async () => {

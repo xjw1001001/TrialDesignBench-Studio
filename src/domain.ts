@@ -1,4 +1,5 @@
 import type { Content, Criterion, Decision, Question, Trial } from './types'
+import { scoringVersion } from './scoringVersion'
 
 export const seedRules = {
   pfs: 'Censor primary PFS at the last adequate tumor assessment on or before the start of new anticancer therapy.',
@@ -488,7 +489,9 @@ export function validateDecision(d: Content): string[] {
     if (!q.prompt.trim()) errors.push(`${name} needs a prompt.`)
     if (!q.criteria.some((c) => c.scoring === 'Add'))
       errors.push(`${name} needs at least one Add criterion.`)
-    if (q.criteria.some((c) => c.scoring === 'Deduct'))
+    if (q.criteria.some((c) => c.scoring !== 'Add' && c.scoring !== 'Deduct'))
+      errors.push(`${name} contains an unknown scoring rule.`)
+    if (scoringVersion() === '1' && q.criteria.some((c) => c.scoring === 'Deduct'))
       errors.push(
         `${name} contains Deduct criteria. Scoring v1 excludes them. Revise or remove them before submission.`,
       )

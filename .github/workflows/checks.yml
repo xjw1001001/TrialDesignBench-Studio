@@ -102,7 +102,8 @@ jobs:
           STUDIO_SCORING_V2=1 STUDIO_DATA_DIR="$RUNNER_TEMP/candidate" PYTHONPATH=tests \
             "$RUNNER_TEMP/v2/bin/python" -B -m unittest backend_scoring_policy backend_scorecard_v2 \
             backend_paper_intake backend_feedback_version backend_feedback \
-            backend_rubric_compiler backend_report_validation backend_paper_mixed
+            backend_rubric_compiler backend_report_validation backend_paper_mixed \
+            backend_compiled_scores backend_contribute backend_paper_release backend_ai_snapshots
       - name: Verify mixed paper grading and frozen results in Chrome
         env:
           STUDIO_SCORING_V2: '1'

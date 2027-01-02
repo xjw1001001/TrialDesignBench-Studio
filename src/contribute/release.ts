@@ -1,5 +1,6 @@
 import { derivationDimensions as dimensions, makeIntake, normalizeTrialId, validateDecision } from '../domain'
 import { parseProgress } from '../intakeProgress'
+import { scoringVersion } from '../scoringVersion'
 import { verifiedProtocol } from '../guided/protocol'
 import type { Decision, Project, Review, Trial } from '../types'
 
@@ -94,7 +95,9 @@ function issues(p: Prompt): string[] {
     p.rubrics.some((r) => r.criteria.some((c) => c.criterion.length > 16000))
   )
     flags.push('Text exceeds the intake limit')
-  if (p.rubrics.some((r) => r.criteria.some((c) => c.scoring !== 'Add')))
+  if (p.rubrics.some((r) => r.criteria.some((c) => c.scoring !== 'Add' && c.scoring !== 'Deduct')))
+    flags.push('Check criterion scoring')
+  if (scoringVersion() === '1' && p.rubrics.some((r) => r.criteria.some((c) => c.scoring === 'Deduct')))
     flags.push('Deduct is excluded from v1 scoring')
   return flags
 }

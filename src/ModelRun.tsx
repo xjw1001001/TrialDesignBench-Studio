@@ -2,11 +2,12 @@ import { useState } from 'react'
 import { CheckCircle2, Download, Loader2 } from 'lucide-react'
 import { AIAction, type Receipt } from './ai'
 import { useApp, uid, now, stamp, ErrorBox, download, Modal, ActionRow } from './core'
-import type { Compiled, Mapping, Report, Scores } from './calibration'
-import { requestLocal, scoreInput } from './calibration'
+import type { Compiled, Mapping, Report } from './calibration'
+import { scoreCompiled } from './calibration'
 import { priorRating } from './scoreCompatibility'
 import {
   answerPayload,
+  canResumeGrade,
   judgePayload,
   matches,
   writeAttempt,
@@ -118,7 +119,7 @@ export function ModelRun({
   )
   const a = candidates.find((x) => x.id === id) || candidates[0]
   const history = (data.aiGrades || []).filter(
-    (g) => g.attemptId === a?.id && g.rubricHash === task.rubricHash,
+    (g) => a && canResumeGrade(g, a, task, links),
   )
   const newAttempt = (answers: { id: string; answer: string; code: string }[], receipt: Receipt) => {
     const attempt: Attempt = {
@@ -146,7 +147,7 @@ export function ModelRun({
     wait(true)
     try {
       const verdicts = gradeVotes(g)
-      const scores = await requestLocal<Scores>('score', scoreInput(task, verdicts))
+      const scores = await scoreCompiled(task, verdicts)
       const r: Report = {
         id: uid(),
         mode: 'ai',
@@ -252,6 +253,9 @@ export function ModelRun({
               This call sends private criteria to the judge. Each criterion gets a verdict and rationale.
               Studio then calculates the score locally.
             </p>
+            {task.criteria.some(c => c.scoring === 'Deduct') && (
+              <p>For Deduct criteria, Fail means the error is present and incurs a penalty.</p>
+            )}
           </div>
           <div className="actions">
             <AIAction

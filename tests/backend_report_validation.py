@@ -116,6 +116,27 @@ class CandidateReports(unittest.TestCase):
             b.seal()
             b.rejected(expected)
 
+    def test_producer_verifies_ordered_polarities_and_explicit_schema(self):
+        from trialdesignbench.schema import RubricSet, TaskGrade
+        if __package__:
+            from .scoring_v2.reporting import _question
+        else:
+            from scoring_v2.reporting import _question
+        rubric = RubricSet(task_id="visit", trial_id="fictional", questions=(_question(),))
+        private = rubric.model_dump_json().encode()
+        grade = TaskGrade.model_validate_json(self.batch.grades[0].read_bytes())
+        first = grade.questions[0]
+        add, deduct = first.criteria
+        for changed in ((deduct, add), (add, deduct.model_copy(update={"scoring": "Add"}))):
+            question = first.model_copy(update={"criteria": changed})
+            with self.assertRaisesRegex(ValueError, "ordered private rubric"):
+                guard.issue_grade(b"Public task visit", private,
+                                  lambda *_: grade.model_copy(update={"questions": (question,)}))
+        partial = json.loads(private)
+        del partial["questions"][0]["rubrics"][0]["criteria"][0]["schema_version"]
+        with self.assertRaisesRegex(ValueError, "complete matching"):
+            guard.issue_grade(b"Public task visit", json.dumps(partial).encode(), self.fail)
+
     def test_report_reads_the_captured_bytes_even_after_source_replacement(self):
         from trialdesignbench.report import build_report
         b = self.batch

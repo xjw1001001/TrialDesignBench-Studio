@@ -12,6 +12,9 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from backend.models import Snapshot, Studio
+from backend.scoring_policy import channel
+from scripts.dev import synthetic_workspace
+from scripts.preview_scoring import synthetic_payload
 
 
 def workspace():
@@ -50,6 +53,42 @@ def sample():
     return work
 
 
+def compiled_sample(client):
+    """Produce a new all-Add grade and card bound to this app's private build."""
+    payload = synthetic_payload(all_add=True)
+    compiled = client.post("/api/compile", json=payload)
+    compiled.raise_for_status()
+    task = compiled.json()
+    identity = {k: task[k] for k in ("taskId", "instructionHash", "rubricHash")}
+    work = sample()
+    attempt, grade, card = (work[name][0] for name in ("aiAttempts", "aiGrades", "calibrations"))
+    prompts = payload["intake"]["comparison"]["prompts"]
+    links, items = [], []
+    for prompt, decision in zip(prompts, synthetic_workspace()["decisions"], strict=True):
+        qid = prompt["id"]
+        local = decision["questions"][0]
+        rows = [c for c in task["criteria"] if c["question"] == qid]
+        criteria = [dict(c, criterionId=source["id"]) for c, source in zip(rows, local["criteria"], strict=True)]
+        links.append(dict(question=qid, prompt=prompt["question"], questionId=local["id"],
+                          decisionId=decision["id"], decision=decision["title"], revision=decision["revision"],
+                          evidence=[], criteria=criteria))
+        items.append(dict(id=qid, prompt=prompt["question"], answer="Synthetic response", code=""))
+    votes = {c["id"]: "pass" for c in task["criteria"]}
+    if channel() == "2":
+        response = client.post("/api/score-compiled", json=dict(identity, verdicts=votes))
+    else:
+        rows = [dict(id=c["id"], question=c["question"], dimension=c["dimension"],
+                     importance=c["importance"], verdict=votes[c["id"]]) for c in task["criteria"]]
+        response = client.post("/api/score", json={"criteria": rows})
+    response.raise_for_status()
+    attempt.update(identity, items=items)
+    grade.update(instructionHash=task["instructionHash"], rubricHash=task["rubricHash"], links=links,
+                 marks=[dict(id=k, verdict=v, rationale="Synthetic mark") for k, v in votes.items()])
+    card.update(identity, links=deepcopy(links), verdicts=votes, scores=response.json(),
+                answers={item["id"]: item["answer"] for item in items})
+    return work
+
+
 class AISnapshotTest(unittest.TestCase):
     def check(self, data):
         payload = dict(version=1, data=data)
@@ -81,10 +120,13 @@ class AISnapshotTest(unittest.TestCase):
         with patch.dict(os.environ, {"OPENAI_API_KEY": "", "STUDIO_AI_API_KEY": ""}):
             from backend.app import create_app
             app = create_app(root, root / "state")
-        client = TestClient(app, base_url="http://127.0.0.1:8765")
+        client = TestClient(app, base_url="http://localhost")
         self.addCleanup(client.close)
         saved = client.get("/api/state").json()
-        history = sample()
+        history = compiled_sample(client)
+        scores = history["calibrations"][0]["scores"]
+        self.assertEqual(scores["version"], channel())
+        self.assertEqual(scores["mean"], 1)
 
         # Save each record before adding any dependent rows. A rejected change
         # must be due to saved history, not broken references in the snapshot.

@@ -7,7 +7,7 @@ import { priorRating } from '../src/scoreCompatibility'
 import type { Studio } from '../src/types'
 
 function sample(id: string, values: number[] = [1, 0, 1]) {
-  const shared = { projectId: 'p', trialId: 't', instructionHash: 'i', rubricHash: 'h' }
+  const shared = { projectId: 'p', trialId: 't', instructionHash: 'a'.repeat(64), rubricHash: 'b'.repeat(64) }
   const receipt = {
     id,
     model: 'model-' + id,
@@ -15,7 +15,7 @@ function sample(id: string, values: number[] = [1, 0, 1]) {
     time: '2026-02-01T00:00:0' + id + 'Z',
     status: 'completed' as const,
     host: 'local',
-    requestHash: id,
+    requestHash: id.repeat(64),
     elapsedMs: 5,
     inputTokens: 12,
     outputTokens: 14,
@@ -108,6 +108,36 @@ function v2(r: ReturnType<typeof sample>) {
   }
   r.report.scores = next
   return next
+}
+function mixed(id: string) {
+  const run = sample(id, [1, 1])
+  const { report, grade } = run
+  const scores = v2(run)
+  const [one, two] = report.links
+  for (const link of report.links) {
+    const c = link.criteria[0]
+    c.importance = link === one ? 'Low' : 'High'
+    c.scoring = 'Add'
+    link.criteria.unshift({
+      ...c, id: c.id + '-d', text: 'Invents a visit', criterionId: 'penalty',
+      importance: 'Medium', scoring: 'Deduct',
+    })
+  }
+  grade.marks = report.links.flatMap(q => q.criteria.map(c => ({
+    id: c.id, rationale: 'Synthetic review.',
+    verdict: c.scoring === 'Add' ? 'pass' : q === one ? 'fail' : 'unclear',
+  })))
+  report.verdicts = Object.fromEntries(grade.marks.map(m => [m.id, m.verdict]))
+  // The pooled dimension is (max(0, 1 - 2) + 3) / 4, distinct from the mean.
+  scores.mean = scores.rubricPenalty = 0.5
+  scores.dimensions = { extraction: 0.75 }
+  scores.questions = [
+    { id: one.question, earned: 1, possible: 1, penalty: 2, score: 0,
+      counts: { pass: 1, fail: 1, unclear: 0, error: 0 } },
+    { id: two.question, earned: 3, possible: 3, penalty: 0, score: 1,
+      counts: { pass: 1, fail: 0, unclear: 1, error: 0 } },
+  ]
+  return { ...run, scores }
 }
 function collect(...items: ReturnType<typeof sample>[]) {
   const data: Studio = {
@@ -207,6 +237,44 @@ test('v2 comparisons keep immutable policy metadata and reject even unused weigh
   right.weights.Medium = 1
   assert.equal(collect(a, b).sets.length, 2)
   assert.throws(() => compareRuns(set), /scoring/)
+})
+test('mixed v2 scores distinguish raw penalties, actual losses and pooled dimensions', () => {
+  const a = mixed('1'), b = mixed('2')
+  b.report.verdicts[b.grade.marks[2].id] = b.grade.marks[2].verdict = 'pass'
+  b.scores.questions[1].counts.unclear = 0
+  b.scores.questions[1].counts.pass = 2
+  const before = structuredClone([a, b])
+  const { sets, excluded } = collect(a, b)
+  assert.equal(excluded, 0)
+  assert.equal(sets.length, 1)
+  const result = compareRuns(sets[0])
+  assert.deepEqual(result.runs.map(r => r.score), [0.5, 0.5])
+  assert.deepEqual(result.questions.map(q => q.scores), [[0, 0], [1, 1]])
+  assert.deepEqual([a, b], before)
+  b.report.rubricHash = b.grade.rubricHash = 'd'.repeat(64)
+  assert.equal(collect(a, b).sets.length, 2)
+  assert.throws(() => compareRuns(sets[0]), /scoring/)
+})
+test('mixed cards require an unambiguous rubric and scoring policy even at the zero floor', () => {
+  const changes: ((r: ReturnType<typeof mixed>) => void)[] = [
+    r => { delete r.report.links[1].criteria[1].scoring },
+    r => { r.report.links[0].criteria[0].scoring = 'Add' },
+    r => { r.report.links[0].criteria[1].scoring = 'Deduct' },
+    r => { r.report.links[0].criteria[0].dimension = 'Method' },
+    r => { r.report.rubricHash = r.grade.rubricHash = 'unknown' },
+    r => { r.scores.questions[0].penalty = 3 },
+    r => { r.scores.dimensions.extraction = 0.5 },
+    r => { r.grade.receipt.requestHash = 'unknown' },
+    r => { r.attempt.receipt.requestHash = 'unknown' },
+    r => { r.scores.rubricPenalty = 1 },
+    r => { r.scores.weights.Medium = 1 },
+    r => { r.report.scores.version = '1' },
+  ]
+  for (const change of changes) {
+    const row = mixed('2')
+    change(row)
+    assert.equal(collect(row).excluded, 1, String(change))
+  }
 })
 test('reject mismatched saved verdict counts, weights, polarity, IDs and grade links', () => {
   for (const change of [

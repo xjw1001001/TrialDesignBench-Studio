@@ -1,4 +1,7 @@
-import { categoryElements } from './domain'
+import { currentRubric } from './agentEvidence'
+import { categoryElements, derivationDimensions } from './domain'
+import { scorePolicy } from './scoreCompatibility'
+import { scoringVersion } from './scoringVersion'
 import type { Decision, Question, Studio } from './types'
 import type { Report } from './calibration'
 
@@ -16,17 +19,17 @@ export type CoverageRow = {
 // These are structural prompts for reviewers, never a judgment of scientific validity.
 function rubricGap(q: Question) {
   const seen = new Set<string>()
-  if (!q.criteria.length) return true
+  const add = q.criteria.filter((c) => c.scoring === 'Add')
+  if (!add.length) return true
   for (const c of q.criteria) {
     const key = c.text.trim().replace(/\s+/g, ' ').toLowerCase()
-    if (!key || c.scoring !== 'Add' || seen.has(key)) return true
+    if (!key || seen.has(key)) return true
+    if (c.scoring !== 'Add' && !(scoringVersion() === '2' && c.scoring === 'Deduct')) return true
     seen.add(key)
   }
   return (
     q.kind === 'derivation_required' &&
-    ['Inputs used', 'Method', 'Calculated value'].some(
-      (dim) => !q.criteria.some((c) => c.dimension === dim),
-    )
+    derivationDimensions.some((dim) => !add.some((c) => c.dimension === dim))
   )
 }
 
@@ -36,6 +39,10 @@ function scoredQuestions(decisions: Map<string, Decision>, reports: Report[], pr
   const scored = new Set<Question>()
   for (const r of reports) {
     if (r.projectId !== projectId || r.mode === 'simulation') continue
+    // Older coverage records can predate explicit scoring rules. Verify any
+    // tagged rubric against its saved policy, independent of the active scorer.
+    const tagged = r.links.some((q) => q.criteria.some((c) => 'scoring' in c))
+    if ((tagged || r.scores.version === '2') && !scorePolicy(r)) continue
     for (const link of r.links) {
       const d = decisions.get(link.decisionId)
       if (!d || d.trialId !== r.trialId || d.status !== 'approved' || link.revision !== d.revision)
@@ -48,19 +55,7 @@ function scoredQuestions(decisions: Map<string, Decision>, reports: Report[], pr
         !r.answers[link.question]?.trim()
       )
         continue
-      if (link.criteria.length !== q.criteria.length || !link.criteria.length) continue
-      if (
-        !link.criteria.every((c) =>
-          q.criteria.some(
-            (current) =>
-              current.id === c.criterionId &&
-              current.text.trim() === c.text &&
-              current.importance === c.importance &&
-              current.dimension === c.dimension,
-          ),
-        )
-      )
-        continue
+      if (!currentRubric(q, link)) continue
       if (r.scores.questions.some((s) => s.id === link.question)) scored.add(q)
     }
   }

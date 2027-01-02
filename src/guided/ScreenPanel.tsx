@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useApp } from '../core'
+import { scoringVersion } from '../scoringVersion'
 import type { Props } from './Assist'
 import { question } from './state'
 import { reviewVersion } from './panel'
@@ -28,6 +29,7 @@ export function ScreenPanel({
   function start() {
     if (issue) return
     const lock: Screen = {
+      ...(scoringVersion() === '2' && { scoringVersion: '2' }),
       id: crypto.randomUUID(),
       by: user,
       lockedAt: new Date().toISOString(),
@@ -116,7 +118,7 @@ export function ScreenPanel({
           )}
           <small>
             {issue ||
-              'Both solvers must pass every key and score ≥90% to flag the draft for revision. TDB points stay unchanged.'}
+              'Both solvers must pass every key and earn a net score of at least 90% to flag the draft for revision.'}
           </small>
           <div className="actions">
             <button
@@ -184,7 +186,7 @@ export function ScreenPanel({
               {active.next && !active.resolved && (
                 <small>
                   {active.next.run
-                    ? 'Preview grading below. The judge only sees the public task, answer and Add criteria.'
+                    ? 'Preview grading below. The judge sees the public task, answer and rubric rows.'
                     : 'Preview the answer below. In Settings select ' +
                       active.next.model +
                       ' for Answer. Confirm each call separately.'}

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AIAction } from '../ai'
-import { addCriteria, readGrade } from '../critic'
+import { readGrade } from '../critic'
+import { scoringVersion } from '../scoringVersion'
+import { guidedCriteria, netPoints, uncertain, validCriteria } from './diagnostics'
 import { criticChecks } from '../criticChecks'
 import { ErrorBox, stamp, useApp } from '../core'
 import type { Props } from './Assist'
@@ -22,7 +24,7 @@ import { ScreenPanel } from './ScreenPanel'
 
 export function GradeDetails({ grade }: { grade: DraftGrade }) {
   const { score } = grade
-  const unclear = grade.marks.some((m) => m.verdict === 'unclear')
+  const unclear = grade.marks.some(uncertain)
   return (
     <div className="stack qa-grade" data-testid="draft-grade">
       <div className="between">
@@ -30,13 +32,16 @@ export function GradeDetails({ grade }: { grade: DraftGrade }) {
           {score
             ? score.score === null
               ? 'Unscored'
-              : score.earned + ' / ' + score.possible + ' points'
+              : netPoints(score) + ' / ' + score.possible + ' points'
             : 'TDB score pending'}
         </b>
         <small>
           v{grade.revision} · {grade.receipt.model} {score && ' · TDB ' + score.version}
         </small>
       </div>
+      {score?.version === '2' && (
+        <small>Add credit {score.earned} · Raw penalty {score.penalty} · Net points floor at zero</small>
+      )}
       {score?.conclusion && (
         <p
           className={score.conclusion.status === 'pass' ? 'info' : 'warning'}
@@ -50,11 +55,11 @@ export function GradeDetails({ grade }: { grade: DraftGrade }) {
             ' Unresolved ' + score.conclusion.unclear.join(', ') + '.'}
         </p>
       )}
-      {unclear && <p className="warning">Unclear marks need manual review.</p>}
+      {unclear && <p className="warning">Unclear marks and errors need manual review.</p>}
       {grade.marks.map((m, i) => (
         <div className="wf-criterion" key={m.id}>
           <strong data-verdict={m.verdict}>
-            {i + 1} · {m.verdict} · {grade.criteria[i].importance}
+            {i + 1} · {grade.criteria[i].scoring} · {m.verdict} · {grade.criteria[i].importance}
           </strong>
           <p>{grade.criteria[i].text}</p>
           <small>{m.rationale}</small>
@@ -108,7 +113,8 @@ export function TryDraft({ s, trial, update }: Props) {
   const [error, bad] = useState('')
   const [requested, requestScore] = useState<string>()
   const payload = useMemo(() => (doc ? publicDraft(doc, q.prompt) : undefined), [doc, q.prompt])
-  const criteria = addCriteria(q.criteria)
+  const v2 = scoringVersion() === '2'
+  const criteria = guidedCriteria(q)
   const risk = criticChecks(q, s.draft, protocolTrial(trial), ds).some(
     (f) => f.category === 'leakage',
   )
@@ -123,8 +129,8 @@ export function TryDraft({ s, trial, update }: Props) {
           : ''
   const gradeWhy =
     why ||
-    (!criteria.length || criteria.length > 80 || criteria.some((c) => !c.text.trim())
-      ? 'Complete 1–80 Add criteria to grade this answer.'
+    (!validCriteria(q)
+      ? 'Complete 1–80 criteria with at least one Add row to grade this answer.'
       : '')
   const judge = current ? draftJudge(run, q, doc?.hash) : undefined
   function save(next: DraftRun) {
@@ -252,7 +258,10 @@ export function TryDraft({ s, trial, update }: Props) {
               onResult={(result) => {
                 try {
                   const graded = readGrade(result, judge)
-                  save({ ...run, grades: [{ ...graded, criteria, revision: rev }, ...run.grades] })
+                  const entry: DraftGrade = {
+                    ...graded, criteria, revision: rev, ...(v2 && { scoringVersion: '2' }),
+                  }
+                  save({ ...run, grades: [entry, ...run.grades] })
                   requestScore(graded.receipt.id)
                   bad('')
                 } catch (e) {
@@ -263,7 +272,8 @@ export function TryDraft({ s, trial, update }: Props) {
           </div>
           <small>
             {gradeWhy ||
-              'Judge receives the prompt, response and Add criteria. Reference answer and review notes stay private.'}
+              (v2 ? 'The judge sees all Add and Deduct rows. Private keys and references stay hidden.'
+                : 'Judge receives the prompt, response and Add criteria. Reference answer and review notes stay private.')}
           </small>
           {grade && <GradeDetails grade={grade} />}
           {grade && !grade.score && screen?.status !== 'incompatible' && (
@@ -276,8 +286,8 @@ export function TryDraft({ s, trial, update }: Props) {
       )}
       <ErrorBox error={error} />
       <small>
-        Draft diagnostic only · Add points via local TrialDesignBench scoring v1. Deduct, R
-        execution and release checks are excluded. A high score alone cannot verify rubric coverage.
+        Draft diagnostic only · {v2 ? 'Scoring v2 subtracts failed Deduct rows from Add credit.'
+          : 'Scoring v1 counts Add rows only.'} R execution and release checks are excluded.
       </small>
       <RunHistory runs={runs} />
     </section>

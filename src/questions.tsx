@@ -8,6 +8,7 @@ import { FoldSection, FoldText } from './FoldSection'
 import { ReadingView } from './ReadingView'
 import { CriticButton } from './CriticAgent'
 import { LinkedRules } from './LinkedRules'
+import { scoringVersion } from './scoringVersion'
 import {
   defaultDesignElement,
   generateQuestions,
@@ -352,9 +353,12 @@ export function Questions({
                 preview={q.criteria[0]?.text || 'No criteria yet.'}
               >
                 <p className="hint pad">
-                  High = 3 points · Medium = 2 · Low = 1. Scoring v1 counts only Add criteria.
+                  High = 3 points · Medium = 2 · Low = 1.{' '}
+                  {scoringVersion() === '2'
+                    ? 'Add earns credit on pass. Deduct describes a specific error and subtracts points on fail. Only Add sets the maximum score.'
+                    : 'Scoring v1 counts only Add criteria.'}
                 </p>
-                {q.criteria.some((c) => c.scoring === 'Deduct') && (
+                {scoringVersion() === '1' && q.criteria.some((c) => c.scoring === 'Deduct') && (
                   <div className="warning">
                     Deduct is unsupported in scoring v1. Review the wording before converting it to
                     Add, or remove it.
@@ -398,7 +402,7 @@ export function Questions({
                           }
                         >
                           <option>Add</option>
-                          <option disabled>Deduct</option>
+                          <option disabled={scoringVersion() === '1'}>Deduct</option>
                         </select>
                         {editable && (
                           <button
@@ -416,7 +420,9 @@ export function Questions({
                         rows={2}
                         value={c.text}
                         aria-label={'Criterion ' + (i + 1)}
-                        placeholder="Describe what a correct answer must show…"
+                        placeholder={c.scoring === 'Deduct'
+                          ? 'Describe the specific error that triggers this penalty…'
+                          : 'Describe what a correct answer must show…'}
                         onChange={(e) => update(c, { text: e.target.value })}
                       />
                     </div>

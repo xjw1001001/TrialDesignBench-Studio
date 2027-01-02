@@ -11,11 +11,12 @@ from fastapi import HTTPException
 from backend.contribute import _rebuild, render
 from backend.paper.store import Papers, digest
 from backend.persistence import WorkspaceStore
+from backend.scoring_policy import channel
 
 if __package__:
-    from .backend_contribute import REQUEST, fixture
+    from .backend_contribute import MIXED_DIGEST, REQUEST, fixture
 else:
-    from backend_contribute import REQUEST, fixture
+    from backend_contribute import MIXED_DIGEST, REQUEST, fixture
 
 
 class PaperReleaseTests(unittest.TestCase):
@@ -59,6 +60,27 @@ class PaperReleaseTests(unittest.TestCase):
         self.data["reviews"].pop()
         req = REQUEST.model_copy(update={"confirmUpload": False})
         self.assertEqual(_rebuild(self.workspace, req.model_dump_json().encode(), preview=True)[1], comparison)
+
+    def test_frozen_mixed_rubric_must_match_the_reviewed_polarities(self):
+        self.data = fixture(mixed=True)
+        self.s = self.data["projects"][0]["guided"][0]
+        q = self.data["decisions"][0]["questions"][0]
+        item = self.paper["items"][0]
+        item["criteria"] = [dict(c, checks=[]) for c in q["criteria"]]
+        self.paper.update(scoreAdapter="paper.mixed.v2", scoreChannel="2")
+        self.save()
+        req = REQUEST.model_copy(update={"hash": MIXED_DIGEST})
+        if channel() == "2":
+            comparison, _ = render(self.data, req, self.db)
+            self.assertEqual(comparison["prompts"][0]["rubrics"][0]["criteria"][0]["scoring"], "Deduct")
+        else:
+            with self.assertRaises(HTTPException):
+                render(self.data, req, self.db)
+        # The preview hash and approval are valid but the stored polarity differs.
+        item["criteria"][0]["scoring"] = "Add"
+        self.save()
+        with self.assertRaises(HTTPException):
+            render(self.data, req, self.db)
 
     def test_pending_wrong_scope_baseline_and_stale_manifest_rejected(self):
         for mutate in (dict(sapIds=["N1"]), dict(baseline="changed"), dict(protocolHash="other"),
