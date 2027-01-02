@@ -14,7 +14,9 @@ from starlette.concurrency import run_in_threadpool
 
 from scripts.harbor_pair.contract import MAX_ANSWER, check_submission, parse
 
-from .harbor_scoring import _convert, judge_packet, require_replay_v1, score_single, validate_submission
+from .harbor_scoring import (
+    ARMS, _convert, bind_packets, judge_packet, score_single, validate_submission, verify_replay,
+)
 from .harbor_service import (
     VERSION,
     check,
@@ -159,15 +161,24 @@ class SingleService:
         self.active = None
 
     def source(self, pair_id):
-        require_replay_v1()
         path = self.root.parent / "harbor" / _id(pair_id)
         frozen = read(path / "state.json")
         task = read(path / "task.json")
         pair = frozen["pair"]
+        verify_replay(frozen, pair, pair.get("answers"))
+        version = pair.get("scoringVersion", "1")
         check(
-            all(score.get("version") == "1" for score in pair.get("scores", {}).values()),
-            "Workflow replay requires a frozen scoring v1 pair.",
+            all(score.get("version") == version for score in pair.get("scores", {}).values()),
+            f"Workflow replay requires a frozen scoring v{version} pair.",
         )
+        if version == "2":
+            policy = frozen["scoringContract"]["policy"]
+            check(set(pair.get("scores", {})) == set(ARMS) and all(
+                score["requestHash"] == frozen["judgePackets"][arm]["requestHash"]
+                and score["contractHash"] == pair["contractHash"]
+                and all(score[k] == policy[k] for k in ("schemaVersion", "packageVersion", "revision", "weights"))
+                for arm, score in pair["scores"].items()
+            ), "The comparison scores do not match the saved v2 policy.")
         prompt = frozen["prompt"]
         data = self.store.read()["data"]
         project = selected(data["projects"], pair["projectId"])
@@ -211,7 +222,6 @@ class SingleService:
         )
         key = uuid.uuid4().hex
         path = self.root / key
-        path.mkdir(mode=0o700, parents=True, exist_ok=False)
         attempt = {
             "id": key,
             "pairId": pair["id"],
@@ -231,7 +241,12 @@ class SingleService:
             "oldTrialIds": [replay[k]["trialId"] for k in ("control", "skill")],
             "scoreVersion": pair["scores"]["control"]["version"],
         }
+        if state["scoreVersion"] == "2":
+            state["scoringContract"] = frozen["scoringContract"]
+            attempt.update(scoringVersion="2", contractHash=pair["contractHash"])
+            bind_packets(state, attempt, {"workflow": answer})
         # Only the immutable public task and the new submission go to Harbor.
+        path.mkdir(mode=0o700, parents=True, exist_ok=False)
         write(
             path / "task.json",
             {
@@ -324,12 +339,13 @@ class SingleService:
             attempt = state["attempt"]
             check(attempt["id"] == key, "The workflow attempt changed.")
             if attempt["status"] in ("running", "replayed"):
-                require_replay_v1(state.get("scoreVersion"))
+                verify_replay(state, attempt, {"workflow": attempt.get("answer")})
             if attempt["status"] == "running":
                 self.refresh(path, state)
             if action == "grade":
                 check(attempt["status"] == "replayed", "Wait for a measured execution before grading.")
-                score = score_single(state["prompt"], attempt["answer"], body["reply"], context=key)
+                score = score_single(state["prompt"], attempt["answer"], body["reply"], context=key,
+                                     contract_hash=attempt.get("contractHash"))
                 check(score["version"] == state["scoreVersion"], "The TDB scoring version changed.")
                 for row in score["criteria"]:
                     row["criterionId"] = state["indexes"][row["rubricIndex"]][row["criterionIndex"]]
@@ -337,7 +353,8 @@ class SingleService:
                 write(path / "state.json", state)
             view = {"attempt": attempt}
             if attempt["status"] == "replayed":
-                view["packet"] = judge_packet(state["prompt"], attempt["answer"], context=key)
+                view["packet"] = (state["judgePackets"]["workflow"] if attempt.get("scoringVersion") == "2"
+                                  else judge_packet(state["prompt"], attempt["answer"], context=key))
             return view
 
 

@@ -7,6 +7,7 @@ import { anchorLabel } from './guided/state'
 import {
   criterionNotes,
   focusCriterion,
+  harborPoints,
   pairedMarks,
   saveHarborNote,
   sides,
@@ -162,7 +163,7 @@ function Inspect({
             <small>{sides[side]} · rubric</small>
             <b>{percent(scores[side].mean)}</b>
             <span>
-              {scores[side].earned} / {scores[side].possible} points
+              {harborPoints(scores[side])}
             </span>
           </div>
         ))}
@@ -178,7 +179,7 @@ function Inspect({
         </div>
       </div>
       <p className="hint">
-        One matched pair · TDB Add rubric v{scores.control.version}.{' '}
+        One matched pair · TDB rubric v{scores.control.version}.{' '}
         {scores.control.mean === 1 && scores.skill.mean === 1
           ? 'Both runs reached the maximum score. This pair alone cannot distinguish a skill benefit.'
           : 'The difference is descriptive. Harbor checks R execution separately.'}
@@ -237,9 +238,10 @@ function Inspect({
       </div>
       <div className="loop-source">
         <small>
-          {row.control.id} · {row.control.importance} importance
+          {row.control.id} · {row.control.scoring ?? 'Add'} · {row.control.importance} importance
         </small>
         <b>{row.control.text}</b>
+        {row.control.scoring === 'Deduct' && <small>Only a fail verdict incurs this penalty.</small>}
       </div>
       <div className="loop-ratings">
         {arms.map((side) => {

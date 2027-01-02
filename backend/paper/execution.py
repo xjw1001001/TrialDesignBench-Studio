@@ -17,24 +17,33 @@ from uuid import uuid4
 from scripts.harbor_pair.contract import validate
 
 from ..ai_service import single_response_hash
-from ..harbor_scoring import _convert, judge_packet, require_replay_v1, score_single, validate_submission
+from ..harbor_scoring import (
+    _artifacts, _convert, bind_packets, bind_replay, judge_packet, score_single,
+    validate_submission, verify_replay,
+)
+from .. import scoring_policy
 from ..compile_task import DIMENSIONS
 from ..harbor_service import ELEMENTS, VERSION, check, digest, launch, now, read, write
 from ..solver_api import prepare_solver, validate_solver
 
 
-def _intake(item, pid):
+def _intake(item, pid, *, archive=False):
     """Preserve Studio IDs privately across TDB's dimension reordering."""
     dimensions = DIMENSIONS if item["kind"] == "derivation_required" else ("",)
     criteria = item["criteria"]
     ids = [c["id"] for c in criteria]
+    explicit = any("scoring" in c for c in criteria)
+    kinds = ("Add", "Deduct") if archive or scoring_policy.channel() == "2" else ("Add",)
     check(
         len(ids) == len(set(ids)) and all(ids)
-        and all(c.get("scoring", "Add") == "Add" for c in criteria)
+        and (not explicit or all(c.get("scoring") in kinds for c in criteria))
+        and not any(c.get("scoring") == "Deduct" and c.get("checks") for c in criteria)
         and {c["dimension"] for c in criteria} == set(dimensions),
-        "Check Add criteria, IDs and required dimensions before a structured run.",
+        "Check criterion scoring, IDs and required dimensions before a structured run.",
     )
     groups = [[c for c in criteria if c["dimension"] == dim] for dim in dimensions]
+    check(all(any(c.get("scoring", "Add") == "Add" for c in group) for group in groups),
+          "Include at least one Add criterion per dimension.")
     prompt = {
         "id": pid,
         "question": item["prompt"],
@@ -46,7 +55,7 @@ def _intake(item, pid):
                 "artifact": "output.json",
                 "dimension": dim,
                 "criteria": [
-                    {"criterion": c["text"], "importance": c["importance"], "scoring": "Add"}
+                    {"criterion": c["text"], "importance": c["importance"], "scoring": c.get("scoring", "Add")}
                     for c in group
                 ],
             }
@@ -58,17 +67,25 @@ def _intake(item, pid):
 
 def solver_payload(item: dict, document: str, pid: str = "P-001") -> dict:
     """The only source of the solver(single) payload, used for preview and replay."""
-    require_replay_v1()
+    scoring_policy.resolve()
     return _solver_payload(item, document, pid)
 
 
-def _solver_payload(item, document, pid):
+def _public_question(prompt, archive):
+    if not archive:
+        return _convert(prompt).question
+    # Reading a frozen receipt does not import its private rubric into the current scorer.
+    from trialdesignbench.schema import Question
+    return Question(**{k: v for k, v in prompt.items() if k != "rubrics"})
+
+
+def _solver_payload(item, document, pid, *, archive=False):
     """Also used to verify an archived solver receipt without opening a new run."""
     from trialdesignbench.build import OUTPUT_NOTE, default_template
 
     check(isinstance(document, str) and document.strip(), "Select a pinned protocol first.")
-    prompt, _ = _intake(item, pid)
-    question = _convert(prompt).question.skeleton()
+    prompt, _ = _intake(item, pid, archive=archive)
+    question = _public_question(prompt, archive).skeleton()
     instruction = "\n\n".join([
         default_template().strip(),
         "## Sandbox\nUse only the supplied protocol as evidence. A separate isolated verifier "
@@ -95,7 +112,7 @@ def _solver_payload(item, document, pid):
     return payload
 
 
-def _submission(prompt, payload, result):
+def _submission(prompt, payload, result, *, archive=False):
     receipt = result["receipt"]
     check(
         receipt.get("operation") == "solver" and receipt.get("status") == "completed"
@@ -105,10 +122,14 @@ def _submission(prompt, payload, result):
     )
     fields = validate_solver(payload, result["value"])
     code = fields.pop("code")
-    row = _convert(prompt).question.skeleton()
+    question = _public_question(prompt, archive)
+    row = question.skeleton()
     row["output"] = {"dimensions": fields} if row["question_type"] == "derivation_required" else fields
     answer = {"output": {"output": [row]}, "code": code}
-    validate_submission(prompt, answer)
+    if archive:
+        _artifacts(question, answer)
+    else:
+        validate_submission(prompt, answer)
     return answer
 
 
@@ -167,6 +188,8 @@ class PaperExecution:
                        taskHash=digest(instruction), rubricHash=digest(prompt["rubrics"]),
                        created=now(), status="running")
             state = dict(row=row, prompt=prompt, indexes=indexes, answer=answer, started=time.time())
+            bind_replay(state, row)
+            bind_packets(state, row, {"workflow": answer})
             # The fixed launcher selects --single for a harbor-single subdirectory.
             work = folder / "harbor-single" / key
             work.mkdir(mode=0o700, parents=True, exist_ok=False)
@@ -189,7 +212,7 @@ class PaperExecution:
         if row["status"] != "running":
             return state
         try:
-            require_replay_v1()
+            verify_replay(state, row, {"workflow": state.get("answer")})
         except (ValueError, RuntimeError):
             if listing:
                 return state
@@ -212,8 +235,10 @@ class PaperExecution:
     def _view(state):
         row = state["row"]
         if row["status"] == "replayed":
-            require_replay_v1()
-            return {**row, "packet": judge_packet(state["prompt"], state["answer"], context=row["id"])}
+            verify_replay(state, row, {"workflow": state["answer"]})
+            packet = (state["judgePackets"]["workflow"] if row.get("scoringVersion") == "2"
+                      else judge_packet(state["prompt"], state["answer"], context=row["id"]))
+            return {**row, "packet": packet}
         return row
 
     def _history(self, version_id):
@@ -225,9 +250,11 @@ class PaperExecution:
         with self.lock:
             return self._history(version_id)
 
-    def status(self, version_id, execution_id, *, include_packet=True):
+    def status(self, version_id, execution_id, *, include_packet=True, require_current=False):
         with self.lock:
             state = self._load(version_id, execution_id)
+            if require_current:
+                verify_replay(state, state["row"], {"workflow": state["answer"]})
             return self._view(state) if include_packet else state["row"]
 
     def grade(self, version_id, execution_id, reply, *, confirm):
@@ -236,8 +263,9 @@ class PaperExecution:
             state = self._load(version_id, execution_id)
             row = state["row"]
             check(row["status"] == "replayed", "Only an ungraded, measured replay can be graded.")
-            require_replay_v1()
-            score = score_single(state["prompt"], state["answer"], reply, context=execution_id)
+            verify_replay(state, row, {"workflow": state["answer"]})
+            score = score_single(state["prompt"], state["answer"], reply, context=execution_id,
+                                 contract_hash=row.get("contractHash"))
             for c in score["criteria"]:
                 c["criterionId"] = state["indexes"][c["rubricIndex"]][c["criterionIndex"]]
             row.update(status="scored", score=score)

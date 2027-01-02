@@ -19,7 +19,7 @@ else:
     import serve_paper_fixture as fixture
 
 
-def seed(root):
+def seed(root, *, mixed=False):
     data = fixture.seed(root)
     decision = data["decisions"][0]
     decision["rule"] = "PRIVATE limiting rule"
@@ -31,11 +31,16 @@ def seed(root):
                            ("how", "inclusive", "Method", "Low"),
                            ("total", "five days", "Calculated value", "High"),
                        ]])
+    if mixed:
+        q["criteria"].append(dict(id="exclusive", dimension="Calculated value", scoring="Deduct",
+                                  text="PRIVATE Claims four days by excluding the final day.", importance="Low"))
     return data
 
 
 @unittest.skipUnless(find_spec("trialdesignbench"), "Requires local TDB")
 class PaperFeedback(unittest.TestCase):
+    mixed = False
+
     def setUp(self):
         self.folder = Path(self.enterContext(TemporaryDirectory()))
         with patch.dict(os.environ, {"OPENAI_API_KEY": "fixture-test-no-external-calls",
@@ -51,7 +56,7 @@ class PaperFeedback(unittest.TestCase):
         self.launch = Mock()
         self.launch.return_value.poll.return_value = None
         app.state.papers.harbor.launcher = self.launch
-        self.enterContext(patch("backend.app.load_seed", seed))
+        self.enterContext(patch("backend.app.load_seed", lambda root: seed(root, mixed=self.mixed)))
         self.client = self.enterContext(TestClient(app, base_url="http://127.0.0.1:8940",
                                                    headers={"x-studio-client": "local"}))
         data = self.get("/api/state")["data"]
@@ -245,7 +250,8 @@ class PaperFeedback(unittest.TestCase):
                 self.get(self.url, 409)
             # A later paper calculation does not supply the missing R history.
             source = self.get(self.paper)["scoreHistory"]["sourceHash"]
-            self.post(self.paper + "/recompute", dict(owner="Reviewer", confirm=True, sourceHash=source))
+            self.post(self.paper + "/recompute", dict(owner="Reviewer", confirm=True, sourceHash=source),
+                      409 if replay.get("scoringVersion") == "2" else 200)
             self.assertEqual(self.get(self.url), saved)
         self.assertEqual(len(self.log), 4)
         self.launch.assert_called_once()
@@ -294,3 +300,36 @@ class PaperFeedback(unittest.TestCase):
         self.assertEqual(retry["requests"][0]["model"], "fixture-judge")
         self.send(self.url, retry, stage="r_compare")
         self.assertEqual(self.get(self.url)["comparison"]["scores"][1], 1)
+
+
+@unittest.skipUnless(find_spec("trialdesignbench"), "Requires local TDB")
+class MixedFeedback(unittest.TestCase):
+    def test_mixed_feedback_requires_v2_writes_but_no_scorer_for_archive_reads(self):
+        from backend.paper.execution import _intake
+        from backend.scoring_policy import channel
+        if channel() == "1":
+            item = seed(Path(self.enterContext(TemporaryDirectory())), mixed=True)["decisions"][0]["questions"][0]
+            with self.assertRaisesRegex(ValueError, "criterion scoring"):
+                _intake(item, "P-001")
+            return
+        case = PaperFeedback()
+        case.mixed = True
+        self.addCleanup(case.doCleanups)
+        case.setUp()
+        case.replayed()
+        for stage in ("r_feedback", "r_compare"):
+            case.send(case.url, case.preview(stage), stage=stage)
+        measured = case.get(case.url)
+        self.assertEqual(measured["comparison"]["scores"], [2 / 6, 1])
+        self.assertEqual(measured["comparison"]["criteria"][-1]["scoring"], "Deduct")
+        case.freeze_paper()
+        with (patch.dict(os.environ, {"STUDIO_SCORING_V2": "0"}),
+              patch("backend.scoring_policy.resolve", side_effect=AssertionError),
+              patch("backend.paper.packets.resolve", side_effect=AssertionError),
+              patch("backend.paper.provenance.resolve", side_effect=AssertionError),
+              patch("backend.paper.r_feedback.grade_summary", side_effect=AssertionError),
+              patch("backend.paper.r_feedback.reduced_marks", side_effect=AssertionError),
+              patch("trialdesignbench.scoring.score_question", side_effect=AssertionError)):
+            self.assertEqual(case.get(case.url), measured)
+        self.assertEqual(len(case.log), 4)
+        case.launch.assert_called_once()

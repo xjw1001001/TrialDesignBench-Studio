@@ -126,6 +126,10 @@ def worker(action, work, tree):
         result["mixedPaper"] = paper
         from backend_compiled_scores import verify_compiled
         result["compiled"] = verify_compiled(work)
+        import harbor_v2
+        import regrade_guard
+        result["harbor"] = harbor_v2.run()
+        result["regrade"] = regrade_guard.run()
         result["history"] = history.candidate(work)
         result["report"] = reporting.run(major, legacy_grade=grade)
     return result
@@ -176,7 +180,17 @@ def matrix(args, work):
     web = json.loads(subprocess.check_output([shutil.which("node") or "node", "--import", "tsx",
                                               "tests/scoring_v2/studio_reports.ts"],
                                              env=env, cwd=ROOT, input=json.dumps(handoff).encode(), timeout=60))
-    blockers = candidate["history"]["blockers"] + candidate["intake"]["blockers"] + web["blockers"]
+    blockers = candidate["intake"]["blockers"] + web["blockers"]
+    harbor = candidate["harbor"]
+    if not all(harbor[k] is True for k in ("pair", "workflow", "paper", "resumed",
+                                          "mismatchBlocked", "immutableHistory")):
+        blockers.append("new_harbor_judgments_require_v1")
+    assert harbor["rawPenalty"] == 1 and harbor["mean"] == 5 / 6
+    if not all(candidate["regrade"][key] is True for key in (
+        "dryRunByDefault", "pinnedCommand", "separateJob", "originalUnchanged", "changedInputsRefused",
+        "movedCanary", "canaryDeduplicated", "failedOutputCanaryRejected", "simulatedLaunch",
+    )):
+        blockers.append("regrade_or_canary_guard_missing")
     # Only Studio's preflighted entry point is eligible. Keep native CLI
     # observations visible even after the paired protection checks pass.
     guard = candidate["reportGuard"]

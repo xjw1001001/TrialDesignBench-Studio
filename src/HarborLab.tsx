@@ -14,7 +14,8 @@ import {
 import { download, Empty, ErrorBox, nav, PageTitle, stamp, useApp } from './core'
 import { request } from './ai'
 import { harborAction, type Arm, type HarborPair, type HarborView } from './harbor'
-import { pairedResult } from './harborFeedbackData'
+import { harborPoints, harborQuestion, harborVersion, pairedResult, sameContract } from './harborFeedbackData'
+import { scoringVersion } from './scoringVersion'
 import {
   confirmPlanAnswer,
   planModel,
@@ -73,7 +74,8 @@ function useRecord() {
       const prev = p.harborPairs?.find((x) => x.id === pair.id)
       if (
         prev &&
-        (prev.taskHash !== pair.taskHash ||
+        (!sameContract(prev, pair) ||
+          prev.taskHash !== pair.taskHash ||
           prev.rubricHash !== pair.rubricHash ||
           prev.skillHash !== pair.skillHash ||
           prev.questionId !== pair.questionId ||
@@ -143,6 +145,7 @@ function Fingerprints({ pair }: { pair: HarborPair }) {
         <small>Question and task · {pair.taskHash}</small>
         <small>Protocol · {pair.protocolHash}</small>
         <small>Private rubric · {pair.rubricHash}</small>
+        {pair.contractHash && <small>Scoring v{pair.scoringVersion} · Contract {pair.contractHash}</small>}
         <small>
           {pair.skillName} · {pair.skillHash}
         </small>
@@ -164,9 +167,7 @@ function Setup() {
     const trial = trials.find((t) => t.id === d.trialId)
     if (!trial || d.status !== 'approved' || !verifiedProtocol(trial, d.evidence)) return []
     return d.questions
-      .filter(
-        (q) => q.prompt.trim() && q.criteria.length && q.criteria.every((c) => c.scoring === 'Add'),
-      )
+      .filter((q) => harborQuestion(q))
       .map((q) => ({ d, q, trial, label: d.intake?.promptId || q.label || d.title }))
   })
   const selected = choices.find(
@@ -200,6 +201,7 @@ function Setup() {
       if (
         !result.instruction ||
         !result.skillText ||
+        harborVersion(result.pair) !== scoringVersion() ||
         result.pair.questionId !== selected.q.id ||
         result.pair.decisionId !== selected.d.id ||
         result.pair.revision !== selected.d.revision
@@ -220,7 +222,8 @@ function Setup() {
     bad('')
     try {
       const result = await harborAction('start', { id: preview.pair.id, confirm: true })
-      if (result.pair.id !== preview.pair.id) throw Error('The run ID differs from the preview.')
+      if (result.pair.id !== preview.pair.id || !sameContract(preview.pair, result.pair))
+        throw Error('The run or scoring contract differs from the preview.')
       save(result.pair)
       nav(pairPath(result.pair))
     } catch (e) {
@@ -236,7 +239,7 @@ function Setup() {
         <h2>Choose one approved question</h2>
         {choices.length ? (
           <label>
-            Approved revision · linked protocol · Add criteria
+            Approved revision · linked protocol · {scoringVersion() === '2' ? 'Add and Deduct criteria' : 'Add criteria'}
             <select
               data-testid="harbor-choice"
               value={selected ? launch(selected.d.id, selected.q.id) : ''}
@@ -262,8 +265,8 @@ function Setup() {
         ) : (
           <Empty title="No eligible questions yet">
             <p>
-              Complete peer approval with verified protocol passages and Add criteria. Return here
-              to compare two runs.
+              Complete peer approval with verified protocol passages and at least one Add criterion
+              per dimension. {scoringVersion() === '1' && 'Scoring v1 supports Add criteria only.'}
             </p>
             <a className="btn" href="#workflow?mode=review">
               Open guided review <ArrowRight />
@@ -574,7 +577,7 @@ function Result({ pair }: { pair: HarborPair }) {
       <section className="hb-card stack" data-testid="harbor-incompatible" role="status">
         <h2>Comparison unavailable</h2>
         <p>
-          This pair remains in history. Harbor needs two verified TDB v1 scores with matching
+          This pair remains in history. Harbor needs two verified scores with the same version,
           criteria and weights to show a change.
         </p>
       </section>
@@ -595,7 +598,7 @@ function Result({ pair }: { pair: HarborPair }) {
             <b>{labels[arm]}</b>
             <span className="hb-bold">{percent(scores[arm].mean)}</span>
             <small>
-              {scores[arm].earned} / {scores[arm].possible} points · {scores[arm].criteria.length}{' '}
+              {harborPoints(scores[arm])} · {scores[arm].criteria.length}{' '}
               criteria
             </small>
           </div>
@@ -607,7 +610,9 @@ function Result({ pair }: { pair: HarborPair }) {
             ? 'Both runs scored full marks. Compare the supporting evidence and try a harder question to test for a skill benefit.'
             : 'One pair is descriptive. Inspect changed verdicts and leave feedback on the source criterion before retesting.'}
         </small>
-        <a className="btn" data-testid="solver-add" href={'#solver/'+pair.id}>Add API-only solver</a>
+        {harborVersion(pair) === scoringVersion() && (
+          <a className="btn" data-testid="solver-add" href={'#solver/'+pair.id}>Add API-only solver</a>
+        )}
         <a className="btn brandbtn" data-testid="harbor-feedback-link" href={feedback(pair)}>
           Review in Feedback loop <ArrowRight />
         </a>
@@ -793,6 +798,7 @@ function Attempt({ saved }: { saved: HarborPair }) {
   const plan = usePlanStatus(pair.status === 'prepared' && !!view.solvers)
   const [useChatGPT, choose] = useState(false)
   const closed = pair.status === 'scored' || pair.status === 'failed'
+  const incompatible = !closed && harborVersion(pair) !== scoringVersion()
   const [expired, expire] = useState(false)
   useEffect(() => {
     if (!view.answerDeadline || pair.status !== 'prepared') return
@@ -802,6 +808,7 @@ function Attempt({ saved }: { saved: HarborPair }) {
   }, [view.answerDeadline, pair.status])
   const waiting =
     !closed &&
+    !incompatible &&
     !(pair.status === 'prepared' && view.solvers && !expired) &&
     !(pair.status === 'replayed' && view.packets?.length === 2)
   useEffect(() => {
@@ -813,7 +820,8 @@ function Attempt({ saved }: { saved: HarborPair }) {
       try {
         const next = await harborAction('status', { id: pair.id })
         if (!live) return
-        if (next.pair.id !== pair.id) throw Error('The server returned a different attempt.')
+        if (next.pair.id !== pair.id || !sameContract(pair, next.pair))
+          throw Error('The server returned a different attempt or scoring contract.')
         if (next.pair.status !== pair.status || next.pair.updated !== updated) {
           record.current(next.pair)
           updated = next.pair.updated
@@ -841,7 +849,8 @@ function Attempt({ saved }: { saved: HarborPair }) {
       const payload =
         action === 'answer' ? (original ?? { answers }) : { replies: [replies[0], replies[1]] }
       const next = await harborAction(action, { id: pair.id, confirm: true, ...payload })
-      if (next.pair.id !== pair.id) throw Error('The server returned a different attempt.')
+      if (next.pair.id !== pair.id || !sameContract(pair, next.pair))
+        throw Error('The server returned a different attempt or scoring contract.')
       store(next.pair)
       show(next)
       window.scrollTo(0, 0)
@@ -875,6 +884,9 @@ function Attempt({ saved }: { saved: HarborPair }) {
         <Fingerprints pair={pair} />
       </section>
       {pair.status === 'scored' && <Result pair={pair} />}
+      {incompatible && (
+        <p className="warning">This attempt is preserved. Reopen it with its original scoring version to resume.</p>
+      )}
       {pair.status === 'failed' && (
         <section className="hb-card stack" data-testid="harbor-failed">
           <h2>Comparison stopped</h2>
@@ -916,7 +928,7 @@ function Attempt({ saved }: { saved: HarborPair }) {
           </p>
         </section>
       )}
-      {pair.status === 'prepared' && view.solvers && !expired && (
+      {!incompatible && pair.status === 'prepared' && view.solvers && !expired && (
         <section className="hb-card stack" data-testid="harbor-solvers">
           <div className="between">
             <h2>Collect two independent answers</h2>
@@ -982,7 +994,7 @@ function Attempt({ saved }: { saved: HarborPair }) {
           </div>
         </section>
       )}
-      {pair.status === 'replayed' && view.packets?.length === 2 && (
+      {!incompatible && pair.status === 'replayed' && view.packets?.length === 2 && (
         <section className="hb-card stack" data-testid="harbor-judges">
           <div className="between">
             <h2>

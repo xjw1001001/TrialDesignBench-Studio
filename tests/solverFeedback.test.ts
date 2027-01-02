@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { HarborPair, HarborScore } from '../src/harbor'
 import { criterionNotes } from '../src/harborFeedbackData'
+import { mixedReplay } from './harborV2Fixture'
 import type { SolverAttempt, SolverTrace } from '../src/solverTypes'
 import {
   matchesSolver,
@@ -269,6 +270,32 @@ test('solver joins both original arms by TDB and Studio criterion IDs, independe
   )
   Object.assign(attempt.replay!, { status: 'failed', reward: 0, reason: 'No output' })
   assert.equal(solverRows(pair, attempt).length, 2)
+})
+
+test('v2 solver shares the frozen Harbor contract, complete weight table and polarity', () => {
+  const { pair, attempt, data, fields } = fixture()
+  mixedReplay(pair, attempt)
+  const original = structuredClone(data)
+  assert.equal(matchesSolver(pair, attempt), true)
+  assert.equal(solverRows(pair, attempt)[1].solver.scoring, 'Deduct')
+  assert.equal(saveSolverNote(data, 'project', pair, attempt, 'criterion-1', fields).reviews.length, 1)
+  assert.deepEqual(data, original)
+  const changes: ((a: SolverAttempt) => void)[] = [
+    a => { delete a.scoringVersion },
+    a => { a.contractHash = a.score!.contractHash = '6'.repeat(64) },
+    a => { a.score!.version = '1' },
+    a => { a.score!.weights!.Medium++ },
+    a => { a.score!.penalty = 2 },
+    a => { a.score!.criteria[1].scoring = 'Add' },
+    a => { a.score!.criteria[1].criterionIndex = 0 },
+  ]
+  for (const change of changes) {
+    const r = fixture()
+    mixedReplay(r.pair, r.attempt)
+    change(r.attempt)
+    assert.deepEqual(solverRows(r.pair, r.attempt), [], String(change))
+    assert.throws(() => saveSolverNote(r.data, 'project', r.pair, r.attempt, 'criterion-1', r.fields))
+  }
 })
 
 test('solver suppresses invalid comparisons and stale feedback', () => {

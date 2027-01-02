@@ -4,7 +4,8 @@ import { ErrorBox, nav, now, stamp, uid, useApp } from './core'
 import { hub } from './guided/Hub'
 import { anchorLabel } from './guided/state'
 import type { HarborPair } from './harbor'
-import { sides } from './harborFeedbackData'
+import { harborPoints, harborVersion, pairedResult, sides } from './harborFeedbackData'
+import { scoringVersion } from './scoringVersion'
 import type { SolverAttempt } from './solverTypes'
 import {
   matchesSolver,
@@ -98,7 +99,7 @@ function Grades({ pair, attempt, rows, drafts }: ReviewProps) {
             <div key={arm} className="sf-grade">
               <strong>{labels[arm]}</strong>
               <div>
-                <b>{percent(grade.mean)}</b> {grade.earned}/{grade.possible} points
+                <b>{percent(grade.mean)}</b> {harborPoints(grade)}
               </div>
               <small>
                 R replay · {replay.status} · reward {replay.reward}
@@ -214,7 +215,7 @@ function Grades({ pair, attempt, rows, drafts }: ReviewProps) {
       </label>
       <div className="loop-source">
         <small>
-          {current.id} · {current.importance} importance
+          {current.id} · {current.scoring ?? 'Add'} · {current.importance} importance
         </small>
         <b>{current.text}</b>
       </div>
@@ -290,7 +291,7 @@ function Grades({ pair, attempt, rows, drafts }: ReviewProps) {
 export function SolverFeedback({ pair }: { pair: HarborPair }) {
   const { project } = useApp()
   const [drafts] = useState(() => new Map<string, string>())
-  if (pair.status !== 'scored') return null
+  if (!pairedResult(pair)) return null
   const path = '#solver/' + encodeURIComponent(pair.id)
   const attempts = (project.solverAttempts ?? [])
     .filter((a) => matchesSolver(pair, a))
@@ -322,18 +323,20 @@ export function SolverFeedback({ pair }: { pair: HarborPair }) {
               attempt <ArrowRight />
             </a>
           )}
-          <a className="btn small soft" data-testid="solver-feedback-new" href={path}>
-            {attempt ? (
-              <>
-                <RefreshCw />
-                Retest
-              </>
-            ) : (
-              <>
-                Run API-only solver <ArrowRight />
-              </>
-            )}
-          </a>
+          {harborVersion(pair) === scoringVersion() && (
+            <a className="btn small soft" data-testid="solver-feedback-new" href={path}>
+              {attempt ? (
+                <>
+                  <RefreshCw />
+                  Retest
+                </>
+              ) : (
+                <>
+                  Run API-only solver <ArrowRight />
+                </>
+              )}
+            </a>
+          )}
         </div>
       </div>
       {requested && !attempt && (

@@ -1,4 +1,4 @@
-import type { HarborAnswer, HarborReplay, HarborScore } from './harbor'
+import type { HarborAnswer, HarborContract, HarborReplay, HarborScore } from './harbor'
 
 export type SolverTrace = {
   version: '1.0.0' | '1.1.0'
@@ -16,7 +16,7 @@ export type SolverTrace = {
   sourcePages: number[]
 }
 
-export type SolverAttempt = {
+export type SolverAttempt = HarborContract & {
   id: string
   pairId: string
   taskHash: string

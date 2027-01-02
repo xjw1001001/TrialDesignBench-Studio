@@ -22,7 +22,10 @@ from scripts.harbor_pair.contract import HARBOR_VERSION as VERSION
 from scripts.harbor_pair.contract import read_json
 
 from .compile_task import DIMENSIONS
-from .harbor_scoring import ARMS, _convert, judge_packets, require_replay_v1, score_pair, validate_answers
+from .harbor_scoring import (
+    ARMS, _convert, bind_packets, bind_replay, judge_packets, score_pair, validate_answers, verify_replay,
+)
+from . import scoring_policy
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "solver-skills/trial-design-reproduction/SKILL.md"
@@ -137,13 +140,15 @@ def matched_receipts(pair, packets, submissions, ids, recent):
 
 
 def prepare(data, fields):
-    require_replay_v1()
+    _, policy = scoring_policy.resolve()
     from trialdesignbench.build import OUTPUT_NOTE, default_template
 
     project = selected(data["projects"], fields["projectId"])
     decision = selected(data["decisions"], fields["decisionId"])
     trial = selected(data["trials"], decision["trialId"])
     q = selected(decision["questions"], fields["questionId"])
+    if all("scoring" not in c for c in q["criteria"]):
+        q = dict(q, criteria=[dict(c, scoring="Add") for c in q["criteria"]])
     check(
         decision["projectId"] == project["id"]
         and trial["id"] in project["trialIds"]
@@ -178,9 +183,10 @@ def prepare(data, fields):
     element = q["element"].strip()
     other = decision["category"] if element == "Others" else element
     dims = DIMENSIONS if q["kind"] == "derivation_required" else ("",)
+    kinds = ("Add", "Deduct") if policy["scoringVersion"] == "2" else ("Add",)
     check(
-        all(c["dimension"] in dims and c["scoring"] == "Add" for c in q["criteria"]),
-        "Studio's v1 scorer requires Add criteria in the supported dimensions.",
+        all(c["dimension"] in dims and c.get("scoring") in kinds for c in q["criteria"]),
+        "Check criterion scoring and dimensions against the installed Harbor scoring version.",
     )
     rows = [[c for c in q["criteria"] if c["dimension"] == dim] for dim in dims]
     prompt = {
@@ -267,12 +273,14 @@ def prepare(data, fields):
         "judge": fields["judge"].strip(),
         "status": "prepared",
     }
-    return {
+    state = {
         "pair": pair,
         "prompt": prompt,
         "indexes": [[c["id"] for c in group] for group in rows],
         "public": {"instruction": instruction, "promptId": pid, "skillText": skill},
     }
+    bind_replay(state, pair)
+    return state
 
 
 def launch(directory: Path):
@@ -344,7 +352,9 @@ class HarborService:
             state = read(path / "state.json")
             # An incompatible runtime must never mark a valid pending run failed.
             if state["pair"]["status"] not in ("scored", "failed"):
-                require_replay_v1()
+                pair = state["pair"]
+                verify_replay(state, pair, pair.get("answers"))
+                check(pair["id"] == key and sorted(state["order"]) == list(ARMS), "Invalid Harbor run.")
             try:
                 self.refresh(path, state)
                 if state["pair"]["status"] == "prepared":
@@ -376,6 +386,7 @@ class HarborService:
                     result[arm] = {"output": answer["output"], "code": answer["code"]}
                     check(len(encode(result[arm])) <= 1024**2, "Each answer must fit within 1 MiB.")
                 validate_answers(state["prompt"], result)
+                bind_packets(state, pair, result)
                 if "receiptIds" in body:
                     pair["answerReceipts"] = matched_receipts(
                         pair, requests, result, body["receiptIds"], self.recent_calls
@@ -400,7 +411,8 @@ class HarborService:
                     for v in replies
                     if packets[k]["requestHash"] == v.get("requestHash")
                 }
-                scores = score_pair(state["prompt"], pair["answers"], matched, context=key)
+                scores = score_pair(state["prompt"], pair["answers"], matched, context=key,
+                                    contract_hash=pair.get("contractHash"))
                 for score in scores.values():
                     for c in score["criteria"]:
                         c["criterionId"] = state["indexes"][c["rubricIndex"]][c["criterionIndex"]]
@@ -519,6 +531,8 @@ class HarborService:
 
     def packets(self, state):
         pair = state["pair"]
+        if pair.get("scoringVersion") == "2":
+            return state["judgePackets"]
         return judge_packets(state["prompt"], pair["answers"], context=pair["id"])
 
     def view(self, path, state):

@@ -37,14 +37,17 @@ class ReplayVersion(unittest.TestCase):
             fn(*args, **kwargs)
         self.launch.assert_not_called()
 
-    def test_no_new_requests_or_launches(self):
+    def test_unverified_runtime_blocks_new_requests_and_launches(self):
+        self.policy.side_effect = ValueError("Unverified scoring v1 installation.")
         self.blocked(self.pair.call, "preview", dict(projectId="p", decisionId="d", questionId="q",
                                                       model="solver", judge="judge"))
+        self.save(self.pair.root / KEY / "state.json", dict(pair=dict(status="scored")))
+        self.save(self.pair.root / KEY / "task.json", {})
         self.blocked(self.single.call, "preview", dict(pairId=KEY))
         self.blocked(self.single.call, "replay", dict(pairId=KEY, answer={}, trace={}, confirm=True))
         self.blocked(solver_payload, {}, "synthetic")
         self.blocked(self.paper.start, "version", {}, "synthetic", "P-001", {}, confirm=True)
-        self.assertFalse(list(self.root.iterdir()))
+        self.assertFalse(self.single.root.exists() or self.paper.root.exists())
 
     def test_pending_pairs_and_workflows_are_unchanged_even_after_timeout(self):
         for service, field, statuses in [

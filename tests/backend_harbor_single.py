@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend.harbor_service import VERSION, digest, prepare, read, write
+from backend.harbor_scoring import bind_packets, score_pair
 from backend.harbor_single import (
     STAGES,
     SingleService,
@@ -49,6 +50,18 @@ def submission():
     value = answer({"requestHash": "external"}, "6")
     del value["requestHash"]
     return value
+
+
+def score_fixture(frozen):
+    """Old v1 fixtures have sparse history. A v2 workflow requires both genuine score cards."""
+    pair = frozen["pair"]
+    if pair.get("scoringVersion") == "2":
+        frozen["order"] = ["control", "skill"]
+        pair["answers"] = {arm: submission() for arm in frozen["order"]}
+        bind_packets(frozen, pair, pair["answers"])
+        replies = {arm: judge_reply(packet) for arm, packet in frozen["judgePackets"].items()}
+        pair["scores"] = score_pair(frozen["prompt"], pair["answers"], replies, context=pair["id"],
+                                    contract_hash=pair["contractHash"])
 
 
 class SingleRunner(unittest.TestCase):
@@ -131,6 +144,7 @@ class WorkflowTest(unittest.TestCase):
             replay={**RUNTIME, "control": {"trialId": "old"}, "skill": {"trialId": "old-skill"}},
             scores={"control": {"version": "1"}},
         )
+        score_fixture(frozen)
         self.data["projects"][0]["harborPairs"] = [pair]
         write(old / "state.json", frozen)
         trace = {
@@ -225,6 +239,7 @@ class WorkflowTest(unittest.TestCase):
         new = path.parent / key
         new.mkdir()
         frozen["pair"].update(id=key, status="scored")
+        score_fixture(frozen)
         self.data["projects"][0]["harborPairs"].append(frozen["pair"])
         task = {**frozen.pop("public"), "runId": key}
         write(new / "task.json", task)

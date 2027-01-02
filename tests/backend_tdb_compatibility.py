@@ -33,12 +33,19 @@ class CompilerCompatibility(unittest.TestCase):
         task = compile_task(data)
         # Compare only the bytes consumed by Studio. Review any drift before updating these hashes.
         self.assertEqual(task["instructionHash"], "e32c55bc223b57a59b88b6c8412d7bca2393eb81b1dd6c7d8ca67d44c3f9b46d")
-        # 1.7.3 writes rubrics.json in native text mode. Bind both byte streams exactly.
+        # Both packages write rubrics.json in native text mode. Bind each schema exactly.
+        from trialdesignbench.schema import SCHEMA_VERSION
         expected = {
-            "\n": "76bc189524ae6fc12a37c2c807ff2535510ca551049f84227b247144af8fcee1",
-            "\r\n": "fd48e99687942e1daf3736f931ef083555a0da0c26bafa5c124b2db27ea4a6cc",
+            "1": {
+                "\n": "76bc189524ae6fc12a37c2c807ff2535510ca551049f84227b247144af8fcee1",
+                "\r\n": "fd48e99687942e1daf3736f931ef083555a0da0c26bafa5c124b2db27ea4a6cc",
+            },
+            "2": {
+                "\n": "6363e9a207f0f780bf92a7827ad90c740d002642d846145c2fe8fbf9a48e68a4",
+                "\r\n": "bc085a897e5f41df5101f2c2b4b1bbea8535f747af89bbcd97b7cdf7adb52948",
+            },
         }
-        self.assertEqual(task["rubricHash"], expected[os.linesep])
+        self.assertEqual(task["rubricHash"], expected[SCHEMA_VERSION][os.linesep])
         self.assertEqual([c["id"] for c in task["criteria"][-3:]], [
             "P-003/inputs-used/1", "P-003/method/1", "P-003/calculated-value/1",
         ])
